@@ -177,8 +177,8 @@ EngineCore Torch pools to one thread for serving rather than treating the
 startup count as an operator override and exhausting the quota through spin waits.
 Explicit thread/binding settings never receive this marker from the wrapper.
 This follows the selected
-[vLLM CPU runtime's thread-control contract](https://docs.vllm.ai/en/v0.31.0/getting_started/installation/cpu/#related-runtime-environment-variables).
-See also its [native startup/serving distinction](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/utils/torch_utils.py).
+[vLLM CPU runtime's thread-control contract](https://docs.vllm.ai/en/v0.34.0/getting_started/installation/cpu/#related-runtime-environment-variables).
+See also its [native startup/serving distinction](https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/utils/torch_utils.py).
 It prevents quota oversubscription; actual inference still needs a live check.
 
 For KubeAI the final profile is derived after UMA, offloading and sharing

@@ -14,7 +14,7 @@ data:
         "nvidia": {
           "engines": {
             "OLlama": {"image": "ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd", "testModel": "qwen3:0.6b"},
-            "VLLM": {"image": "vllm/vllm-openai:v0.31.0@sha256:c1c9f6fd5c109ba7f0546a59f5b2f15fb87f64c77782e90a27b648b42a8e67c3", "testModel": "Qwen/Qwen3-0.6B"}
+            "VLLM": {"image": "vllm/vllm-openai:v0.34.0@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1", "testModel": "Qwen/Qwen3-0.6B"}
           }
         }
       },

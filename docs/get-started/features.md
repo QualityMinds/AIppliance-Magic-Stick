@@ -155,10 +155,10 @@ A detected GPU is not proof that every engine or model will run. The dashboard
 checks engine capabilities, driver readiness, allocation slots and memory data.
 See the [compatibility matrix](../reference/compatibility.md).
 
-Ordinary vLLM runtimes use upstream 0.31.0, pinned separately for CPU, NVIDIA,
-AMD ROCm and Intel XPU. A supported architecture does not guarantee a specific
-quantization or community checkpoint works on your GPU. Experimental vLLM-Omni
-retains its separate version and acceptance boundaries.
+Ordinary vLLM uses upstream 0.34.0 for CPU and NVIDIA. AMD ROCm and Intel XPU
+retain their separate 0.31.0 pins. A supported architecture does not guarantee
+a specific quantization or community checkpoint works on your GPU. Experimental
+vLLM-Omni retains its separate version and acceptance boundaries.
 
 Ollama uses digest-pinned 0.40.21 standard and AMD ROCm images. Saved registry
 references and model controls are retained; upgrading an image does not certify

@@ -72,6 +72,8 @@ data:
 
 
     FIX = "b0b23a48d466712d18d390e73b62b169842f65e2"
+    # Native byte-copy implementation in upstream v0.34.0 (62d4bc3c).
+    NATIVE_034_PLE_SHA256 = "0b06fffed140b15c60ee7faf3078dc839270e807942e753a14af917978f017b8"
     ORIGINAL = {
         "models/qwen4_exp/common/ngram_embedding.py": "1392f51ccf0b610542bf05c3021271bf6754221d9616ff92831b94f79fc3a892",
         "triton_utils/importing.py": "e7f665c17fc51366e633dc88b1c6b50f5b4ed4516d1b6d8828c68ef9902fc814",
@@ -134,6 +136,14 @@ data:
         if os.environ.get("MAGICSTICK_COMPUTE_TARGET") != "nvidia-gpu":
             raise ValueError("PLE backport qualification is NVIDIA-only")
         runtime = distribution("vllm")
+        if runtime.version.split("+", 1)[0] == "0.34.0":
+            # A saved diagnostic opt-in remains usable across the upgrade.
+            # Check the now-native implementation without opening a lock or
+            # patching either file. Unknown builds still fail closed.
+            path = Path(runtime.locate_file("vllm/models/qwen4_exp/common/ngram_embedding.py"))
+            if path.is_symlink() or not path.is_file() or sha(path.read_bytes()) != NATIVE_034_PLE_SHA256:
+                raise ValueError("Native vLLM 0.34.0 PLE source differs from the reviewed image")
+            return {}
         if runtime.version != "0.31.0":
             raise ValueError("PLE backport requires the exact reviewed vLLM 0.31.0 runtime")
         lock_fd = os.open("/tmp/magicstick-ple-backport.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
@@ -312,14 +322,29 @@ data:
         for arg in args:
             if skip_next:
                 skip_next = False
-                continue
-            if arg in ("--gpu-memory-utilization", "--gpu_memory_utilization"):
-                skip_next = True
-                continue
-            if arg.startswith("--gpu-memory-utilization=") or arg.startswith("--gpu_memory_utilization="):
+                if not arg.startswith("-"):
+                    continue
+            name, equals, _ = arg.partition("=")
+            if name.replace("_", "-") in ("--gpu-memory-utilization", "--device-memory-utilization"):
+                skip_next = not equals
                 continue
             filtered.append(arg)
         return filtered
+
+
+    def configure_gpu_cache_policy(args):
+        try:
+            version = runtime_version("vllm").split("+", 1)[0]
+        except PackageNotFoundError:
+            return args
+        if version != "0.34.0":
+            return args
+        # vLLM 0.34 enables extensible KV on CUDA and ROCm by default.
+        # Keep the fixed-memory startup check for managed per-device budgets
+        # until both cache modes are qualified on shared/heterogeneous GPUs.
+        toggles = {"--enable-extensible-kv-cache", "--no-enable-extensible-kv-cache"}
+        return [arg for arg in args if arg.split("=", 1)[0].replace("_", "-") not in toggles
+                ] + ["--no-enable-extensible-kv-cache"]
 
 
     def normalize_legacy_cache_flags(args):
@@ -395,7 +420,8 @@ data:
         On the AVX2 native trial its first request exceeded 90 seconds even
         with model compilation disabled. MRV1 answered with the same cold
         caches, precision, quota and request deadline; its native compiler
-        settings do not need to be overridden.
+        settings do not need to be overridden. Runner V1 was removed in 0.34:
+        never inject this compatibility default outside the reviewed 0.31.0 pin.
         """
         if "VLLM_USE_V2_MODEL_RUNNER" in os.environ:
             return
@@ -493,6 +519,7 @@ data:
                     filtered.append(arg)
             args = filtered + [f"--cpu-offload-gb={offload_mi / 1024:.6f}", "--offload-backend=uva", "--offload-group-size=0"]
             log(f"cpu_offload_mib={offload_mi} (weight budget, not total host RAM or KV cache)")
+        args = configure_gpu_cache_policy(args)
         args.append(f"--gpu-memory-utilization={utilization:.4f}")
         sys.argv[:] = [sys.argv[0], *args]
 
@@ -831,7 +858,7 @@ data:
 
 
     class BudgetWorker(Worker):
-        """vLLM 0.31.0 native worker with equal MiB budgets on unequal GPUs."""
+        """Native vLLM worker with equal MiB budgets on unequal GPUs."""
 
         def init_device(self):
             if self.parallel_config.data_parallel_size != 1:

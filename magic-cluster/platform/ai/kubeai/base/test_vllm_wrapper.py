@@ -99,7 +99,7 @@ class Qwen4ExpPLEPinnedHostEmbedding:
         backport = self.ple_backport()
         with patch.dict(os.environ, {"MAGICSTICK_VLLM_PLE_BACKPORT": backport["FIX"],
                                      "MAGICSTICK_COMPUTE_TARGET": "nvidia-gpu"}):
-            for version in ("0.30.0", "0.31.1", "0.32.0"):
+            for version in ("0.30.0", "0.31.1", "0.32.0", "0.34.0rc1", "0.35.0"):
                 backport["distribution"] = lambda name, version=version: types.SimpleNamespace(version=version)
                 with self.assertRaisesRegex(ValueError, "exact reviewed"):
                     backport["apply"]()
@@ -125,6 +125,26 @@ class Qwen4ExpPLEPinnedHostEmbedding:
                 with self.assertRaisesRegex(ValueError, "checksum differs"):
                     backport["apply"]()
             self.assertTrue(all(path.read_text() == "foreign source\n" for path in files.values()))
+
+    def test_reviewed_vllm_034_uses_native_ple_without_writes_even_with_saved_opt_in(self):
+        backport = self.ple_backport()
+        with tempfile.TemporaryDirectory() as directory:
+            native = pathlib.Path(directory) / "ngram_embedding.py"
+            original = b"# fixture representing verified native source\n"
+            native.write_bytes(original)
+            for version in ("0.34.0", "0.34.0+cu130"):
+                with self.subTest(version=version), patch.dict(os.environ, {
+                        "MAGICSTICK_VLLM_PLE_BACKPORT": backport["FIX"],
+                        "MAGICSTICK_COMPUTE_TARGET": "nvidia-gpu"}, clear=True), patch.dict(backport, {
+                        "NATIVE_034_PLE_SHA256": hashlib.sha256(original).hexdigest(),
+                        "distribution": lambda _: types.SimpleNamespace(version=version, locate_file=lambda _: native)}), \
+                        patch.object(os, "open", side_effect=AssertionError("Native PLE needs no write lock")):
+                    self.assertEqual(backport["apply"](), {})
+                    self.assertEqual(native.read_bytes(), original)
+                    native.write_bytes(b"# foreign native source\n")
+                    with self.assertRaisesRegex(ValueError, "differs from the reviewed image"):
+                        backport["apply"]()
+                    native.write_bytes(original)
 
     def test_ple_backport_is_atomic_idempotent_and_validates_every_file_before_writing(self):
         backport = self.ple_backport()
@@ -197,8 +217,10 @@ class Qwen4ExpPLEPinnedHostEmbedding:
         operator = ROOT.parents[2] / "magicstick-operator"
         amd = yaml.safe_load((operator / "gpu-runtime-images.yaml").read_text())["data"]
         catalog = json.loads(yaml.safe_load((operator / "gpu-compatibility-catalog.yaml").read_text())["data"]["profiles.json"])
-        for image in [*images.values(), amd["vllm-amd"]]:
-            self.assertRegex(image, r"^vllm/vllm-openai(?:-cpu|-rocm|-xpu)?:v0\.31\.0@sha256:[a-f0-9]{64}$")
+        for image in (images["magicstick-vllm-cpu"], images["magicstick-vllm-nvidia"]):
+            self.assertRegex(image, r"^vllm/vllm-openai(?:-cpu)?:v0\.34\.0@sha256:[a-f0-9]{64}$")
+        for image in (amd["vllm-amd"], images["magicstick-vllm-intel"]):
+            self.assertRegex(image, r"^vllm/vllm-openai-(?:rocm|xpu):v0\.31\.0@sha256:[a-f0-9]{64}$")
         self.assertEqual(amd["vllm-amd"], amd["vllm-amd-source"])
         self.assertEqual(catalog["diagnostics"]["nvidia"]["engines"]["VLLM"]["image"], images["magicstick-vllm-nvidia"])
         self.assertEqual(catalog["profiles"][0]["engines"]["VLLM"]["image"], amd["vllm-amd"])
@@ -614,7 +636,7 @@ class Qwen4ExpPLEPinnedHostEmbedding:
                     patch.dict(self.wrapper, {"runtime_version": lambda _: self.fail("Explicit policy must win")}):
                 self.wrapper["configure_cpu_runner"]()
                 self.assertEqual(dict(os.environ), {"VLLM_USE_V2_MODEL_RUNNER": value})
-        for version in ("0.30.0", "0.31.1", "0.32.0", "0.31.0rc1", "unidentified"):
+        for version in ("0.30.0", "0.31.1", "0.32.0", "0.31.0rc1", "0.34.0", "0.34.0+cpu", "unidentified"):
             with self.subTest(version=version), patch.dict(os.environ, {}, clear=True), \
                     patch.dict(self.wrapper, {"runtime_version": lambda _: version}):
                 self.wrapper["configure_cpu_runner"]()
@@ -639,7 +661,7 @@ class Qwen4ExpPLEPinnedHostEmbedding:
         # The live failure was Ready + OMP_NUM_THREADS=7 in both EngineCore
         # and worker. Native 0.31 treats an unmarked value as user policy and
         # leaves both spin-waiting pools active under an eight-core CFS quota.
-        for version, marker in (("0.31.0", "1"), ("0.32.0", "1"), ("0.30.0", None)):
+        for version, marker in (("0.31.0", "1"), ("0.34.0", "1"), ("0.30.0", None)):
             with self.subTest(version=version), patch.dict(os.environ, {}, clear=True), \
                     patch.object(self.wrapper["Path"], "read_text", return_value="800000 100000"), \
                     patch.object(os, "sched_getaffinity", return_value=set(range(128)), create=True), \
@@ -801,6 +823,36 @@ class Qwen4ExpPLEPinnedHostEmbedding:
                 with self.assertRaises(SystemExit):
                     self.wrapper["normalize_legacy_cache_flags"](["--kv-cache-dtype=fp8", "--calculate-kv-scales"])
 
+    def test_vllm_034_gpu_cache_defaults_and_aliases_preserve_magic_stick_budget(self):
+        for version in ("0.34.0", "0.34.0+cu130"):
+            with self.subTest(version=version), patch.dict(os.environ, {
+                    "MAGICSTICK_COMPUTE_TARGET": "nvidia-gpu",
+                    "MAGICSTICK_VLLM_VRAM_LIMIT": "12000Mi"}, clear=True), patch.dict(self.wrapper, {
+                    "gpu_total_mib": lambda *_: 24000, "runtime_version": lambda _: version}):
+                self.wrapper["sys"].argv[:] = ["wrapper.py", "serve", "--model=synthetic",
+                    "--gpu-memory-utilization=0.1", "--gpu_memory_utilization", "0.2",
+                    "--device-memory-utilization", "0.3", "--device_memory_utilization=0.4",
+                    "--device-memory-utilization", "--kv-cache-dtype=fp8",
+                    "--enable_extensible_kv_cache", "--no-enable-extensible-kv-cache",
+                    "--enable-extensible-kv-cache=true", "--block-size=16"]
+                self.wrapper["configure_argv"]()
+                self.assertEqual(self.wrapper["sys"].argv, [
+                    "wrapper.py", "serve", "--model=synthetic", "--kv-cache-dtype=fp8",
+                    "--block-size=16", "--scheduling-policy", "priority",
+                    "--no-enable-extensible-kv-cache", "--gpu-memory-utilization=0.5000"])
+
+    def test_vllm_034_cache_switch_is_not_injected_on_cpu_or_older_gpu_pins(self):
+        for target, version in (("cpu", "0.34.0"), ("nvidia-gpu", "0.31.0"),
+                                ("amd-gpu", "0.31.0"), ("intel-gpu", "0.31.0")):
+            with self.subTest(target=target, version=version), patch.dict(os.environ, {
+                    "MAGICSTICK_COMPUTE_TARGET": target, "MAGICSTICK_VLLM_VRAM_LIMIT": "12000Mi",
+                    "OMP_NUM_THREADS": "2"}, clear=True), patch.dict(self.wrapper, {
+                    "gpu_total_mib": lambda *_: 24000, "runtime_version": lambda _: version}):
+                self.wrapper["sys"].argv[:] = ["wrapper.py", "serve", "--model=synthetic"]
+                self.wrapper["configure_argv"]()
+                self.assertNotIn("--no-enable-extensible-kv-cache", self.wrapper["sys"].argv)
+                self.assertNotIn("VLLM_USE_V2_MODEL_RUNNER", os.environ)
+
     def test_nvidia_target_adds_memory_utilization_from_physical_capacity(self):
         self.wrapper["os"].environ.update({
             "MAGICSTICK_COMPUTE_TARGET": "nvidia-gpu",
@@ -878,8 +930,8 @@ class Qwen4ExpPLEPinnedHostEmbedding:
         amd_images = yaml.safe_load((ROOT.parents[2] / "magicstick-operator/gpu-runtime-images.yaml").read_text(encoding="utf-8"))["data"]
         profiles = values["resourceProfiles"]
 
-        self.assertEqual(images["magicstick-vllm-cpu"], "vllm/vllm-openai-cpu:v0.31.0@sha256:495c84fe30f3572b83a78100a1e8ba423dbb77fc532ecefebe114e6b77327bd9")
-        self.assertEqual(images["magicstick-vllm-nvidia"], "vllm/vllm-openai:v0.31.0@sha256:c1c9f6fd5c109ba7f0546a59f5b2f15fb87f64c77782e90a27b648b42a8e67c3")
+        self.assertEqual(images["magicstick-vllm-cpu"], "vllm/vllm-openai-cpu:v0.34.0@sha256:1640fdc27ae499572f611ffd4dc55e0b07ce97608f33566d5834c98671b115d4")
+        self.assertEqual(images["magicstick-vllm-nvidia"], "vllm/vllm-openai:v0.34.0@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1")
         catalog = json.loads(yaml.safe_load((ROOT.parents[2] / "magicstick-operator" / "compute-target-catalog.yaml").read_text())["data"]["targets.json"])
         for engine in ("VLLM", "OLlama"):
             self.assertFalse(catalog["engines"][engine]["multiGpu"]["matchingCardsOnly"])
