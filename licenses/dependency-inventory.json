@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "27967a9baaa3a8018ff4d82db5f89bd8f249ee6f711be3044c6bc7a10d8e57e3",
+  "deploymentReferencesSha256": "aa8cb21f5411aaf1013ad8dc9ae8b1a40050fe055c9386b6f2bd8733e826b3d8",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2563,7 +2563,7 @@
     {
       "file": "magic-cluster/apps/dashboard/api-deployment.yaml",
       "line": 35,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-0b98be8cdc276f517ab84b0d9140df47383471f7@sha256:1af7a08cdfe7cd1cb04e849000c43905ec571df5e6378ecf2fc770a7942754b6"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-92646cbfd8e792b0525857d33ae8a822846d5ac7@sha256:78df5e13560ceafc5c0d6f1aff0df91963cf9920098f9a67f9521066f041420b"
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
@@ -2583,7 +2583,7 @@
     {
       "file": "magic-cluster/apps/dashboard/deployment.yaml",
       "line": 32,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-0b98be8cdc276f517ab84b0d9140df47383471f7@sha256:05bc39770fe37f8fac5ccbb8c9f34b801c50878c6bb90170bb7f037a71ee2ffa"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-92646cbfd8e792b0525857d33ae8a822846d5ac7@sha256:56f3626dbf32ea29f961a88d914f90cdc14159452b62ccb9ffaacd62bd2e4d6d"
     },
     {
       "file": "magic-cluster/apps/dashboard/test_regression_api.py",
@@ -2788,7 +2788,7 @@
     {
       "file": "magic-cluster/apps/regression/runtime.yaml",
       "line": 9,
-      "reference": "image: \"ghcr.io/qualityminds/magicstick-regression:sha-0b98be8cdc276f517ab84b0d9140df47383471f7@sha256:5801e7f03207d14741f9d36e5144dbeb8bbf850298b654b5a29443d0306d3aaa\""
+      "reference": "image: \"ghcr.io/qualityminds/magicstick-regression:sha-92646cbfd8e792b0525857d33ae8a822846d5ac7@sha256:54800e92d88bdd9a1537b34f7452e16c540acf72e63a29058b48908efeca5955\""
     },
     {
       "file": "magic-cluster/platform/ai/agent-sandbox/gitrepository.yaml",
