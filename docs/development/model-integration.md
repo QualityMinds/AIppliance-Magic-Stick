@@ -261,8 +261,8 @@ NVFP4-packed PLE tables in every community Flash-Next checkpoint; see
 
 ### Ollama runtime upgrades
 
-CPU and NVIDIA use `ollama/ollama:0.40.3` and AMD uses
-`ollama/ollama:0.40.3-rocm`, each with its published immutable index digest.
+CPU and NVIDIA use `ollama/ollama:0.40.21` and AMD uses
+`ollama/ollama:0.40.21-rocm`, each with its published immutable index digest.
 Keep the KubeAI image map, operator-owned AMD image/source/checksum and
 hardware diagnostic catalog aligned. The standard image publishes Linux AMD64
 and ARM64 variants; the ROCm image publishes Linux AMD64 only. These platform
@@ -276,7 +276,7 @@ alias repair, context/concurrency settings, KV-cache choices and
 `OLLAMA_SCHED_SPREAD` retain their existing contract. Do not copy vLLM arguments
 into Ollama or silently migrate/re-pull model data. The selected upstream still
 defines these environment settings in its
-[0.40.3 configuration](https://github.com/ollama/ollama/blob/v0.40.3/envconfig/config.go).
+[0.40.21 configuration](https://github.com/ollama/ollama/blob/v0.40.21/envconfig/config.go).
 
 There are two upgrade boundaries to review:
 
@@ -285,8 +285,9 @@ There are two upgrade boundaries to review:
   tags; this upgrade does not add an arbitrary HF/Safetensors import path.
 - [0.40.2](https://github.com/ollama/ollama/releases/tag/v0.40.2) introduced
   background upgrades of older downloaded models, retaining originals as
-  backups. [0.40.3](https://github.com/ollama/ollama/releases/tag/v0.40.3) pauses
-  that background work. Do not delete old manifests or backups during runtime
+  backups. [0.40.3](https://github.com/ollama/ollama/releases/tag/v0.40.3) paused
+  that work, and the [0.40.21 serving path](https://github.com/ollama/ollama/blob/v0.40.21/server/routes.go)
+  still leaves it disabled. Do not delete old manifests or backups during runtime
   qualification. Any explicitly converted cache and rollback to an older
   image need their own test; version selection alone is not rollback proof.
 

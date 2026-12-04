@@ -160,7 +160,7 @@ AMD ROCm and Intel XPU. A supported architecture does not guarantee a specific
 quantization or community checkpoint works on your GPU. Experimental vLLM-Omni
 retains its separate version and acceptance boundaries.
 
-Ollama uses digest-pinned 0.40.3 standard and AMD ROCm images. Saved registry
+Ollama uses digest-pinned 0.40.21 standard and AMD ROCm images. Saved registry
 references and model controls are retained; upgrading an image does not certify
 every model or GPU. See [runtime upgrade checks](../development/model-integration.md#ollama-runtime-upgrades).
 

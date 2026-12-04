@@ -58,8 +58,8 @@ spec:
         images:
           # Qwen3.5/3.6/3.8 require a current Ollama model parser. Keep the
           # standard and ROCm images on the same pinned upstream release.
-          magicstick-ollama-cpu: ollama/ollama:0.40.3@sha256:adca95a12c2b386a8f9a995e7fa0600e187e3323b5e5522f5a6c3b1ec73eff99
-          magicstick-ollama-nvidia: ollama/ollama:0.40.3@sha256:adca95a12c2b386a8f9a995e7fa0600e187e3323b5e5522f5a6c3b1ec73eff99
+          magicstick-ollama-cpu: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
+          magicstick-ollama-nvidia: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
           # The AMD image is supplied by valuesFrom above.
     modelRollouts:
       # Avoid starting an extra GPU model pod during model updates.
