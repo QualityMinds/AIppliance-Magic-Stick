@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "27967a9baaa3a8018ff4d82db5f89bd8f249ee6f711be3044c6bc7a10d8e57e3",
+  "deploymentReferencesSha256": "29befc56a9732af113401d53334b778595a8fa01b1bd10351aa10bea2df4e730",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2366,6 +2366,16 @@
       "reference": "python3 -m pip install pyyaml==6.0.3"
     },
     {
+      "file": ".github/workflows/vllm-runtime-contracts.yml",
+      "line": 53,
+      "reference": "python-version: '3.12'"
+    },
+    {
+      "file": ".github/workflows/vllm-runtime-contracts.yml",
+      "line": 56,
+      "reference": "python3 -m pip install pyyaml==6.0.3"
+    },
+    {
       "file": "magic-cluster/apps/ai/anything-llm/base/deployment.yaml",
       "line": 30,
       "reference": "image: busybox:1.36"
@@ -2513,7 +2523,7 @@
     {
       "file": "magic-cluster/apps/ai/private-mesh/e2e-job.yaml",
       "line": 19,
-      "reference": "image: vllm/vllm-openai-cpu:v0.31.0@sha256:495c84fe30f3572b83a78100a1e8ba423dbb77fc532ecefebe114e6b77327bd9"
+      "reference": "image: vllm/vllm-openai-cpu:v0.34.0@sha256:1640fdc27ae499572f611ffd4dc55e0b07ce97608f33566d5834c98671b115d4"
     },
     {
       "file": "magic-cluster/apps/ai/private-mesh/e2e-job.yaml",
@@ -2538,7 +2548,7 @@
     {
       "file": "magic-cluster/apps/ai/private-mesh/e2e-job.yaml",
       "line": 66,
-      "reference": "image: vllm/vllm-openai-cpu:v0.31.0@sha256:495c84fe30f3572b83a78100a1e8ba423dbb77fc532ecefebe114e6b77327bd9"
+      "reference": "image: vllm/vllm-openai-cpu:v0.34.0@sha256:1640fdc27ae499572f611ffd4dc55e0b07ce97608f33566d5834c98671b115d4"
     },
     {
       "file": "magic-cluster/apps/ai/private-mesh/e2e-job.yaml",
@@ -2867,12 +2877,12 @@
     },
     {
       "file": "magic-cluster/platform/ai/kubeai/base/test_vllm_wrapper.py",
-      "line": 788,
+      "line": 810,
       "reference": "self.wrapper[\"runtime_version\"] = lambda package, version=version: version"
     },
     {
       "file": "magic-cluster/platform/ai/kubeai/base/vllm-wrapper-configmap.yaml",
-      "line": 338,
+      "line": 363,
       "reference": "die(f\"Cannot interpret the installed vLLM runtime version: {version!r}\")"
     },
     {
