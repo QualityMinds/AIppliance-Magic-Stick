@@ -224,8 +224,8 @@ architecture-specific. CPU users who need a smaller quantized artifact can
 choose the Ollama engine and its pinned GGUF Q4_K_M or Q8_0 artifact. A future
 vLLM CPU quantized variant must be split and accepted per architecture rather
 than advertised as portable.
-The bundled Ollama runtime is pinned by immutable digest to `0.40.3` for CPU
-and NVIDIA, and `0.40.3-rocm` for AMD. Image availability is not model/GPU
+The bundled Ollama runtime is pinned by immutable digest to `0.40.21` for CPU
+and NVIDIA, and `0.40.21-rocm` for AMD. Image availability is not model/GPU
 acceptance; qualify the chosen registry tag on its target after an upgrade.
 See [Ollama upgrade checks](../development/model-integration.md#ollama-runtime-upgrades)
 for the retained registry/cache contract and rollback boundaries. The native Qwen context

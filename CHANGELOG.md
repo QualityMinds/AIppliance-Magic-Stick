@@ -8,6 +8,9 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 
 ## Unreleased
 
+- Update the digest-pinned Ollama runtime to 0.40.21 for CPU, NVIDIA and
+  AMD ROCm, keeping the model and hardware-diagnostic image references aligned.
+
 - Bring the terminal dashboard (TUI) to feature parity with the browser
   dashboard: model editing, the complete local model form (search, presets,
   hardware and NVIDIA cards, memory budgets, CPU offloading, advanced and

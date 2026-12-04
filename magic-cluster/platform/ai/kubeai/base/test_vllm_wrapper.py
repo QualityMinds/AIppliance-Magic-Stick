@@ -178,8 +178,8 @@ class Qwen4ExpPLEPinnedHostEmbedding:
         operator = ROOT.parents[2] / "magicstick-operator"
         amd = yaml.safe_load((operator / "gpu-runtime-images.yaml").read_text())["data"]
         catalog = json.loads(yaml.safe_load((operator / "gpu-compatibility-catalog.yaml").read_text())["data"]["profiles.json"])
-        standard = "ollama/ollama:0.40.3@sha256:adca95a12c2b386a8f9a995e7fa0600e187e3323b5e5522f5a6c3b1ec73eff99"
-        rocm = "ollama/ollama:0.40.3-rocm@sha256:8cd88596698ab3283fd2f11727f1ffeb1519508d83f3ec1d137a4979e7bb9b6d"
+        standard = "ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd"
+        rocm = "ollama/ollama:0.40.21-rocm@sha256:5e20dfeafab8bb7ff7990bfaf9abbcb8def9126be4f276f4fcbc48d03eb6fd18"
         self.assertEqual(images, {"magicstick-ollama-cpu": standard, "magicstick-ollama-nvidia": standard})
         self.assertEqual(amd["ollama-amd"], rocm)
         self.assertEqual(amd["ollama-amd-source"], rocm)
@@ -887,10 +887,10 @@ class Qwen4ExpPLEPinnedHostEmbedding:
         self.assertNotIn("magicstick-vllm-amd", images)
         self.assertEqual(amd_images["vllm-amd"], "vllm/vllm-openai-rocm:v0.31.0@sha256:749f6f3f944f12af49966ac523c1f8573e4b229594b541954bd5f879b4496b1f")
         self.assertEqual(images["magicstick-vllm-intel"], "vllm/vllm-openai-xpu:v0.31.0@sha256:95ac815038c4b3537b173798bfe3b89bdf525a52bd653cd14d4deb01f1062be7")
-        self.assertEqual(ollama_images["magicstick-ollama-cpu"], "ollama/ollama:0.40.3@sha256:adca95a12c2b386a8f9a995e7fa0600e187e3323b5e5522f5a6c3b1ec73eff99")
+        self.assertEqual(ollama_images["magicstick-ollama-cpu"], "ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd")
         self.assertEqual(ollama_images["magicstick-ollama-nvidia"], ollama_images["magicstick-ollama-cpu"])
         self.assertNotIn("magicstick-ollama-amd", ollama_images)
-        self.assertEqual(amd_images["ollama-amd"], "ollama/ollama:0.40.3-rocm@sha256:8cd88596698ab3283fd2f11727f1ffeb1519508d83f3ec1d137a4979e7bb9b6d")
+        self.assertEqual(amd_images["ollama-amd"], "ollama/ollama:0.40.21-rocm@sha256:5e20dfeafab8bb7ff7990bfaf9abbcb8def9126be4f276f4fcbc48d03eb6fd18")
         self.assertNotIn("nvidia.com/gpu", profiles["magicstick-vllm-cpu"]["requests"])
         self.assertNotIn("nvidia.com/gpu", profiles["magicstick-vllm-cpu"]["limits"])
         self.assertEqual(profiles["magicstick-vllm-cpu-memory"]["requests"]["memory"], "16Mi")
