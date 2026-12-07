@@ -79,10 +79,11 @@ test.describe('Installed exclusive physical GPU runtimes',()=>{
   // the AMD sharing backend or launches an AMD model.
   for (const [key,label] of combinations) for(let cycle=1;cycle<=(nvidiaDiagnostic ? 3 : 1);cycle++)
     test(`ENG-01 ENG-03 LOG-01 ROUTE-01 SLOT-02 LIFE-03 LIFE-04 ${label} actual device, cache, routed inference, logs and lifecycle${nvidiaDiagnostic ? ` cycle ${cycle}` : ''}`,
-    proof([`p3-${label}` as GpuVariant,`p3-kv-${label}` as GpuVariant,'p3-gpu-logs','p3-route','p3-pending-slot',
+    proof([`p3-${label}` as GpuVariant,...(key!=='nvidiaVllm' || cycle===1 ? [`p3-kv-${label}` as GpuVariant] : []),'p3-gpu-logs','p3-route','p3-pending-slot',
       'p3-runtime-stop','p3-runtime-start']),async ({},info)=>{
-      const s=scenario!,fixture=s.config.gpu!.models[key];
-      requireSafe(fixture,'PREREQUISITE');
+      const s=scenario!,configured=s.config.gpu!.models[key];
+      requireSafe(configured,'PREREQUISITE');
+      const fixture=key==='nvidiaVllm' ? {...configured,kvCacheType:'auto'} : configured;
       const total=await s.slotCapacity(fixture.computeTarget==='nvidia-gpu'?'nvidia':'amd');
       const model=await s.create(nvidiaDiagnostic ? `${label}-cycle-${cycle}` : label,fixture,true);
       await withCleanup(async()=>{
@@ -94,7 +95,7 @@ test.describe('Installed exclusive physical GPU runtimes',()=>{
         const pending=await s.live.modelState(model.client,model.uid);
         requireSafe(pending.item?.spec?.enabled === true && pending.item.spec.local?.kvCacheType === fixture.kvCacheType,'API');
       });
-      await step(info,[`p3-${label}` as GpuVariant,`p3-kv-${label}` as GpuVariant,'p3-route'],async()=>{
+      await step(info,[`p3-${label}` as GpuVariant,...(key==='nvidiaVllm' ? [] : [`p3-kv-${label}` as GpuVariant]),'p3-route'],async()=>{
       const ready=await s.ready(model);
       const status=ready.item?.status;
       requireSafe(status && status.requestedKvCacheType === fixture.kvCacheType &&
@@ -118,6 +119,10 @@ test.describe('Installed exclusive physical GPU runtimes',()=>{
       });
       },()=>test.step('Verify owned model cleanup',()=>s.remove(model)));
       await s.slots(fixture.computeTarget,0,total);
+      if(key==='nvidiaVllm' && cycle===1)await step(info,['p3-kv-nvidia-vllm'],async()=>{
+        await s.verifyNvidiaFp8({...fixture,memoryRequiredMi:model.fixture.memoryRequiredMi});
+        await s.slots(fixture.computeTarget,0,total);
+      });
     });
 
 

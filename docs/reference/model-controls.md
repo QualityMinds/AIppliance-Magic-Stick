@@ -162,8 +162,8 @@ and cannot import an arbitrary Hugging Face GGUF repository automatically.
 
 vLLM accepts `hf://` model references; Ollama uses `ollama://`
 references.
-Ordinary vLLM uses upstream 0.31.0 for all four target images, pinned by digest;
-vLLM-Omni is versioned separately. Ollama uses immutable 0.40.21 images for CPU,
+Ordinary vLLM uses digest-pinned 0.34.0 on CPU and NVIDIA; AMD ROCm and Intel
+XPU remain on 0.31.0. vLLM-Omni is versioned separately. Ollama uses immutable 0.40.21 images for CPU,
 NVIDIA and AMD ROCm, retaining the same registry tags and saved model controls.
 See [Ollama upgrades](../development/model-integration.md#ollama-runtime-upgrades)
 before changing an installed runtime. Registry search and memory estimates are not
@@ -184,7 +184,10 @@ Beside **Context Size**, the local form shows a **KV Cache** dropdown. Ollama
 offers F16, Q8, and Q4. vLLM offers model precision on every target and FP8 only
 for CUDA/NVIDIA and ROCm/AMD. The options come from the selected compute
 target's live API contract, so CPU and Intel never show an unsupported FP8
-choice. Changing the cache format immediately reruns both the normal memory
+choice. NVIDIA FP8 needs SM 8.9 or newer on each selected card, or on every
+possible card with automatic placement. An unknown capability blocks explicit FP8
+without blocking Auto. The form shows why and preserves old selections.
+Changing the cache format immediately reruns both the normal memory
 estimate and, when selected, the CPU-offloading estimate.
 
 An Ollama pod is not sufficient by itself for a Ready model. KubeAI addresses

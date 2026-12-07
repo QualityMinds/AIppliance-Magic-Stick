@@ -49,8 +49,8 @@ spec:
     modelServers:
       VLLM:
         images:
-          magicstick-vllm-nvidia: vllm/vllm-openai:v0.31.0@sha256:c1c9f6fd5c109ba7f0546a59f5b2f15fb87f64c77782e90a27b648b42a8e67c3
-          magicstick-vllm-cpu: vllm/vllm-openai-cpu:v0.31.0@sha256:495c84fe30f3572b83a78100a1e8ba423dbb77fc532ecefebe114e6b77327bd9
+          magicstick-vllm-nvidia: vllm/vllm-openai:v0.34.0@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1
+          magicstick-vllm-cpu: vllm/vllm-openai-cpu:v0.34.0@sha256:1640fdc27ae499572f611ffd4dc55e0b07ce97608f33566d5834c98671b115d4
           # AMD images come only from magicstick-gpu-runtime-images. Duplicate
           # inline tags can override validated digests during values merging.
           magicstick-vllm-intel: vllm/vllm-openai-xpu:v0.31.0@sha256:95ac815038c4b3537b173798bfe3b89bdf525a52bd653cd14d4deb01f1062be7

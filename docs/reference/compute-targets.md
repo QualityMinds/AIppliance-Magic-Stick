@@ -177,8 +177,8 @@ EngineCore Torch pools to one thread for serving rather than treating the
 startup count as an operator override and exhausting the quota through spin waits.
 Explicit thread/binding settings never receive this marker from the wrapper.
 This follows the selected
-[vLLM CPU runtime's thread-control contract](https://docs.vllm.ai/en/v0.31.0/getting_started/installation/cpu/#related-runtime-environment-variables).
-See also its [native startup/serving distinction](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/utils/torch_utils.py).
+[vLLM CPU runtime's thread-control contract](https://docs.vllm.ai/en/v0.34.0/getting_started/installation/cpu/#related-runtime-environment-variables).
+See also its [native startup/serving distinction](https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/utils/torch_utils.py).
 It prevents quota oversubscription; actual inference still needs a live check.
 
 For KubeAI the final profile is derived after UMA, offloading and sharing
@@ -267,7 +267,11 @@ VRAM budget that the runtime converts to vLLM's memory-utilization limit after
 reading physical memory from the CUDA, ROCm, or XPU runtime. Small allocations
 use the exact budget-to-physical-memory ratio; the wrapper does not silently
 raise them to a five-percent minimum. A 98-percent upper safety cap remains so
-runtime overhead cannot consume the entire device.
+runtime overhead cannot consume the entire device. On NVIDIA vLLM 0.34.0,
+the initial CUDA worker allocation and 150 MiB of profiling headroom are
+part of that budget, not extra VRAM above it. If another worker starts at the
+same time and the footprints cannot be distinguished, startup stops rather
+than assigning another model's memory to this one.
 
 `spec.local.kvCacheType` stores the requested cache representation. Existing
 activations default to `auto` for vLLM and `f16` for Ollama. The operator reports

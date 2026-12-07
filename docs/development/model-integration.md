@@ -141,17 +141,22 @@ without inventory-capacity metadata use `totalMi` as a legacy fallback;
 different-card grouping requires the updated API and controller. Never compare
 one inventory value against another card's legacy telemetry value.
 
-For differently sized NVIDIA GPUs, the wrapper uses vLLM 0.31.0's native
-`--worker-cls` extension point to select `budget_worker.BudgetWorker`. Each CUDA
-worker converts the saved MiB budget to its own physical-memory utilization
-before native startup checks free memory after NCCL initialization and profiles
-model/runtime memory. Explicit KV-cache byte/block overrides are rejected on
-this path because they bypass the total budget. Identical capacities retain the
-standard worker. Parent processes never initialize CUDA; exact UUID/count and
+The managed NVIDIA 0.34.0 worker uses vLLM's native `--worker-cls` extension
+point. It converts the saved MiB budget to a limit on each card. Native vLLM
+takes its initial memory snapshot **after** bringing up CUDA, NCCL and cuBLAS.
+Before profiling weights and allocating the fixed KV cache, the worker charges
+its measured startup allocation plus 150 MiB of profiling headroom against
+that same budget. NVIDIA compute contexts already present before launch are
+excluded. If the new context cannot be uniquely identified, its footprint is
+unavailable, or no budget remains, startup stops. A subsequent native memory
+recalculation cannot restore the spent budget. Saved startup plans and explicit
+KV byte/block overrides bypass profiling and are refused on this path.
+The older rollback worker retains its unequal-card calculation. Parent
+processes never initialize CUDA; exact UUID/count and
 model tensor/pipeline checks remain in the child probe. Upstream contracts:
-[worker selection](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/v1/worker/worker_base.py),
-[memory request](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/v1/worker/utils.py),
-[GPU worker](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/v1/worker/gpu_worker.py).
+[worker selection](https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/v1/worker/worker_base.py),
+[memory request](https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/v1/worker/utils.py),
+[GPU worker](https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/v1/worker/gpu_worker.py).
 
 The NVIDIA wrapper accepts a one-card assignment for each independent copy.
 For a split group it first runs a bounded native NCCL all-reduce and bidirectional
@@ -171,51 +176,62 @@ See [NVIDIA transport troubleshooting](https://docs.nvidia.com/deeplearning/nccl
 
 ### Ordinary vLLM runtime upgrades
 
-NVIDIA, CPU, AMD ROCm and Intel XPU use the published 0.31.0 images with immutable
-digests. Keep the KubeAI image map, operator-owned AMD runtime source/checksum,
-hardware diagnostic catalog and Mesh CPU fixture in sync. A catalog update
-invalidates an old optional AMD image-validation pin; it must not retain that
-older image as the effective runtime. vLLM-Omni uses a separately pinned source
-and base image and is not changed by an ordinary vLLM upgrade.
+NVIDIA and CPU use the published 0.34.0 images pinned by immutable Linux
+amd64/arm64 index digest. The hardware diagnostic catalog uses the same NVIDIA
+image; the isolated Mesh fixture uses the same CPU image. AMD ROCm and Intel XPU
+remain on 0.31.0. Their upstream 0.34.0 amd64 artifacts exist, but registry
+metadata does not establish that the drivers and kernels work. ROCm 0.34.0 also
+drops ROCm 7.2 artifacts in favor of ROCm 10.0; qualify actual text and vision
+inference before changing the AMD default. A future AMD update must keep the
+operator runtime/source pins and diagnostics in sync and invalidate the old
+optional image-validation pin. vLLM-Omni remains a separate source/base pair.
 
 `test_vllm_wrapper.py` is selected by MGPU-01 owning contracts in both Phase 3
 and Phase 4. It checks exact groups, Tensor/Pipeline strategy, equal per-card
 budgets, guarded native model probing, revision forwarding and visible failures
 without a one-GPU fallback. The `vllm-runtime-contracts.yml` workflow also runs
-`verify_vllm_runtime.py` in the actual pinned CPU image, offline and without
-weights. It checks the native model registry/configuration, GPU adapter argument
-parser and wrapper activation through the image's `vllm serve` entrypoint.
-The CLI parser moved to `vllm.entrypoints.launchers.cli_args` in this release;
-do not keep testing a fake old import path.
+`verify_vllm_runtime.py` in the actual pinned CPU image on Linux amd64 and arm64,
+offline and without weights. It checks the native model registry/configuration,
+GPU adapter argument parser and wrapper activation through the image's
+`vllm serve` entrypoint. vLLM 0.34.0 exposes the CLI parser under
+`vllm.entrypoints.common.cli_args`; the hardware diagnostic's deprecated
+`python -m vllm.entrypoints.openai.api_server` is still checked separately.
 The native checker receives the operator manifest through `--controller-manifest`
 and extracts its actual KV-cache argument producer, testing both Auto and FP8
 against the installed parser rather than a manually selected flag list.
 
-The reviewed **0.31.0 CPU** wrapper defaults `VLLM_USE_V2_MODEL_RUNNER` to `0`
-before vLLM reads its configuration. The native MRV2 path exceeded the existing
-90-second first-inference deadline on an AVX2 lab host, including with model
-compilation disabled. Selecting MRV1 alone answered the same cold-cache request
-with the same model revision, BF16 weights, eight-core quota and RAM/KV budgets.
-This is a CPU execution-policy default, not a timeout increase, dtype conversion
-or internal `VLLM_CPU_CI_ENV` shortcut. Explicit runner environment policy,
-compiler arguments, other vLLM versions and all GPU targets remain unchanged.
-See the selected upstream's [runner decision](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/config/vllm.py)
-and [CPU implementations](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/v1/worker/cpu_worker.py).
-The native contract also constructs the real CPU engine configuration from the
-wrapper's arguments and checks both the default and an explicit V2 override,
-without loading weights. Phase 2's `engine-create-contract` selects the owning
-counterexamples for version/override isolation, unchanged budgets/arguments and
-GPU non-interference. Native direct probes do not replace the installed
-LIFE-02/ENG-01 routed lifecycle retest.
+vLLM 0.34.0 [removed Runner V1](https://github.com/vllm-project/vllm/releases/tag/v0.34.0).
+The managed CPU path does not inject `VLLM_USE_V2_MODEL_RUNNER`. Remove an
+explicit `VLLM_USE_V2_MODEL_RUNNER=0` from test configuration before switching;
+the new runtime rejects it. A rollback to the reviewed **0.31.0 CPU** image still
+defaults to MRV1 when no override is set. That older fallback was needed after
+the native MRV2 path on AVX2 exceeded the 90-second first-inference deadline
+under the same cold cache, BF16 weights, eight-core quota and RAM/KV budgets.
+The [CPU thread/quota and explicit policy](../reference/compute-targets.md) still
+apply. The native checker builds the real 0.34.0 CPU engine configuration and
+checks the explicit KV-byte budget without loading weights. Phase 2's
+`engine-create-contract` checks version/override isolation and GPU
+non-interference. A cold first response through LIFE-02/ENG-01 remains a
+hardware gate.
+
+On managed 0.34.0 GPU starts, the wrapper retains the fixed KV-cache mode with
+`--no-enable-extensible-kv-cache`. The new upstream default changes startup
+memory accounting, so this is not forwarded as an arbitrary model option.
+Both `--device-memory-utilization` and the older
+`--gpu-memory-utilization` spellings are replaced by the saved per-device budget.
+Native block-size selection and explicit precision remain unchanged by this
+override (0.34 has a higher native default for some backends). A budget is still
+not physical memory isolation; qualify the extensible cache separately with
+co-resident inference and, where available, unequal-card NVIDIA groups.
 
 vLLM 0.28 removed `--calculate-kv-scales`. The controller no longer generates
-that switch for the current 0.31.0 pins. The wrapper still checks package
+that switch for current pins. The wrapper still checks package
 metadata without initializing CUDA and removes legacy saved switches on 0.28+.
 The requested FP8 cache type
 is retained, with checkpoint scales or upstream defaults instead of runtime
 calibration. Unknown runtime versions fail explicitly rather than guessing.
 See [upstream removal](https://github.com/vllm-project/vllm/releases/tag/v0.28.0)
-and [0.31.0 cache configuration](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/config/cache.py).
+and [0.34.0 cache configuration](https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/config/cache.py).
 
 The wrapper has a **disabled-by-default qualification backport** for the FP8
 PLE pinned-host lookup in the reviewed NVIDIA 0.31.0 image. Upstream
@@ -229,9 +245,11 @@ Only an administrator-managed test activation explicitly setting
 version, NVIDIA target and both original/result file checksums must match;
 otherwise startup fails closed. The atomic changes affect only files in the
 model container's writable layer and disappear when its Pod is removed.
-Ordinary runtimes, Ollama and other providers do not apply the patch. Keep
-rollback state for any temporary wrapper ConfigMap override and remove the
-opt-in after moving to a separately qualified upstream image containing the fix.
+The 0.34.0 NVIDIA image contains the [native byte-copy implementation](https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/models/qwen4_exp/common/ngram_embedding.py#L624-L650).
+Remove the old opt-in for new trials. If a reviewed opt-in persists during
+transition, the wrapper checks that native file's reviewed hash and does not
+write either patch target. Only the exact reviewed 0.31.0 files can be patched
+on rollback. Ordinary starts and other engines do not apply the patch.
 The normal dashboard API still rejects arbitrary runtime environment injection.
 
 The existing MGPU-01 owning suite also checks byte-width forwarding, exact
@@ -250,6 +268,11 @@ BF16 and FP32 and reproduced the original SM86 failure as a negative control.
 Explicit FP8 KV still failed in QSA sparse attention. This finite trial is not
 full Phase 3/4 acceptance, a LiteLLM public HTTPS/key test, an upstream image
 publication, long-context qualification or validation of other GPU providers.
+
+vLLM 0.34.0 has a separate [pre-SM89 QSA path](https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/models/qwen4_exp/nvidia/qsa.py#L243-L252)
+for FP8 KV storage. Run the same compatible Flash-Next fixture with Auto and
+explicit FP8 separately before claiming that QSA works on Ampere. A different
+small chat model in FP8 mode cannot prove this model-specific path.
 
 This native CPU contract is not GPU, model-loading or inference acceptance.
 Run compatible small models through the existing installed workflows after an

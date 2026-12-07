@@ -729,6 +729,27 @@ test('LIFE-12 RAM-risk opt-in is explicit and does not change normal model-creat
   }
 });
 
+test('ENG-03 counts only the advertised FP8 admission reason and never exports a rejection body', async () => {
+  const reason='Requires SM 8.9; selected SM 8.6. Use Auto.';
+  for (const [index,[status,code,error,expected]] of ([
+    [409,'KV_CACHE_INCOMPATIBLE',reason,true],[409,'GPU_CONFIGURATION_CHANGED',reason,false],
+    [409,'KV_CACHE_INCOMPATIBLE','unrelated private detail',false],[403,'KV_CACHE_INCOMPATIBLE',reason,false],
+  ] as const).entries()) {
+    const journal=await ResourceJournal.create(join(directory,`kv-reject-${index}.json`),newRunId(),'appliance-uid');
+    let reads=0;
+    const request={fetch:async (_url:string,options:{method:string})=>options.method==='GET'?jsonResponse(models()):
+      {...jsonResponse({},status),json:async()=>({code,error,internal:'private response detail'}),
+        body:async()=>{throw new Error('Do not export admission responses');}}} as unknown as APIRequestContext;
+    const live=creationFoundation(request,journal,async()=>{reads++;return null;});
+    let failure:unknown;
+    try {await live.createModel('kv',journal,live.config.smokeModel!,{expectedKvReason:reason});} catch(e){failure=e;}
+    expect(failure).toBeInstanceOf(ModelCreateRejected);
+    expect(failure).toMatchObject({httpStatus:status,expectedKvRejection:expected});
+    expect(JSON.stringify(failure)).not.toContain('private');expect(reads).toBe(1);
+    expect(journal.entries[0]).toMatchObject({state:'removed',uid:null});
+  }
+});
+
 test('HAR-07 definite model admission rejection is independently verified and survives journal resume', async () => {
   for (const status of [400, 401, 403, 404, 409, 422]) {
     const journal = await ResourceJournal.create(join(directory, `rejected-${status}.json`), newRunId(), 'appliance-uid');

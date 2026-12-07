@@ -225,6 +225,10 @@ data:
             self.status = status
 
 
+    class KvCacheConflict(RequestError):
+        code = "KV_CACHE_INCOMPATIBLE"
+
+
     class GpuValidationConflict(RequestError):
         # Fixed public reasons only; no Kubernetes response or exception text.
         messages = {
@@ -2808,7 +2812,45 @@ data:
         return normalized
 
 
-    def kv_cache_options(engine, compute_target, matching_nodes=None):
+    def nvidia_fp8_kv_check(nodes, sharing):
+        """One decision for the managed CUDA FP8 KV path, not FP8 model weights."""
+        unknown = "Cannot verify the selected GPU's CUDA compute capability for vLLM FP8 KV cache. Use Auto."
+        def reason(version):
+            sm = re.fullmatch(r"([1-9][0-9]?)\.([0-9])(?:\.[0-9]+)?", str(version or ""))
+            if not sm:
+                return unknown
+            if tuple(map(int, sm.groups())) < (8, 9):
+                return ("vLLM FP8 KV cache on the managed NVIDIA path requires SM 8.9 or newer; "
+                        f"this GPU has SM {sm[1]}.{sm[2]}. Use Auto.")
+            return ""
+
+        checks, pool_reasons = [], []
+        for node in nodes or []:
+            meta = node.get("metadata") or {}
+            name, uid, labels = meta.get("name"), meta.get("uid"), meta.get("labels") or {}
+            count = positive_int(labels.get("nvidia.com/gpu.count"))
+            if labels.get("appliance.magicstick.dev/nvidia-dra-config") or labels.get("appliance.magicstick.dev/nvidia-dra-ready") == "true":
+                boot = ((node.get("status") or {}).get("nodeInfo") or {}).get("bootID")
+                cards = [c for c in sharing.get("devices") or [] if name and uid and boot and c.get("node") == name
+                         and c.get("nodeUid") == uid and c.get("bootId") == boot and c.get("uuid")]
+                if (sharing.get("backend") != "dra" or sharing.get("phase") != "Ready" or sharing.get("nodeUid") != uid
+                        or not count or len(cards) != count or len({c["uuid"] for c in cards}) != count):
+                    pool_reasons.append(unknown)
+                    continue
+                for card in cards:
+                    why = reason(card.get("cudaComputeCapability"))
+                    checks.append({"uuid": card["uuid"], "nodeUid": uid, "nodeName": name, "unavailableReason": why})
+                    pool_reasons.append(why)
+            else:
+                # Node-level GFD labels are unambiguous only for ONE physical card.
+                pool_reasons.append(reason(str(labels.get("nvidia.com/gpu.compute.major")) + "." +
+                                           str(labels.get("nvidia.com/gpu.compute.minor")))
+                                    if count == 1 and nvidia_whole_gpu_available(node) else unknown)
+        return {"deviceChecks": checks, "unknownSelectionReason": unknown,
+                "unavailableReason": next((why for why in pool_reasons if why), "" if pool_reasons else unknown)}
+
+
+    def kv_cache_options(engine, compute_target, matching_nodes=None, sharing=None):
         engine = normalize_local_engine(engine)
         if engine == "OLlama":
             return [
@@ -2830,7 +2872,8 @@ data:
         if fp8_supported:
             options.append({
                 "value": "fp8", "label": "FP8", "relativeSize": 0.5,
-                "description": "Half the assumed 16-bit attention-cache memory; scales are calibrated at startup.",
+                "description": "About half the 16-bit attention-cache memory. This selects cache precision, not model weight precision.",
+                **(nvidia_fp8_kv_check(matching_nodes, sharing or {}) if compute_target == "nvidia-gpu" else {}),
             })
         return options
 
@@ -3125,7 +3168,7 @@ data:
                 engine: kv_cache_options(engine, target_id, [node for node in matching_nodes if all(
                     str(((node.get("metadata") or {}).get("labels") or {}).get(key) or "") == str(value)
                     for key, value in (target_engine_profile(definition, engine).get("nodeSelector") or {}).items()
-                )])
+                )], nvidia_dra)
                 for engine in engines
             }
 
@@ -3182,19 +3225,30 @@ data:
         return target
 
 
-    def require_kv_cache_type_available(target, engine, value):
+    def require_kv_cache_type_available(target, engine, value, local=None):
         normalized = normalize_kv_cache_type(engine, value)
-        available = {
-            str(item.get("value") or "")
-            for item in ((target.get("kvCacheTypes") or {}).get(normalize_local_engine(engine)) or [])
-        }
-        if normalized not in available:
+        option = next((item for item in ((target.get("kvCacheTypes") or {}).get(normalize_local_engine(engine)) or [])
+                       if item.get("value") == normalized), None)
+        if option is None:
             raise RequestError(
                 409,
                 str(target.get("displayName") or target.get("id") or "Selected hardware")
                 + " does not support " + normalized + " KV cache with " + normalize_local_engine(engine) + ".",
             )
+        why = option.get("unavailableReason")
+        if "deviceChecks" in option and local and ("gpuDevice" in local or "gpuDevices" in local):
+            decisions = {(c["nodeName"], c["nodeUid"], c["uuid"]): c["unavailableReason"] for c in option["deviceChecks"]}
+            why = next((r for card in nvidia_model_devices(local)
+                        if (r := decisions.get((card["nodeName"], card["nodeUid"], card["uuid"]), option["unknownSelectionReason"]))), "")
+        if why:
+            raise KvCacheConflict(409, why)
         return normalized
+
+
+    def require_saved_cuda_kv(local):
+        if ("realtime" not in local and local.get("computeTarget", "nvidia-gpu") == "nvidia-gpu"
+                and normalize_local_engine(local.get("engine")) == "VLLM" and normalize_kv_cache_type("VLLM", local.get("kvCacheType")) == "fp8"):
+            require_kv_cache_type_available(require_compute_target_available("nvidia-gpu", "VLLM"), "VLLM", "fp8", local)
 
 
     def generated_model_catalog():
@@ -7363,6 +7417,7 @@ data:
             if "external" in payload or "apiKey" in payload:
                 raise RequestError(400, "External-provider fields cannot change a local model.")
             current, merged = merged_local_model_settings(activation, payload.get("local", {}))
+            require_saved_cuda_kv(merged)
             resource = model_activation_payload("local", {**common, "local": merged}, name)
             normalized = resource["spec"]["local"]
             preserved = {
@@ -7457,6 +7512,7 @@ data:
         patch_spec = {}
         if action in {"start", "restart"} and spec.get("type") == "local":
             normalize_local_engine((spec.get("local") or {}).get("engine"))
+            require_saved_cuda_kv(spec.get("local") or {})
         if action in {"start", "restart"} and "realtime" in (spec.get("local") or {}):
             validate_realtime_local(spec["local"])
             require_gpu_slot_available({**activation, "spec": {**spec, "enabled": True}})
@@ -9301,7 +9357,7 @@ data:
             self.wfile.write(data)
 
         def send_error_json(self, status, message, code=None, generations=None):
-            extra = {"code": code} if isinstance(code, str) and code in GpuValidationConflict.messages else {}
+            extra = {"code": code} if isinstance(code, str) and (code in GpuValidationConflict.messages or code == KvCacheConflict.code) else {}
             if code == "GPU_CONFIGURATION_CHANGED" and isinstance(generations, dict):
                 extra["generations"] = {key: value if type(value) is int and 0 < value <= 2147483647 else None
                                         for key in ("currentGeneration", "inventoryGeneration") for value in [generations.get(key)]}
@@ -10058,18 +10114,19 @@ data:
                     model_type = parts[2]
                     if model_type == "local":
                         payload = read_body(self)
-                        local = payload.get("local") or {}
-                        compute_target = str(
-                            local.get("computeTarget") or payload.get("computeTarget") or "nvidia-gpu"
-                        ).strip().lower()
-                        engine = normalize_local_engine(
-                            local.get("engine") or payload.get("engine") or "VLLM"
-                        )
+                        nested = payload.get("local") or {}
+                        if not isinstance(nested, dict):
+                            raise ValueError("local must be an object")
+                        # Same precedence as model_activation_payload, including explicit nulls.
+                        local = {**payload, **nested}
+                        compute_target = str(local.get("computeTarget") or "nvidia-gpu").strip().lower()
+                        engine = normalize_local_engine(local.get("engine"))
                         target = require_compute_target_available(compute_target, engine)
                         require_kv_cache_type_available(
                             target,
                             engine,
-                            local.get("kvCacheType") or payload.get("kvCacheType"),
+                            local.get("kvCacheType"),
+                            local,
                         )
                     else:
                         payload = read_body(self)
@@ -10085,7 +10142,7 @@ data:
             except AuthError as error:
                 self.send_auth_error(error)
             except RequestError as error:
-                self.send_error_json(error.status, str(error), error.code if isinstance(error, GpuValidationConflict) else None,
+                self.send_error_json(error.status, str(error), error.code if isinstance(error, (GpuValidationConflict, KvCacheConflict)) else None,
                                      error.generations if isinstance(error, GpuValidationConflict) else None)
             except urllib.error.HTTPError as error:
                 if self.route().startswith("/api/api-access"):
@@ -10156,7 +10213,7 @@ data:
             except AuthError as error:
                 self.send_auth_error(error)
             except RequestError as error:
-                self.send_error_json(error.status, str(error))
+                self.send_error_json(error.status, str(error), error.code if isinstance(error, KvCacheConflict) else None)
             except Exception:
                 if self.route().startswith("/api/kubernetes-access"):
                     self.send_error_json(500, "Kubernetes access management failed")

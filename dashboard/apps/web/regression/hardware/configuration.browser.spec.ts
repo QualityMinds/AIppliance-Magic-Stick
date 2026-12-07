@@ -15,6 +15,35 @@ import {parseGpuValidationDiagnostic} from '../core/gpu-validation-diagnostic.ts
 
 const phase = process.env.REGRESSION_MODE === 'phase4-fixtures' ? 4 : 3;
 
+if (phase === 3) for (const viewport of ['desktop','mobile'] as const)
+test(`ENG-03 ${viewport} explains an incompatible saved FP8 choice and preserves it until Auto is chosen`,
+  evidenceAnnotations({id:'ENG-03',variant:'p3-kv-controls',layer:'B'}),async({page})=>{
+  await page.setViewportSize(viewport==='mobile'?{width:390,height:844}:{width:1440,height:1000});
+  const data=fourNvidiaCards(), name='fixture-legacy-kv';
+  const why='vLLM FP8 KV cache on the managed NVIDIA path requires SM 8.9 or newer; this GPU has SM 8.6. Use Auto.';
+  data.computeTargets.targets.find(t=>t.id==='nvidia-gpu')!.kvCacheTypes={VLLM:[
+    {value:'auto',label:'Standard - model precision'},
+    {value:'fp8',label:'FP8',unavailableReason:why,unknownSelectionReason:'Unknown GPU. Use Auto.',
+      deviceChecks:[{...nvidiaSelection(0),unavailableReason:why},{...nvidiaSelection(1),unavailableReason:''}]}]};
+  data.activations=[{metadata:{name,uid:'legacy-kv-uid',generation:1,resourceVersion:'42'},spec:{type:'local',enabled:false,
+    local:{engine:'VLLM',computeTarget:'nvidia-gpu',modelType:'chat',url:'hf://fixture/small',contextWindow:1024,
+      maxNumSeqs:1,vram:'4000Mi',gpuDevice:nvidiaSelection(0),kvCacheType:'fp8'}},status:{phase:'Disabled'}}];
+  const writes:string[]=[];
+  page.on('request',req=>{if(req.method()!=='GET'&&new URL(req.url()).pathname===`/api/models/${name}`) writes.push(req.method());});
+  await fixturePage(page,{'/api/models':data,'/api/model-discovery/popular':{results:[]},
+    [`/api/models/${name}/estimate-memory`]:{minimumMi:1000,recommendedMi:2000,maximumMi:49152,confidence:'high'}});
+  await page.goto(origin+'/#/models');await page.getByRole('button',{name:`Edit ${name}`}).click();
+  const dialog=page.getByRole('dialog',{name:`Edit Model · ${name}`}),cache=dialog.getByRole('combobox',{name:'KV Cache',exact:true});
+  await expect(cache).toHaveValue('fp8');
+  await expect(cache.getByRole('option',{name:'FP8',exact:true})).toHaveJSProperty('disabled',true);
+  await expect(cache).toHaveAccessibleDescription(why);
+  await expect(dialog.getByRole('button',{name:'Save changes'})).toBeDisabled();
+  await cache.selectOption('auto');await expect(cache).toHaveValue('auto');
+  await expect(dialog.getByRole('button',{name:'Save changes'})).toBeEnabled();
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+  expect(writes).toEqual([]);
+});
+
 if(phase===3)for(const viewport of ['desktop','mobile'] as const)for(const engine of ['OLlama','VLLM'] as const)
 for(const outcome of ['accepted','conflict','invalid-contract'] as const)
 test(`HW-06 ${viewport} ${engine} verification waits for inventory and records ${outcome} without replay`,evidenceAnnotations(

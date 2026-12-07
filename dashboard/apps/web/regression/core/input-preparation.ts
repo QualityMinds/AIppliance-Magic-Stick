@@ -84,8 +84,8 @@ export function catalogFixtures(models:ModelsPayload,engine:'OLlama'|'VLLM',targ
     item.engine === engine && item.computeTarget === target && (!item.modelType || item.modelType === 'chat') &&
     Number.isSafeInteger(item.memoryRequiredMi) && Number(item.memoryRequiredMi) >= 1024 && Number(item.memoryRequiredMi) <= (target === 'cpu' ? 8192 : 32768) &&
     (engine === 'OLlama' ? /^ollama:\/\// : /^hf:\/\//).test(item.url ?? '')).sort((a,b)=>Number(a.memoryRequiredMi)-Number(b.memoryRequiredMi) || String(a.url).localeCompare(String(b.url)));
-  const cache=(capability.kvCacheTypes?.[engine] ?? []).map(item=>item.value);
-  const preferred=engine === 'OLlama' ? target === 'cpu' ? 'f16' : 'q8_0' : target === 'cpu' ? 'auto' : 'fp8';
+  const cache=(capability.kvCacheTypes?.[engine] ?? []).filter(item=>!item.unavailableReason).map(item=>item.value);
+  const preferred=engine === 'OLlama' ? target === 'cpu' ? 'f16' : 'q8_0' : target === 'amd-gpu' ? 'fp8' : 'auto';
   if(!cache.includes(preferred))return [];
   return candidates.map(chosen=>{
     const artifact=chosen.artifacts?.find(item=>item.id === chosen.defaultArtifact);
