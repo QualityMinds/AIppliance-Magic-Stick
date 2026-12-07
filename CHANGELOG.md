@@ -12,7 +12,8 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
   AMD ROCm, keeping the model and hardware-diagnostic image references aligned.
 
 - Update the pinned ordinary vLLM CPU and NVIDIA images to 0.34.0. Keep
-  appliance memory budgets and the existing multi-GPU transport checks.
+  appliance memory budgets and the existing multi-GPU transport checks. Charge
+  NVIDIA worker startup memory before sizing the fixed KV cache.
   The Qwen PLE fix is now native on NVIDIA; AMD ROCm, Intel XPU and
   vLLM-Omni retain their separate pins.
 

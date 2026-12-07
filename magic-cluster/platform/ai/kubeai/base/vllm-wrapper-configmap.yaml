@@ -332,13 +332,83 @@ data:
         return filtered
 
 
-    def configure_gpu_cache_policy(args):
+    def nvidia_compute_rows(device, fields):
+        # NVML's read-only CLI does not create a CUDA context in our parent.
+        try:
+            p = subprocess.run(["nvidia-smi", "-i", device, "--query-compute-apps=" + fields,
+                                "--format=csv,noheader,nounits"], capture_output=True, text=True,
+                               check=True, timeout=10)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ValueError("Cannot measure NVIDIA per-process startup memory") from exc
+        rows = [line.strip() for line in p.stdout.splitlines() if line.strip()]
+        if len(rows) > 1024:
+            raise ValueError("Unexpected NVIDIA compute process count")
+        return rows
+
+
+    def process_tag(salt, pid):
+        # Opaque, per-launch labels only. No process names, PIDs or footprints
+        # are logged, and no existing tenant's usage is charged to the new one.
+        import hashlib
+        if not re.fullmatch(r"[1-9][0-9]{0,9}", pid):
+            raise ValueError("Invalid NVIDIA compute process identifier")
+        return hashlib.sha256((salt + ":" + pid).encode()).hexdigest()
+
+
+    def baseline_nvidia(devices):
+        salt = os.urandom(16).hex()
+        # A PID on an unrelated device need not (and must not) be inspected.
+        # The same launching worker cannot already be alive before vLLM forks.
+        existing = {process_tag(salt, pid) for device in devices
+                    for pid in nvidia_compute_rows(device, "pid")}
+        if len(existing) > 1024:
+            raise ValueError("Too many existing NVIDIA compute contexts for bounded startup accounting")
+        return json.dumps([salt, sorted(existing)])
+
+
+    def startup_reserve_mib(device):
+        salt, existing = json.loads(os.environ["MAGICSTICK_VLLM_BOOT_BASELINE"])
+        existing = set(existing)
+        new = []
+        for row in nvidia_compute_rows(device, "pid,used_gpu_memory"):
+            pid, used = (v.strip() for v in row.split(","))
+            if process_tag(salt, pid) in existing:
+                continue
+            if not re.fullmatch(r"[1-9][0-9]{0,9}", used):
+                raise ValueError("NVIDIA startup memory reading is unavailable")
+            new.append(int(used))
+        if len(new) != 1:
+            raise ValueError("Cannot attribute startup memory to one new NVIDIA worker on this device")
+        # v0.34's own fixed-cache recommendation also keeps 150 MiB for
+        # profiling/allocator variance (gpu_worker.py, compile_or_warm_up_model).
+        return new[0] + 150
+
+
+    def configure_gpu_cache_policy(args, compute_target, devices):
         try:
             version = runtime_version("vllm").split("+", 1)[0]
         except PackageNotFoundError:
             return args
         if version != "0.34.0":
             return args
+        if compute_target == "nvidia-gpu":
+            # A saved explicit KV size skips native profiling altogether.
+            if os.environ.get("VLLM_ENABLE_STARTUP_PLAN", "0").lower() not in ("0", "false", ""):
+                die("Saved startup plans cannot override the managed NVIDIA memory budget")
+            filtered, skip = [], False
+            for arg in args:
+                if skip:
+                    skip = False
+                    continue
+                option = arg.split("=", 1)[0].replace("_", "-")
+                if option in ("--kv-cache-memory-bytes", "--num-gpu-blocks-override"):
+                    die("Use the VRAM budget instead of overriding fixed NVIDIA cache bytes or blocks")
+                if option == "--worker-cls":
+                    skip = "=" not in arg
+                else:
+                    filtered.append(arg)
+            os.environ["MAGICSTICK_VLLM_BOOT_BASELINE"] = baseline_nvidia(devices)
+            args = filtered + ["--worker-cls=budget_worker.ManagedCudaWorker"]
         # vLLM 0.34 enables extensible KV on CUDA and ROCm by default.
         # Keep the fixed-memory startup check for managed per-device budgets
         # until both cache modes are qualified on shared/heterogeneous GPUs.
@@ -519,7 +589,7 @@ data:
                     filtered.append(arg)
             args = filtered + [f"--cpu-offload-gb={offload_mi / 1024:.6f}", "--offload-backend=uva", "--offload-group-size=0"]
             log(f"cpu_offload_mib={offload_mi} (weight budget, not total host RAM or KV cache)")
-        args = configure_gpu_cache_policy(args)
+        args = configure_gpu_cache_policy(args, compute_target, group or [device])
         args.append(f"--gpu-memory-utilization={utilization:.4f}")
         sys.argv[:] = [sys.argv[0], *args]
 
@@ -881,3 +951,26 @@ data:
             # Native startup rechecks free memory after NCCL initialization;
             # native profiling subtracts model/runtime usage from this budget.
             super().init_device()
+
+
+    class ManagedCudaWorker(BudgetWorker):
+        """Charge native CUDA startup to this rank's fixed-cache budget (0.34)."""
+
+        def init_device(self):
+            from wrapper import startup_reserve_mib
+            super().init_device()
+            props = torch.cuda.get_device_properties(self.device)
+            device = "GPU-" + str(props.uuid).lower().removeprefix("gpu-")
+            reserve = startup_reserve_mib(device)
+            gross = min(self.requested_memory, parse_mib("MAGICSTICK_VLLM_VRAM_LIMIT") * 1048576)
+            self._magicstick_limit = gross - reserve * 1048576
+            if self._magicstick_limit <= 0:
+                raise ValueError("The NVIDIA VRAM budget does not cover measured CUDA startup and profiling headroom")
+            self.requested_memory = self._magicstick_limit
+            log(f"cuda_startup_reserve_mib={reserve} native_budget_mib={self._magicstick_limit // 1048576}")
+
+        def _resolve_requested_memory(self):
+            # Native external-weight fallback may recompute the request. Cap
+            # that recomputation without charging startup a second time.
+            requested = super()._resolve_requested_memory()
+            return min(requested, getattr(self, "_magicstick_limit", requested))

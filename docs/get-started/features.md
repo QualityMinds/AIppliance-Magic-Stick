@@ -155,7 +155,9 @@ A detected GPU is not proof that every engine or model will run. The dashboard
 checks engine capabilities, driver readiness, allocation slots and memory data.
 See the [compatibility matrix](../reference/compatibility.md).
 
-Ordinary vLLM uses upstream 0.34.0 for CPU and NVIDIA. AMD ROCm and Intel XPU
+Ordinary vLLM uses upstream 0.34.0 for CPU and NVIDIA. On NVIDIA the VRAM
+budget includes the worker's CUDA startup footprint before sizing its cache.
+AMD ROCm and Intel XPU
 retain their separate 0.31.0 pins. A supported architecture does not guarantee
 a specific quantization or community checkpoint works on your GPU. Experimental
 vLLM-Omni retains its separate version and acceptance boundaries.

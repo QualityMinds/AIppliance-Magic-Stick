@@ -828,7 +828,8 @@ class Qwen4ExpPLEPinnedHostEmbedding:
             with self.subTest(version=version), patch.dict(os.environ, {
                     "MAGICSTICK_COMPUTE_TARGET": "nvidia-gpu",
                     "MAGICSTICK_VLLM_VRAM_LIMIT": "12000Mi"}, clear=True), patch.dict(self.wrapper, {
-                    "gpu_total_mib": lambda *_: 24000, "runtime_version": lambda _: version}):
+                    "gpu_total_mib": lambda *_: 24000, "nvidia_compute_rows": lambda *_: [],
+                    "runtime_version": lambda _: version}):
                 self.wrapper["sys"].argv[:] = ["wrapper.py", "serve", "--model=synthetic",
                     "--gpu-memory-utilization=0.1", "--gpu_memory_utilization", "0.2",
                     "--device-memory-utilization", "0.3", "--device_memory_utilization=0.4",
@@ -839,6 +840,7 @@ class Qwen4ExpPLEPinnedHostEmbedding:
                 self.assertEqual(self.wrapper["sys"].argv, [
                     "wrapper.py", "serve", "--model=synthetic", "--kv-cache-dtype=fp8",
                     "--block-size=16", "--scheduling-policy", "priority",
+                    "--worker-cls=budget_worker.ManagedCudaWorker",
                     "--no-enable-extensible-kv-cache", "--gpu-memory-utilization=0.5000"])
 
     def test_vllm_034_cache_switch_is_not_injected_on_cpu_or_older_gpu_pins(self):
@@ -852,6 +854,63 @@ class Qwen4ExpPLEPinnedHostEmbedding:
                 self.wrapper["configure_argv"]()
                 self.assertNotIn("--no-enable-extensible-kv-cache", self.wrapper["sys"].argv)
                 self.assertNotIn("VLLM_USE_V2_MODEL_RUNNER", os.environ)
+
+    def test_startup_accounting_excludes_existing_workloads_and_requires_attribution(self):
+        wrapper = self.wrapper
+        with patch.dict(wrapper, {"nvidia_compute_rows": lambda dev, fields: ["123", "456"]}):
+            snapshot = wrapper["baseline_nvidia"](["GPU-fixture"])
+        salt, tags = json.loads(snapshot)
+        self.assertEqual(len(tags), 2)
+        self.assertTrue(all(len(tag) == 64 for tag in tags))
+        with patch.dict(os.environ, {"MAGICSTICK_VLLM_BOOT_BASELINE": snapshot}):
+            for rows in (["123, 9000", "789, 344"], ["789, 344"], ["789, 344", "456, 30"]):
+                with patch.dict(wrapper, {"nvidia_compute_rows": lambda *_: rows}):
+                    self.assertEqual(wrapper["startup_reserve_mib"]("GPU-fixture"), 344 + 150)
+            for rows in ([], ["123, 9000"], ["789, N/A"], ["789, 0"], ["oops, 34"], ["789, 344", "777, 200"]):
+                with self.subTest(rows=rows), patch.dict(wrapper, {"nvidia_compute_rows": lambda *_: rows}), self.assertRaises(ValueError):
+                    wrapper["startup_reserve_mib"]("GPU-fixture")
+
+    def test_managed_cuda_budget_survives_native_recalculation_without_double_charging(self):
+        manifest = yaml.safe_load((ROOT / "vllm-wrapper-configmap.yaml").read_text())
+        mib = 1 << 20
+        class Native:
+            def init_device(self):
+                self.device = self.local_rank
+                self.requested_memory = 4096 * mib
+            def _resolve_requested_memory(self): return self.fallback
+        torch = types.ModuleType("torch")
+        torch.cuda = types.SimpleNamespace(set_device=lambda _: None, get_device_properties=lambda _:
+            types.SimpleNamespace(total_memory=48541 * mib, uuid="GPU-fixture"))
+        mod = types.ModuleType("vllm.v1.worker.gpu_worker"); mod.Worker = Native
+        wr = types.ModuleType("wrapper")
+        wr.log = lambda _: None; wr.parse_mib = lambda _: 4096
+        wr.startup_reserve_mib = lambda dev: 494 if dev == "GPU-fixture" else self.fail("wrong device")
+        with patch.dict(sys.modules, {"torch":torch,"wrapper":wr,"vllm.v1.worker.gpu_worker":mod}):
+            scope = {}; exec(compile(manifest["data"]["budget_worker.py"], "budget_worker.py", "exec"), scope)
+            w = scope["ManagedCudaWorker"](); w.local_rank=0
+            w.parallel_config=types.SimpleNamespace(data_parallel_size=1)
+            w.cache_config=types.SimpleNamespace(kv_cache_memory_bytes=None, num_gpu_blocks_override=None)
+            w.init_device()
+            self.assertEqual(w.requested_memory, (4096-494)*mib)
+            for recalculated in (4096*mib, 3000*mib, 4096*mib):
+                w.fallback = recalculated
+                self.assertEqual(w._resolve_requested_memory(), min(recalculated,(4096-494)*mib))
+            wr.startup_reserve_mib = lambda _: 4096
+            with self.assertRaisesRegex(ValueError, "does not cover"):
+                w.init_device()
+
+    def test_managed_gpu_rejects_paths_that_skip_memory_profiling(self):
+        w = self.wrapper
+        with patch.dict(w, {"runtime_version":lambda _: "0.34.0", "nvidia_compute_rows":lambda *_: []}), patch.dict(os.environ, {}, clear=True):
+            for flag in ("--kv-cache-memory-bytes=1024", "--num_gpu_blocks_override"):
+                with self.assertRaises(SystemExit):
+                    w["configure_gpu_cache_policy"]([flag], "nvidia-gpu", ["GPU-fixture"])
+            with patch.dict(os.environ, {"VLLM_ENABLE_STARTUP_PLAN":"1"}), self.assertRaises(SystemExit):
+                w["configure_gpu_cache_policy"]([], "nvidia-gpu", ["GPU-fixture"])
+            # Non-NVIDIA paths neither query NVIDIA nor install a CUDA worker.
+            with patch.dict(w, {"nvidia_compute_rows":lambda *_: self.fail("unexpected NVIDIA access")}):
+                self.assertNotIn("--worker-cls=budget_worker.ManagedCudaWorker",
+                                 w["configure_gpu_cache_policy"]([], "amd-gpu", ["0"]))
 
     def test_nvidia_target_adds_memory_utilization_from_physical_capacity(self):
         self.wrapper["os"].environ.update({

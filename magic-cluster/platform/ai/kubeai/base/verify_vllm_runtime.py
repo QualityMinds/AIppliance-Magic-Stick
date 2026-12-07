@@ -118,17 +118,19 @@ def main():
             # First show that the device-neutral alias is a real native option.
             alias = parser.parse_args(["--model", str(model), "--device-memory-utilization=0.1"])
             assert alias.gpu_memory_utilization == 0.1
-            # Only device-capacity discovery is mocked. The real wrapper and
+            # Only hardware inventory is mocked. The real wrapper and
             # parser must agree on one managed budget and fixed KV policy.
             with patch.dict(os.environ, {"MAGICSTICK_COMPUTE_TARGET": "nvidia-gpu",
                     "MAGICSTICK_VLLM_VRAM_LIMIT": "12000Mi"}), \
                     patch.object(wrapper, "gpu_total_mib", return_value=24000), \
+                    patch.object(wrapper, "nvidia_compute_rows", return_value=[]), \
                     patch.object(sys, "argv", ["wrapper.py", "--model", str(model),
                         "--gpu-memory-utilization=0.8", "--device_memory_utilization", "0.1",
                         "--enable_extensible_kv_cache", "--kv-cache-dtype=fp8"]):
                 wrapper.configure_argv()
                 managed = parser.parse_args(sys.argv[1:])
                 assert managed.gpu_memory_utilization == 0.5
+                assert managed.worker_cls == "budget_worker.ManagedCudaWorker"
                 assert managed.enable_extensible_kv_cache is False
                 assert managed.kv_cache_dtype == "fp8"
             # The CPU wheel contains the same native Qwen source. Exercise the

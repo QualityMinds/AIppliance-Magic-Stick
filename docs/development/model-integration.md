@@ -141,13 +141,18 @@ without inventory-capacity metadata use `totalMi` as a legacy fallback;
 different-card grouping requires the updated API and controller. Never compare
 one inventory value against another card's legacy telemetry value.
 
-For differently sized NVIDIA GPUs, the wrapper uses vLLM's native
-`--worker-cls` extension point to select `budget_worker.BudgetWorker`. Each CUDA
-worker converts the saved MiB budget to its own physical-memory utilization
-before native startup checks free memory after NCCL initialization and profiles
-model/runtime memory. Explicit KV-cache byte/block overrides are rejected on
-this path because they bypass the total budget. Identical capacities retain the
-standard worker. Parent processes never initialize CUDA; exact UUID/count and
+The managed NVIDIA 0.34.0 worker uses vLLM's native `--worker-cls` extension
+point. It converts the saved MiB budget to a limit on each card. Native vLLM
+takes its initial memory snapshot **after** bringing up CUDA, NCCL and cuBLAS.
+Before profiling weights and allocating the fixed KV cache, the worker charges
+its measured startup allocation plus 150 MiB of profiling headroom against
+that same budget. NVIDIA compute contexts already present before launch are
+excluded. If the new context cannot be uniquely identified, its footprint is
+unavailable, or no budget remains, startup stops. A subsequent native memory
+recalculation cannot restore the spent budget. Saved startup plans and explicit
+KV byte/block overrides bypass profiling and are refused on this path.
+The older rollback worker retains its unequal-card calculation. Parent
+processes never initialize CUDA; exact UUID/count and
 model tensor/pipeline checks remain in the child probe. Upstream contracts:
 [worker selection](https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/v1/worker/worker_base.py),
 [memory request](https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/v1/worker/utils.py),

@@ -267,7 +267,11 @@ VRAM budget that the runtime converts to vLLM's memory-utilization limit after
 reading physical memory from the CUDA, ROCm, or XPU runtime. Small allocations
 use the exact budget-to-physical-memory ratio; the wrapper does not silently
 raise them to a five-percent minimum. A 98-percent upper safety cap remains so
-runtime overhead cannot consume the entire device.
+runtime overhead cannot consume the entire device. On NVIDIA vLLM 0.34.0,
+the initial CUDA worker allocation and 150 MiB of profiling headroom are
+part of that budget, not extra VRAM above it. If another worker starts at the
+same time and the footprints cannot be distinguished, startup stops rather
+than assigning another model's memory to this one.
 
 `spec.local.kvCacheType` stores the requested cache representation. Existing
 activations default to `auto` for vLLM and `f16` for Ollama. The operator reports
