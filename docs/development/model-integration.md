@@ -307,6 +307,77 @@ before claiming those modes accepted on the new image. Leave unrelated running
 models untouched. Record native/container and hardware checks separately from
 source contracts; missing Docker or occupied GPUs are not a passing live gate.
 
+### LiteLLM gateway upgrades
+
+The LiteLLM Deployment has one serving replica and persistent PostgreSQL.
+Replacing the Pod does not roll back its database. The
+[upstream migration guide](https://docs.litellm.ai/docs/proxy/database_migrations)
+warns that a legacy resolver before 1.104.0 can remove tables or columns it
+does not recognize. A return to the shipped 1.101.0 image with schema updates
+enabled is therefore not a recovery procedure.
+
+**Prepare the old serving version first.** The
+[protected 1.101.0 component](../../magic-cluster/apps/ai/litellm/maintenance/protected-v1.101.0/kustomization.yaml)
+is an explicit maintenance overlay for a **verified initialized database** and
+the canonical single-replica configuration. It disables schema updates in
+both the environment and the assembled LiteLLM configuration, whose
+`general_settings` value takes precedence. It changes neither the image nor
+the PostgreSQL StatefulSet, PVC, credentials, routes, or Mesh callback. It
+adds no bootstrap or migration Job.
+
+The component is not in the default Flux graph or either installer profile.
+A fresh install must still initialize its database, so do not select this
+overlay for a blank or unverified database. In a reviewed maintenance
+composition, include it alongside the existing LiteLLM base under that
+base's **one** GitOps owner. Keep its normal deployment-specific substitutions
+and Secret ownership. Do not apply a second copy of the base over a live
+installation. A different image, startup command, replica strategy, or
+config fragments must be reviewed again; the component is not a generic
+LiteLLM overlay.
+
+**Gate the separately authorized migration.** Passing the render contract
+does not grant authority to change a database. Before any target migration:
+
+1. Establish the exact device, source, application and database identity;
+   verify normal read and write behavior. Verify that every old serving
+   process and the approved rollback revision actually have schema updates
+   disabled. Reconcile and inspect the protected old revision before any
+   schema change. Keep the approved rollback ref pinned. An appliance can
+   skip an intermediate Main commit; merge order alone is not protection.
+2. Drain requests and fence writes for the backup/migration window. Keep
+   the database backup private on the authorized appliance or its approved
+   backup storage. Verify a real restore into an isolated copy and test old
+   keys and routes there. A file checksum alone is not a restore test. Run
+   the target's migration rehearsal on the copy, not on the serving
+   database, because even a rolled-back rehearsal takes database locks.
+3. Use a single, separately scoped migration Job with the verified target
+   image and the documented `litellm --skip_server_startup` operation. Do
+   not put a migrator on the old Pod restart path. Require success of the
+   Job and independent database evidence before the new proxy serves with
+   schema updates disabled. Interrupted, unknown, or half-initialized state
+   must stop the transition. A fresh target-install path needs its own
+   verified one-time initialization of a positively identified empty
+   database; neither this component nor a disabled-update flag performs it.
+4. Prove normal models, keys, authorization, nonstream/stream requests and
+   the Mesh priority callback. Check the relevant existing ROUTE, KEY,
+   AUTH, MESH and CHANNEL cases on the applicable layers. A real SSO,
+   provider or Mesh-peer claim requires an appropriate fixture. For
+   rollback, require proven compatibility with the upgraded schema or
+   restore the pre-upgrade backup **with its matching protected image**.
+   Account for any writes after the backup; never silently drop them by
+   selecting an earlier Git revision.
+
+On 4 December 2026 an isolated appliance test verified 1.101.0 → 1.112.1
+with synthetic models and keys, loopback-compatible inference, SSE and the
+actual Mesh priority callback. A separate restored database served again on
+1.101.0. That test did not migrate the appliance's database or qualify a
+fresh 1.112.1 installation. The tested image is affected by
+[GHSA-mr5r-2ffj-28wp](https://github.com/BerriAI/litellm/security/advisories/GHSA-mr5r-2ffj-28wp).
+Repeat migration and restore acceptance for an exact, signed patched
+candidate such as [1.112.2](https://github.com/BerriAI/litellm/releases/tag/v1.112.2).
+The protected old-image component is preparation, not a promotion of either
+candidate.
+
 ## Application defaults and regression checks
 
 The [generated catalog contract](../reference/model-catalog.md) defines the

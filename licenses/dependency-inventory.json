@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "aa8cb21f5411aaf1013ad8dc9ae8b1a40050fe055c9386b6f2bd8733e826b3d8",
+  "deploymentReferencesSha256": "9600429af4066df5ab525d51b01c4f469074612c9033fae2742b7726d8bc3c51",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2439,6 +2439,16 @@
       "file": "magic-cluster/apps/ai/litellm/base/postgresql-statefulset.yaml",
       "line": 21,
       "reference": "image: postgres:16.4"
+    },
+    {
+      "file": "magic-cluster/apps/ai/litellm/maintenance/protected-v1.101.0/kustomization.yaml",
+      "line": 8,
+      "reference": "version: v1"
+    },
+    {
+      "file": "magic-cluster/apps/ai/litellm/maintenance/protected-v1.101.0/kustomization.yaml",
+      "line": 56,
+      "reference": "version: v1"
     },
     {
       "file": "magic-cluster/apps/ai/model-catalog/deployment.yaml",
