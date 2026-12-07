@@ -864,6 +864,7 @@ data:
     LITELLM_DB_MODE_ANNOTATION = "appliance.magicstick.dev/litellm-db-mode"
     LITELLM_DB_CHECKPOINT = "appliance.magicstick.dev/litellm-db-checkpoint"
     LITELLM_DB_JOB = "magicstick-litellm-migrate-v1-112-2"
+    LITELLM_DB_RETRY = LITELLM_DB_JOB + "-r2"
     LITELLM_DB_PVC = "data-litellm-postgresql-0"
 
 
@@ -925,14 +926,14 @@ data:
         return response["items"]
 
 
-    def database_maintenance_fence(owner_name):
+    def database_maintenance_fence(owner_name, job_name):
         fence = get_resource("networking.k8s.io", "v1", "networkpolicies", LITELLM_NAMESPACE, "magicstick-litellm-postgres-fence")
         metadata = (fence or {}).get("metadata") or {}
         labels = metadata.get("labels") or {}
         expected = {
             "podSelector": {"matchLabels": {"app": "litellm-postgresql"}}, "policyTypes": ["Ingress"],
             "ingress": [{"from": [{"podSelector": {"matchLabels": {
-                "app.kubernetes.io/name": "magicstick-litellm-migrator", "batch.kubernetes.io/job-name": LITELLM_DB_JOB,
+                "app.kubernetes.io/name": "magicstick-litellm-migrator", "batch.kubernetes.io/job-name": job_name,
             }}}], "ports": [{"port": 5432, "protocol": "TCP"}]}],
         }
         if (not metadata.get("uid") or metadata.get("deletionTimestamp")
@@ -985,8 +986,8 @@ data:
         return f"{system_id}:{schema}:{ledger}"
 
 
-    def database_maintenance_migration(data, mode, policy, *, restored=False):
-        job = get_resource("batch", "v1", "jobs", LITELLM_NAMESPACE, LITELLM_DB_JOB)
+    def database_maintenance_migration(data, mode, policy, *, job_name=LITELLM_DB_JOB, restored=False):
+        job = get_resource("batch", "v1", "jobs", LITELLM_NAMESPACE, job_name)
         metadata = (job or {}).get("metadata") or {}
         spec = (job or {}).get("spec") or {}
         status = (job or {}).get("status") or {}
@@ -1008,13 +1009,19 @@ data:
         init = pod_spec.get("initContainers") or []
         servings = pod_spec.get("containers") or []
         system_id = data.get("databaseSystemId")
+        # Already-created Jobs are immutable. Only the original job at its old
+        # limit may use the earlier pinned source checker, never its successor.
+        old_checker = (job_name == LITELLM_DB_JOB and len(servings) == 1
+                       and ((servings[0].get("resources") or {}).get("limits") or {}).get("memory") == "1Gi")
+        check_hash = policy["legacyOneGiCheckCommandSHA256"] if old_checker else policy["migrationCheckCommandSHA256"]
         if (not metadata.get("uid") or metadata.get("deletionTimestamp")
                 or data.get("migrationJobUID") != metadata["uid"] or spec.get("suspend") is not False
                 or spec.get("parallelism") != 1 or spec.get("completions") != 1 or spec.get("backoffLimit") != 0
                 or pod_spec.get("restartPolicy") != "Never" or pod_spec.get("automountServiceAccountToken") is not False
                 or [(c.get("name"), c.get("image")) for c in servings] != [("migrate", policy["targetImage"])]
                 or [(c.get("name"), c.get("image")) for c in init] != [("check-source", policy["migrationPostgresImage"])]
-                or not exact_command(init[0], ["/bin/sh", "-ec"], policy["migrationCheckCommandSHA256"])
+                or (job_name == LITELLM_DB_RETRY and ((servings[0].get("resources") or {}).get("limits") or {}).get("memory") != "2Gi")
+                or not exact_command(init[0], ["/bin/sh", "-ec"], check_hash)
                 or not exact_command(servings[0], ["python3", "-c"], policy["migrationRunCommandSHA256"])
                 or not isinstance(system_id, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", system_id)
                 or any(annotations.get("appliance.magicstick.dev/litellm-db-" + k) != v for k, v in annotation_data.items())
@@ -1031,14 +1038,14 @@ data:
         if restored:
             if not isinstance(pods, list) or any((pod.get("status") or {}).get("phase") not in ("Succeeded", "Failed") for pod in pods):
                 raise DatabaseMaintenanceBlocked("The LiteLLM migration is not observably stopped.")
-            return
+            return job, pods
         if not isinstance(pods, list) or len(pods) != 1:
             raise DatabaseMaintenanceBlocked("LiteLLM migration requires one unambiguous completed pod.")
         pod = pods[0]
         pod_metadata = pod.get("metadata") or {}
         pod_status = pod.get("status") or {}
         if (pod_metadata.get("deletionTimestamp") or pod_status.get("phase") != "Succeeded"
-                or not any(r.get("kind") == "Job" and r.get("controller") is True and r.get("name") == LITELLM_DB_JOB
+                or not any(r.get("kind") == "Job" and r.get("controller") is True and r.get("name") == job_name
                            and r.get("uid") == metadata["uid"] for r in pod_metadata.get("ownerReferences", []))):
             raise DatabaseMaintenanceBlocked("The completed migration pod does not belong to the approved job.")
         expected_digests = set(policy["targetPlatformDigests"]) | {policy["targetImage"].split("@", 1)[1]}
@@ -1049,6 +1056,38 @@ data:
                        for c in init + containers)
                 or (containers[0].get("imageID") or "").rsplit("@", 1)[-1] not in expected_digests):
             raise DatabaseMaintenanceBlocked("LiteLLM migration pod did not execute the approved immutable image successfully.")
+        if job_name == LITELLM_DB_RETRY:
+            pod_containers = (pods[0].get("spec") or {}).get("containers") or []
+            if [(c.get("name"), ((c.get("resources") or {}).get("limits") or {}).get("memory"))
+                    for c in pod_containers] != [("migrate", "2Gi")]:
+                raise DatabaseMaintenanceBlocked("The admitted replacement migrator did not have its rehearsed 2 GiB limit.")
+
+
+    def database_maintenance_previous_oom(data, policy):
+        """A new writer is opt-in only after the one-GiB operation actually failed and was restored."""
+        backup = data.get("previousRestoredBackupSHA256")
+        previous_uid = data.get("previousMigrationJobUID")
+        if not previous_uid or not database_maintenance_sha(backup):
+            raise DatabaseMaintenanceBlocked("A separate attempt requires the retained failure and verified previous restore.")
+        previous = {**data, "migrationJobUID": previous_uid, "backupSHA256": backup}
+        job, pods = database_maintenance_migration(previous, "existing", policy, restored=True)
+        status = job["status"]
+        pod = pods[0] if len(pods) == 1 else {}
+        states = (pod.get("status") or {}).get("containerStatuses") or []
+        initial = (pod.get("status") or {}).get("initContainerStatuses") or []
+        writer = job["spec"]["template"]["spec"]["containers"][0]
+        if (status.get("failed") != 1 or status.get("succeeded")
+                or not any(c.get("type") == "Failed" and c.get("status") == "True" for c in status.get("conditions", []))
+                or (pod.get("status") or {}).get("phase") != "Failed" or (pod.get("metadata") or {}).get("deletionTimestamp")
+                or not any(r.get("controller") is True and r.get("kind") == "Job" and r.get("name") == LITELLM_DB_JOB
+                           and r.get("uid") == previous_uid for r in (pod.get("metadata") or {}).get("ownerReferences", []))
+                or ((writer.get("resources") or {}).get("limits") or {}).get("memory") != "1Gi"
+                or [(c.get("name"), c.get("restartCount"), ((c.get("state") or {}).get("terminated") or {}).get("exitCode"))
+                    for c in initial] != [("check-source", 0, 0)]
+                or [(c.get("name"), c.get("restartCount"), ((c.get("state") or {}).get("terminated") or {}).get("reason"),
+                     ((c.get("state") or {}).get("terminated") or {}).get("exitCode"))
+                    for c in states] != [("migrate", 0, "OOMKilled", 137)]):
+            raise DatabaseMaintenanceBlocked("The prior migration is not the retained terminal one-GiB OOM.")
 
 
     def database_maintenance_spec(module, activation, module_spec, source):
@@ -1074,7 +1113,7 @@ data:
 
         def selected(path):
             return {**module_spec, "path": path, "waitForReady": True,
-                    "databaseMaintenanceParked": path in (parked_old, parked_target)}, True
+                    "databaseMaintenanceParked": path in {value for key, value in paths.items() if key.startswith("quiesce")}}, True
 
         labels = owner_metadata.get("labels") or {}
         own = labels.get("app.kubernetes.io/managed-by") == "magicstick-operator" and (
@@ -1105,6 +1144,12 @@ data:
                 or data.get("applianceUID") != identity["uid"] or data.get("activationUID") != activation_metadata["uid"]):
             raise DatabaseMaintenanceBlocked("The LiteLLM maintenance approval does not match this appliance and module.")
         stage = data.get("stage")
+        attempt = data.get("migrationAttempt", "1")
+        if attempt not in ("1", "2") or (attempt == "2" and (mode != "existing" or stage in ("protect", "prepare-fresh"))):
+            raise DatabaseMaintenanceBlocked("Unsupported LiteLLM migration attempt.")
+        job_name = LITELLM_DB_RETRY if attempt == "2" else LITELLM_DB_JOB
+        if attempt == "2":
+            parked_old, parked_target = paths["quiesceOldRetryPath"], paths["quiesceTargetRetryPath"]
         destination = {"protect": protected, "park-old": parked_old, "prepare-fresh": parked_target,
                        "serve-target": target, "park-target": parked_target, "restore-old": protected,
                        "resume-old-unmodified": protected}.get(stage)
@@ -1133,6 +1178,10 @@ data:
             database_maintenance_pin_mode(activation, module_activation_path(activation), "existing")
             database_maintenance_pvc(pvc, data, "existing")
         elif stage == "park-old" and owner_path == protected and mode == "existing":
+            if attempt == "2":
+                database_maintenance_previous_oom(data, policy)
+                if get_resource("batch", "v1", "jobs", LITELLM_NAMESPACE, job_name) is not None:
+                    raise DatabaseMaintenanceBlocked("The separately named migration already exists; do not restart it.")
             database_maintenance_gateway(gateway, data, policy["baselineImage"], 1, True)
             database_maintenance_pvc(pvc, data, mode, database_maintenance_checkpoint(data))
         elif stage == "park-target" and owner_path == target and mode in ("existing", "fresh"):
@@ -1144,7 +1193,7 @@ data:
             verified = data.get("verifiedSchemaSHA256")
             backup = data.get("backupSHA256")
             database_maintenance_gateway(gateway, data, policy["baselineImage"] if owner_path == parked_old else policy["targetImage"], 0, True)
-            database_maintenance_fence(owner_name)
+            database_maintenance_fence(owner_name, job_name)
             verified_ledger = data.get("verifiedLedgerSHA256")
             before_ledger = data.get("preMigrationLedgerSHA256")
             if not all(database_maintenance_sha(value) for value in (before, verified, verified_ledger)):
@@ -1155,19 +1204,21 @@ data:
                     raise DatabaseMaintenanceBlocked("The retained LiteLLM volume does not match the pre-migration checkpoint.")
             if stage == "resume-old-unmodified":
                 if (mode != "existing" or owner_path != parked_old or before != verified or before_ledger != verified_ledger
-                        or get_resource("batch", "v1", "jobs", LITELLM_NAMESPACE, LITELLM_DB_JOB) is not None):
+                        or get_resource("batch", "v1", "jobs", LITELLM_NAMESPACE, job_name) is not None):
                     raise DatabaseMaintenanceBlocked("Only an unchanged old database with no migration job can resume without a restore.")
             elif stage == "restore-old":
                 if (mode != "existing" or not database_maintenance_sha(backup) or backup != data.get("restoredBackupSHA256")
                         or before != verified or before_ledger != verified_ledger):
                     raise DatabaseMaintenanceBlocked("Rollback requires the approved restored backup and its exact old schema.")
-                database_maintenance_migration(data, mode, policy, restored=True)
+                database_maintenance_migration(data, mode, policy, job_name=job_name, restored=True)
             else:
                 if (verified == before or verified_ledger == before_ledger
                         or (mode == "existing" and not database_maintenance_sha(backup))
                         or (mode == "fresh" and (backup is not None or before_ledger is not None))):
                     raise DatabaseMaintenanceBlocked("LiteLLM migration requires distinct verified schemas and the appropriate backup evidence.")
-                database_maintenance_migration(data, mode, policy)
+                if attempt == "2":
+                    database_maintenance_previous_oom(data, policy)
+                database_maintenance_migration(data, mode, policy, job_name=job_name)
             database_maintenance_pvc(pvc, data, mode)
         else:
             raise DatabaseMaintenanceBlocked("The requested LiteLLM maintenance stage does not follow the current protected state.")

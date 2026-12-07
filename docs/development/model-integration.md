@@ -443,6 +443,27 @@ Keep backups, identifiers and credentials on approved storage; do not attach
 them to a PR or log. A fresh job sets the `litellm-db-backup-sha256` and
 `litellm-db-source-ledger-sha256` annotations to `none`, not dummy hashes.
 
+The migration container has a **2 GiB** memory limit (1 CPU); the read-only
+PostgreSQL check remains at 128 MiB. Rehearse the rendered Job against an
+isolated restore, with its own PostgreSQL identity and credentials. Check the
+admitted Pod resources **and** the running migrator's cgroup limit
+(2,147,483,648 bytes), both container exits, and the resulting migration
+ledger. A rehearsal with different limits or just a Ready gateway is not proof.
+The source checker waits briefly for PostgreSQL to accept connections. A
+wrong database, changed fingerprints or failed authentication still stop
+the operation; the migration command itself is never retried.
+
+If the earlier 1 GiB Job was OOM-killed, keep that Job, its Pod and backup.
+Only after a verified `restore-old` and a new authorization, a maintainer may
+select `migrationAttempt: "2"` for `park-old`. Supply the retained
+`previousMigrationJobUID` and `previousRestoredBackupSHA256`, and carry them
+through this attempt. Verify the protected old gateway first. The new parking
+profile admits **only** the [separately named successor](../../magic-cluster/apps/ai/litellm/maintenance/migrate-v1.112.2-r2/kustomization.yaml);
+it never creates it. Rehearse the new, fenced backup before starting the
+successor once. Use its own Job UID, backup and new ledger for `serve-target`
+or a verified restore. Neither the old job's failure nor a second failure
+starts another migration automatically.
+
 For reproducible evidence, compute the schema fingerprint using the exact
 pinned PostgreSQL 16.4 client in the Job and SHA-256 of
 `pg_dump --schema-only --no-owner --no-acl --no-password` output. Read

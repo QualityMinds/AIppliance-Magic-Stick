@@ -3,6 +3,7 @@
 import copy
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -186,6 +187,9 @@ class LiteLlmSchemaProtectionTests(unittest.TestCase):
         self.assertEqual(set(job["template"]["metadata"]["annotations"].values()), {"unapproved"})
         preflight, = pod["initContainers"]
         migrator, = pod["containers"]
+        self.assertEqual(preflight["resources"]["limits"], {"cpu": "250m", "memory": "128Mi"})
+        self.assertEqual(migrator["resources"], {"requests": {"cpu": "250m", "memory": "384Mi"},
+                                                "limits": {"cpu": "1", "memory": "2Gi"}})
         policy = self.maintenance_policy()
         self.assertEqual(preflight["image"], policy["migrationPostgresImage"])
         self.assertEqual(migrator["image"], policy["targetImage"])
@@ -205,6 +209,48 @@ class LiteLlmSchemaProtectionTests(unittest.TestCase):
                                     capture_output=True, text=True, timeout=5, check=False)
         self.assertEqual(simulation.returncode, 1)
         self.assertEqual(simulation.stderr.strip(), "litellm-db-source-rejected:missing-resource-identity")
+
+    def test_separately_approved_successor_changes_identity_not_the_rehearsed_job(self):
+        first = resources(build(MAINTENANCE / "migrate-v1.112.2"))
+        second = resources(build(MAINTENANCE / "migrate-v1.112.2-r2"))
+        for (kind, ns, name), obj in first.items():
+            expected = copy.deepcopy(obj)
+            expected["metadata"]["name"] += "-r2"
+            self.assertEqual(second[kind, ns, name + "-r2"], expected)
+        self.assertEqual(len(first), len(second))
+        for version in ("1.101.0", "1.112.2"):
+            base = "quiesce-protected-v" + version
+            expected = resources(build(MAINTENANCE / base))
+            peer, = expected[FENCE]["spec"]["ingress"][0]["from"]
+            peer["podSelector"]["matchLabels"]["batch.kubernetes.io/job-name"] += "-r2"
+            self.assertEqual(resources(build(MAINTENANCE / (base + "-r2"))), expected)
+
+    def test_source_checker_waits_only_for_availability_and_never_retries_identity(self):
+        manifest = yaml.safe_load((MAINTENANCE / "migrate-v1.112.2/job.yaml").read_text())
+        check = manifest["spec"]["template"]["spec"]["initContainers"][0]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for name, body in {
+                "pg_isready": 'printf x >> "$TEST_DIR/ready"; [ "$(wc -c < "$TEST_DIR/ready")" -ge "$READY_AT" ]',
+                "sleep": "exit 0",
+                "psql": 'printf x >> "$TEST_DIR/queries"; printf "%s\\n" 12345',
+            }.items():
+                command = root / name
+                command.write_text("#!/bin/sh\n" + body + "\n"); command.chmod(0o700)
+            env = {"PATH": temp + os.pathsep + "/usr/bin:/bin", "TEST_DIR": temp, "MODE": "existing",
+                   "DB_SYSTEM_ID": "11111", **{k: "a" * 64 for k in ("SOURCE_SCHEMA_SHA256", "SOURCE_LEDGER_SHA256", "BACKUP_SHA256")},
+                   **{k: "a1111111-1111-1111-1111-111111111111" for k in ("APPLIANCE_UID", "ACTIVATION_UID", "OWNER_UID", "DEPLOYMENT_UID", "PVC_UID")}}
+            script = check["args"][0].replace("/proof/", temp + "/")
+            for ready_at, calls, reason in ((3, 3, "unexpected-database"), (100, 12, "database-unavailable")):
+                with self.subTest(ready_at=ready_at):
+                    for f in ("ready", "queries"):
+                        (root / f).write_text("")
+                    res = subprocess.run(check["command"] + [script], env={**env, "READY_AT": str(ready_at)},
+                                         capture_output=True, text=True, timeout=5)
+                    self.assertEqual(res.returncode, 1)
+                    self.assertEqual(res.stderr.strip(), "litellm-db-source-rejected:" + reason)
+                    self.assertEqual((root / "ready").read_text(), "x" * calls)
+                    self.assertEqual((root / "queries").read_text(), "x" if ready_at == 3 else "")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BUSL-1.1
 """Reconcile LiteLLM's explicit, per-appliance database maintenance safely."""
 import copy
+import hashlib
 import json
 import unittest
 
@@ -52,6 +53,8 @@ class LiteLlmMaintenanceTests(unittest.TestCase):
                                                              "kustomize.toolkit.fluxcd.io/namespace": "flux-system"})
         self.job = None
         self.migration_pods = []
+        self.retry_job = None
+        self.retry_pods = []
         self.applied = []
         self.status = []
         self.patches = []
@@ -81,6 +84,8 @@ class LiteLlmMaintenanceTests(unittest.TestCase):
             return self.repository
         if (group, version, plural, namespace, name) == ("batch", "v1", "jobs", "ai", "magicstick-litellm-migrate-v1-112-2"):
             return self.job
+        if (group, version, plural, namespace, name) == ("batch", "v1", "jobs", "ai", "magicstick-litellm-migrate-v1-112-2-r2"):
+            return self.retry_job
         if (group, version, plural, namespace, name) == ("networking.k8s.io", "v1", "networkpolicies", "ai", "magicstick-litellm-postgres-fence"):
             return self.fence
         raise AssertionError("Unexpected Kubernetes read")
@@ -94,6 +99,8 @@ class LiteLlmMaintenanceTests(unittest.TestCase):
             return {"items": self.gateway_pods}
         if path == "/api/v1/namespaces/ai/pods?labelSelector=batch.kubernetes.io%2Fcontroller-uid%3Djob-uid":
             return {"items": self.migration_pods}
+        if path == "/api/v1/namespaces/ai/pods?labelSelector=batch.kubernetes.io%2Fcontroller-uid%3Dretry-uid":
+            return {"items": self.retry_pods}
         raise AssertionError(f"Unexpected Kubernetes read: {path}")
 
     def get_applied_resource(self, resource):
@@ -257,6 +264,64 @@ class LiteLlmMaintenanceTests(unittest.TestCase):
         self.fence = fence
         self.fence["spec"]["ingress"].append({})
         self.assert_blocked()
+
+    def set_retained_oom(self):
+        self.set_profile("protectedPath")
+        self.set_migration_receipt()
+        self.retry_job = copy.deepcopy(self.job)
+        self.retry_job["metadata"].update(name=self.controller["LITELLM_DB_RETRY"], uid="retry-uid")
+        self.retry_job["spec"]["template"]["metadata"]["annotations"]["appliance.magicstick.dev/litellm-db-backup-sha256"] = "1" * 64
+        self.retry_pods = copy.deepcopy(self.migration_pods)
+        self.retry_pods[0]["metadata"]["ownerReferences"][0].update(name=self.controller["LITELLM_DB_RETRY"], uid="retry-uid")
+        self.retry_pods[0]["spec"] = copy.deepcopy(self.retry_job["spec"]["template"]["spec"])
+        self.job["spec"]["template"]["spec"]["containers"][0]["resources"]["limits"]["memory"] = "1Gi"
+        args = self.job["spec"]["template"]["spec"]["initContainers"][0]["args"]
+        args[0] = args[0][:args[0].index("# A newly admitted Pod")] + args[0][args[0].index("system_id=$(query"):]
+        self.assertEqual(hashlib.sha256(args[0].encode()).hexdigest(), self.policy["legacyOneGiCheckCommandSHA256"])
+        self.job["status"] = {"failed": 1, "conditions": [{"type": "Failed", "status": "True"}]}
+        self.migration_pods[0]["status"]["phase"] = "Failed"
+        self.migration_pods[0]["status"]["containerStatuses"][0]["state"] = {"terminated": {"exitCode": 137, "reason": "OOMKilled"}}
+        self.approval["data"].update(migrationAttempt="2", previousMigrationJobUID="job-uid",
+                                     previousRestoredBackupSHA256="d" * 64, migrationJobUID="retry-uid", backupSHA256="1" * 64)
+
+    def test_second_job_cannot_park_until_prior_oom_and_verified_restore_match(self):
+        self.set_retained_oom()
+        self.approval["data"]["stage"] = "park-old"
+        self.assert_blocked()  # a second job already exists
+        self.retry_job = None
+        for key in ("previousRestoredBackupSHA256", "previousMigrationJobUID", "databasePVCUID"):
+            old = self.approval["data"][key]
+            self.approval["data"][key] = "unexpected"
+            self.assert_blocked()
+            self.approval["data"][key] = old
+        self.job["status"]["active"] = 1
+        self.assert_blocked()
+        del self.job["status"]["active"]
+        term = self.migration_pods[0]["status"]["containerStatuses"][0]["state"]["terminated"]
+        term["reason"] = "Error"
+        self.assert_blocked()
+        term["reason"] = "OOMKilled"
+        self.reconcile()
+        self.assertEqual(self.applied[-1]["spec"]["path"], "./" + self.policy["quiesceOldRetryPath"])
+
+    def test_second_job_only_releases_its_own_success_with_exact_limit_and_fence(self):
+        self.set_retained_oom()
+        self.set_profile("quiesceOldRetryPath")
+        self.assert_blocked()  # stale fence targeting the first job
+        self.fence["spec"]["ingress"][0]["from"][0]["podSelector"]["matchLabels"]["batch.kubernetes.io/job-name"] = self.controller["LITELLM_DB_RETRY"]
+        for spec in (self.retry_job["spec"]["template"]["spec"], self.retry_pods[0]["spec"]):
+            limits = spec["containers"][0]["resources"]["limits"]
+            limits["memory"] = "1Gi"
+            self.assert_blocked()
+            limits["memory"] = "2Gi"
+        self.approval["data"]["migrationJobUID"] = "job-uid"
+        self.assert_blocked()
+        self.approval["data"]["migrationJobUID"] = "retry-uid"
+        self.approval["data"]["migrationAttempt"] = "1"
+        self.assert_blocked()
+        self.approval["data"]["migrationAttempt"] = "2"
+        self.reconcile()
+        self.assertEqual(self.applied[-1]["spec"]["path"], "./" + self.policy["targetPath"])
 
     def test_fresh_profile_cannot_adopt_existing_resources(self):
         self.approval["data"]["stage"] = "prepare-fresh"

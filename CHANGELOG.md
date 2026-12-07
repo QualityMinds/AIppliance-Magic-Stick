@@ -8,6 +8,10 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 
 ## Unreleased
 
+- Give the opt-in LiteLLM 1.112.2 database migrator 2 GiB. After a verified
+  restore from a 1 GiB out-of-memory failure, an administrator can authorize
+  one separately named attempt without deleting the failed Job or its evidence.
+
 - Update the digest-pinned Ollama runtime to 0.40.21 for CPU, NVIDIA and
   AMD ROCm, keeping the model and hardware-diagnostic image references aligned.
 
