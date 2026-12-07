@@ -857,11 +857,331 @@ data:
         }
 
 
+    class DatabaseMaintenanceBlocked(ValueError):
+        pass
+
+
+    LITELLM_DB_MODE_ANNOTATION = "appliance.magicstick.dev/litellm-db-mode"
+    LITELLM_DB_CHECKPOINT = "appliance.magicstick.dev/litellm-db-checkpoint"
+    LITELLM_DB_JOB = "magicstick-litellm-migrate-v1-112-2"
+    LITELLM_DB_PVC = "data-litellm-postgresql-0"
+
+
+    def database_maintenance_paths(module_spec):
+        policy = module_spec.get("databaseMaintenance") or {}
+        return {"./" + path.lstrip("./") for key, path in policy.items() if key.endswith("Path") and path}
+
+
+    def database_maintenance_pin_mode(resource, path, mode, checkpoint=None):
+        metadata = resource.get("metadata") or {}
+        annotations = metadata.get("annotations") or {}
+        wanted = {LITELLM_DB_MODE_ANNOTATION: mode}
+        if checkpoint is not None:
+            wanted[LITELLM_DB_CHECKPOINT] = checkpoint
+        if all(annotations.get(k) == v for k, v in wanted.items()):
+            return
+        if not metadata.get("uid") or not metadata.get("resourceVersion"):
+            raise DatabaseMaintenanceBlocked("LiteLLM maintenance requires a current module identity.")
+        patch_json(path, [
+            {"op": "test", "path": "/metadata/uid", "value": metadata["uid"]},
+            {"op": "test", "path": "/metadata/resourceVersion", "value": metadata["resourceVersion"]},
+            {"op": "add", "path": "/metadata/annotations", "value": {**annotations, **wanted}},
+        ], "application/json-patch+json")
+
+
+    def database_maintenance_owner_ready(owner, data, source):
+        metadata = (owner or {}).get("metadata") or {}
+        status = (owner or {}).get("status") or {}
+        ref = ((owner or {}).get("spec") or {}).get("sourceRef") or {}
+        source_name = source.get("name") or "flux-system"
+        if (not metadata.get("uid") or data.get("ownerUID") != metadata["uid"]
+                or not metadata.get("generation") or status.get("observedGeneration") != metadata["generation"]
+                or ready_condition(owner).get("status") != "True" or owner["spec"].get("suspend")
+                or ref.get("kind") != "GitRepository" or ref.get("name") != source_name
+                or (ref.get("namespace") or FLUX_NAMESPACE) != FLUX_NAMESPACE):
+            raise DatabaseMaintenanceBlocked("The approved LiteLLM Flux owner is not ready.")
+        if database_maintenance_source(data, source) != status.get("lastAppliedRevision"):
+            raise DatabaseMaintenanceBlocked("LiteLLM maintenance approval does not match the applied Flux revision.")
+
+
+    def database_maintenance_source(data, source):
+        source_name = source.get("name") or "flux-system"
+        if (source.get("kind") or "GitRepository") != "GitRepository" or (source.get("namespace") or FLUX_NAMESPACE) != FLUX_NAMESPACE:
+            raise DatabaseMaintenanceBlocked("LiteLLM maintenance requires the configured local Git source.")
+        repository = get_resource("source.toolkit.fluxcd.io", "v1", "gitrepositories", FLUX_NAMESPACE, source_name)
+        state = (repository or {}).get("status") or {}
+        generation = ((repository or {}).get("metadata") or {}).get("generation")
+        revision = (state.get("artifact") or {}).get("revision")
+        if (not revision or revision != data.get("sourceRevision") or ready_condition(repository).get("status") != "True"
+                or not generation or state.get("observedGeneration") != generation):
+            raise DatabaseMaintenanceBlocked("LiteLLM maintenance approval does not match the ready Flux revision.")
+        return revision
+
+
+    def database_maintenance_gateway_pods():
+        response = get_json(f"/api/v1/namespaces/{LITELLM_NAMESPACE}/pods?labelSelector=app%3Dlitellm")
+        if not isinstance(response.get("items"), list):
+            raise DatabaseMaintenanceBlocked("LiteLLM pod absence could not be established.")
+        return response["items"]
+
+
+    def database_maintenance_fence(owner_name):
+        fence = get_resource("networking.k8s.io", "v1", "networkpolicies", LITELLM_NAMESPACE, "magicstick-litellm-postgres-fence")
+        metadata = (fence or {}).get("metadata") or {}
+        labels = metadata.get("labels") or {}
+        expected = {
+            "podSelector": {"matchLabels": {"app": "litellm-postgresql"}}, "policyTypes": ["Ingress"],
+            "ingress": [{"from": [{"podSelector": {"matchLabels": {
+                "app.kubernetes.io/name": "magicstick-litellm-migrator", "batch.kubernetes.io/job-name": LITELLM_DB_JOB,
+            }}}], "ports": [{"port": 5432, "protocol": "TCP"}]}],
+        }
+        if (not metadata.get("uid") or metadata.get("deletionTimestamp")
+                or labels.get("kustomize.toolkit.fluxcd.io/name") != owner_name
+                or labels.get("kustomize.toolkit.fluxcd.io/namespace") != FLUX_NAMESPACE
+                or (fence or {}).get("spec") != expected):
+            raise DatabaseMaintenanceBlocked("The Flux-owned LiteLLM database ingress fence is missing or unexpected.")
+
+
+    def database_maintenance_gateway(gateway, data, image, replicas, protected):
+        metadata = (gateway or {}).get("metadata") or {}
+        spec = (gateway or {}).get("spec") or {}
+        status = (gateway or {}).get("status") or {}
+        containers = ((spec.get("template") or {}).get("spec") or {}).get("containers") or []
+        candidates = [item for item in containers if item.get("name") == "litellm" and item.get("image") == image]
+        if (not metadata.get("uid") or metadata.get("deletionTimestamp")
+                or data.get("initializedDeploymentUID") != metadata["uid"] or spec.get("replicas") != replicas
+                or len(candidates) != 1 or not metadata.get("generation")
+                or status.get("observedGeneration") != metadata["generation"]
+                or status.get("replicas", 0) != replicas or status.get("readyReplicas", 0) != replicas):
+            raise DatabaseMaintenanceBlocked("The approved LiteLLM deployment is not in the required state.")
+        if protected and [item.get("value") for item in candidates[0].get("env", [])
+                          if item.get("name") == "DISABLE_SCHEMA_UPDATE"] != ["true"]:
+            raise DatabaseMaintenanceBlocked("A running or parked LiteLLM image must have schema updates disabled.")
+        if replicas == 0 and database_maintenance_gateway_pods():
+            raise DatabaseMaintenanceBlocked("The parked LiteLLM deployment still owns pods.")
+
+
+    def database_maintenance_pvc(pvc, data, mode, checkpoint=None):
+        metadata = (pvc or {}).get("metadata") or {}
+        pvc_mode = (metadata.get("annotations") or {}).get(LITELLM_DB_MODE_ANNOTATION)
+        if (not metadata.get("uid") or data.get("databasePVCUID") != metadata["uid"]
+                or metadata.get("deletionTimestamp") or ((pvc or {}).get("status") or {}).get("phase") != "Bound"
+                or pvc_mode not in (None, mode)):
+            raise DatabaseMaintenanceBlocked("LiteLLM maintenance requires the approved bound database volume.")
+        database_maintenance_pin_mode(pvc, f"/api/v1/namespaces/{LITELLM_NAMESPACE}/persistentvolumeclaims/{LITELLM_DB_PVC}", mode, checkpoint)
+
+
+    def database_maintenance_sha(value):
+        return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+
+
+    def database_maintenance_checkpoint(data):
+        system_id = data.get("databaseSystemId")
+        schema = data.get("preMigrationSchemaSHA256")
+        ledger = data.get("preMigrationLedgerSHA256")
+        if (not isinstance(system_id, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", system_id)
+                or not database_maintenance_sha(schema) or not database_maintenance_sha(ledger)):
+            raise DatabaseMaintenanceBlocked("LiteLLM maintenance requires a verified PostgreSQL identity, schema and migration ledger.")
+        return f"{system_id}:{schema}:{ledger}"
+
+
+    def database_maintenance_migration(data, mode, policy, *, restored=False):
+        job = get_resource("batch", "v1", "jobs", LITELLM_NAMESPACE, LITELLM_DB_JOB)
+        metadata = (job or {}).get("metadata") or {}
+        spec = (job or {}).get("spec") or {}
+        status = (job or {}).get("status") or {}
+        template = spec.get("template") or {}
+        pod_spec = template.get("spec") or {}
+        annotations = (template.get("metadata") or {}).get("annotations") or {}
+        annotation_data = {
+            "mode": mode, "appliance-uid": data.get("applianceUID"), "activation-uid": data.get("activationUID"),
+            "owner-uid": data.get("ownerUID"), "deployment-uid": data.get("initializedDeploymentUID"),
+            "pvc-uid": data.get("databasePVCUID"), "source-schema-sha256": data.get("preMigrationSchemaSHA256"),
+            "source-ledger-sha256": data.get("preMigrationLedgerSHA256", "none"),
+            "backup-sha256": data.get("backupSHA256", "none"), "system-id": data.get("databaseSystemId"),
+        }
+        def exact_command(container, expected_command, expected_hash):
+            args = container.get("args") or []
+            return (container.get("command") == expected_command and len(args) == 1 and isinstance(args[0], str)
+                    and hashlib.sha256(args[0].encode()).hexdigest() == expected_hash)
+
+        init = pod_spec.get("initContainers") or []
+        servings = pod_spec.get("containers") or []
+        system_id = data.get("databaseSystemId")
+        if (not metadata.get("uid") or metadata.get("deletionTimestamp")
+                or data.get("migrationJobUID") != metadata["uid"] or spec.get("suspend") is not False
+                or spec.get("parallelism") != 1 or spec.get("completions") != 1 or spec.get("backoffLimit") != 0
+                or pod_spec.get("restartPolicy") != "Never" or pod_spec.get("automountServiceAccountToken") is not False
+                or [(c.get("name"), c.get("image")) for c in servings] != [("migrate", policy["targetImage"])]
+                or [(c.get("name"), c.get("image")) for c in init] != [("check-source", policy["migrationPostgresImage"])]
+                or not exact_command(init[0], ["/bin/sh", "-ec"], policy["migrationCheckCommandSHA256"])
+                or not exact_command(servings[0], ["python3", "-c"], policy["migrationRunCommandSHA256"])
+                or not isinstance(system_id, str) or not re.fullmatch(r"[1-9][0-9]{0,19}", system_id)
+                or any(annotations.get("appliance.magicstick.dev/litellm-db-" + k) != v for k, v in annotation_data.items())
+                or status.get("active", 0)):
+            raise DatabaseMaintenanceBlocked("The LiteLLM migration job does not match the approved database operation.")
+        terminal = {c.get("type") for c in status.get("conditions", []) if c.get("status") == "True"}
+        if restored:
+            if not terminal.intersection(("Complete", "Failed")):
+                raise DatabaseMaintenanceBlocked("Do not restore an old gateway while the migration job may still change the database.")
+        elif status.get("succeeded") != 1 or status.get("failed", 0) or "Complete" not in terminal or "Failed" in terminal:
+            raise DatabaseMaintenanceBlocked("The approved single LiteLLM migration job has not succeeded.")
+        selector = urllib.parse.urlencode({"labelSelector": f"batch.kubernetes.io/controller-uid={metadata['uid']}"})
+        pods = get_json(f"/api/v1/namespaces/{LITELLM_NAMESPACE}/pods?{selector}").get("items")
+        if restored:
+            if not isinstance(pods, list) or any((pod.get("status") or {}).get("phase") not in ("Succeeded", "Failed") for pod in pods):
+                raise DatabaseMaintenanceBlocked("The LiteLLM migration is not observably stopped.")
+            return
+        if not isinstance(pods, list) or len(pods) != 1:
+            raise DatabaseMaintenanceBlocked("LiteLLM migration requires one unambiguous completed pod.")
+        pod = pods[0]
+        pod_metadata = pod.get("metadata") or {}
+        pod_status = pod.get("status") or {}
+        if (pod_metadata.get("deletionTimestamp") or pod_status.get("phase") != "Succeeded"
+                or not any(r.get("kind") == "Job" and r.get("controller") is True and r.get("name") == LITELLM_DB_JOB
+                           and r.get("uid") == metadata["uid"] for r in pod_metadata.get("ownerReferences", []))):
+            raise DatabaseMaintenanceBlocked("The completed migration pod does not belong to the approved job.")
+        expected_digests = set(policy["targetPlatformDigests"]) | {policy["targetImage"].split("@", 1)[1]}
+        init = pod_status.get("initContainerStatuses") or []
+        containers = pod_status.get("containerStatuses") or []
+        if ([c.get("name") for c in init] != ["check-source"] or [c.get("name") for c in containers] != ["migrate"]
+                or any(c.get("restartCount") != 0 or ((c.get("state") or {}).get("terminated") or {}).get("exitCode") != 0
+                       for c in init + containers)
+                or (containers[0].get("imageID") or "").rsplit("@", 1)[-1] not in expected_digests):
+            raise DatabaseMaintenanceBlocked("LiteLLM migration pod did not execute the approved immutable image successfully.")
+
+
+    def database_maintenance_spec(module, activation, module_spec, source):
+        """Select only a catalog-owned profile; no database or migration writes."""
+        policy = module_spec.get("databaseMaintenance") or {}
+        if not policy:
+            return module_spec, False
+        owner_name = module_spec["kustomizationName"]
+        owner = get_resource("kustomize.toolkit.fluxcd.io", "v1", "kustomizations", FLUX_NAMESPACE, owner_name)
+        owner_metadata = (owner or {}).get("metadata") or {}
+        owner_spec = (owner or {}).get("spec") or {}
+        owner_path = owner_spec.get("path", "")
+        normal_path = "./" + module_spec["path"].lstrip("./")
+        paths = {key: "./" + path.lstrip("./") for key, path in policy.items() if key.endswith("Path")}
+        protected = paths["protectedPath"]
+        parked_old = paths["quiesceOldPath"]
+        target = paths["targetPath"]
+        parked_target = paths["quiesceTargetPath"]
+        activation_metadata = activation.get("metadata") or {}
+        mode = (activation_metadata.get("annotations") or {}).get(LITELLM_DB_MODE_ANNOTATION)
+        pvc = get_core_resource("v1", "persistentvolumeclaims", LITELLM_NAMESPACE, LITELLM_DB_PVC)
+        pvc_mode = ((((pvc or {}).get("metadata") or {}).get("annotations") or {}).get(LITELLM_DB_MODE_ANNOTATION))
+
+        def selected(path):
+            return {**module_spec, "path": path, "waitForReady": True,
+                    "databaseMaintenanceParked": path in (parked_old, parked_target)}, True
+
+        labels = owner_metadata.get("labels") or {}
+        own = labels.get("app.kubernetes.io/managed-by") == "magicstick-operator" and (
+            labels.get("appliance.magicstick.dev/module") == module
+        )
+        approval = get_applied_resource({
+            "apiVersion": "v1",
+            "kind": "ConfigMap",
+            "metadata": {"name": "magicstick-litellm-database-maintenance", "namespace": FLUX_NAMESPACE},
+        })
+        if approval is None and not mode and not pvc_mode and owner_path not in paths.values():
+            return module_spec, False
+        if ((mode and mode not in ("existing", "fresh"))
+                or (pvc_mode and pvc_mode != mode)
+                or (owner and (not own or owner_metadata.get("deletionTimestamp")
+                               or owner_path not in (*paths.values(), normal_path)))):
+            raise DatabaseMaintenanceBlocked("The existing LiteLLM owner or path is not a reviewed maintenance target.")
+        if approval is None:
+            if owner_path not in paths.values():
+                raise DatabaseMaintenanceBlocked("LiteLLM was enrolled; its approved profile cannot be reconstructed automatically.")
+            return selected(owner_path)
+        if activation_metadata.get("deletionTimestamp") or (activation.get("spec") or {}).get("enabled", True) is False:
+            raise DatabaseMaintenanceBlocked("LiteLLM removal is blocked while database maintenance is active.")
+
+        data = approval.get("data") or {}
+        identity = (appliance() or {}).get("metadata") or {}
+        if (data.get("schemaVersion") != "1" or not identity.get("uid") or not activation_metadata.get("uid")
+                or data.get("applianceUID") != identity["uid"] or data.get("activationUID") != activation_metadata["uid"]):
+            raise DatabaseMaintenanceBlocked("The LiteLLM maintenance approval does not match this appliance and module.")
+        stage = data.get("stage")
+        destination = {"protect": protected, "park-old": parked_old, "prepare-fresh": parked_target,
+                       "serve-target": target, "park-target": parked_target, "restore-old": protected,
+                       "resume-old-unmodified": protected}.get(stage)
+        if not destination:
+            raise DatabaseMaintenanceBlocked("The LiteLLM maintenance stage is unsupported.")
+        if destination == owner_path and mode in ("fresh", "existing"):
+            if stage != "prepare-fresh" and data.get("ownerUID") != owner_metadata.get("uid"):
+                raise DatabaseMaintenanceBlocked("The approved LiteLLM owner was replaced.")
+            return selected(owner_path)
+        gateway = get_resource("apps", "v1", "deployments", LITELLM_NAMESPACE, "litellm")
+        if stage == "prepare-fresh":
+            if (owner or gateway or mode == "existing"
+                    or get_resource("apps", "v1", "statefulsets", LITELLM_NAMESPACE, "litellm-postgresql")
+                    or pvc
+                    or database_maintenance_gateway_pods()):
+                raise DatabaseMaintenanceBlocked("Fresh LiteLLM bootstrap requires absence of the old owner, gateway and database.")
+            database_maintenance_source(data, source)
+            database_maintenance_pin_mode(activation, module_activation_path(activation), "fresh")
+            return selected(destination)
+
+        database_maintenance_owner_ready(owner, data, source)
+        if stage == "protect" and owner_path == normal_path and mode in (None, "existing"):
+            database_maintenance_gateway(gateway, data, policy["baselineImage"], 1, False)
+            # Keep the choice on both the custom resource and the retained PVC;
+            # normal reconstruction of either the module or owner cannot reapply the legacy base.
+            database_maintenance_pin_mode(activation, module_activation_path(activation), "existing")
+            database_maintenance_pvc(pvc, data, "existing")
+        elif stage == "park-old" and owner_path == protected and mode == "existing":
+            database_maintenance_gateway(gateway, data, policy["baselineImage"], 1, True)
+            database_maintenance_pvc(pvc, data, mode, database_maintenance_checkpoint(data))
+        elif stage == "park-target" and owner_path == target and mode in ("existing", "fresh"):
+            database_maintenance_gateway(gateway, data, policy["targetImage"], 1, True)
+            database_maintenance_pvc(pvc, data, mode)
+        elif (stage in ("serve-target", "restore-old", "resume-old-unmodified") and owner_path in (parked_old, parked_target)
+              and mode in ("existing", "fresh")):
+            before = data.get("preMigrationSchemaSHA256")
+            verified = data.get("verifiedSchemaSHA256")
+            backup = data.get("backupSHA256")
+            database_maintenance_gateway(gateway, data, policy["baselineImage"] if owner_path == parked_old else policy["targetImage"], 0, True)
+            database_maintenance_fence(owner_name)
+            verified_ledger = data.get("verifiedLedgerSHA256")
+            before_ledger = data.get("preMigrationLedgerSHA256")
+            if not all(database_maintenance_sha(value) for value in (before, verified, verified_ledger)):
+                raise DatabaseMaintenanceBlocked("LiteLLM database verification fingerprints are missing or invalid.")
+            if mode == "existing":
+                pvc_annotations = (((pvc or {}).get("metadata") or {}).get("annotations") or {})
+                if pvc_annotations.get(LITELLM_DB_CHECKPOINT) != database_maintenance_checkpoint(data):
+                    raise DatabaseMaintenanceBlocked("The retained LiteLLM volume does not match the pre-migration checkpoint.")
+            if stage == "resume-old-unmodified":
+                if (mode != "existing" or owner_path != parked_old or before != verified or before_ledger != verified_ledger
+                        or get_resource("batch", "v1", "jobs", LITELLM_NAMESPACE, LITELLM_DB_JOB) is not None):
+                    raise DatabaseMaintenanceBlocked("Only an unchanged old database with no migration job can resume without a restore.")
+            elif stage == "restore-old":
+                if (mode != "existing" or not database_maintenance_sha(backup) or backup != data.get("restoredBackupSHA256")
+                        or before != verified or before_ledger != verified_ledger):
+                    raise DatabaseMaintenanceBlocked("Rollback requires the approved restored backup and its exact old schema.")
+                database_maintenance_migration(data, mode, policy, restored=True)
+            else:
+                if (verified == before or verified_ledger == before_ledger
+                        or (mode == "existing" and not database_maintenance_sha(backup))
+                        or (mode == "fresh" and (backup is not None or before_ledger is not None))):
+                    raise DatabaseMaintenanceBlocked("LiteLLM migration requires distinct verified schemas and the appropriate backup evidence.")
+                database_maintenance_migration(data, mode, policy)
+            database_maintenance_pvc(pvc, data, mode)
+        else:
+            raise DatabaseMaintenanceBlocked("The requested LiteLLM maintenance stage does not follow the current protected state.")
+        return selected(destination)
+
+
     def delete_module_kustomization(module, module_spec, catalog, source):
         name = module_spec["kustomizationName"]
         kustomization = get_resource("kustomize.toolkit.fluxcd.io", "v1", "kustomizations", FLUX_NAMESPACE, name)
         if not kustomization:
             return False
+        if (kustomization.get("spec") or {}).get("path") in database_maintenance_paths(module_spec):
+            # Never render an unguarded legacy base on the removal path.
+            return True
         if not (kustomization.get("metadata") or {}).get("deletionTimestamp"):
             apply_resource(generated_kustomization(module, module_spec, catalog, True, source))
             delete_resource("kustomize.toolkit.fluxcd.io", "v1", "kustomizations", FLUX_NAMESPACE, name)
@@ -896,6 +1216,18 @@ data:
         if not module_spec:
             patch_module_status(activation, "Degraded", "", "UnknownModule", f"Unknown module '{module}'")
             return "Degraded", {"phase": "Degraded", "message": f"Unknown module '{module}'"}
+
+        maintenance = False
+        try:
+            module_spec, maintenance = database_maintenance_spec(module, activation, module_spec, source)
+            if maintenance and ((activation.get("metadata") or {}).get("deletionTimestamp")
+                                or (activation.get("spec") or {}).get("enabled", True) is False):
+                raise DatabaseMaintenanceBlocked("LiteLLM removal is blocked while database maintenance is active.")
+        except DatabaseMaintenanceBlocked as error:
+            phase = "Degraded"
+            message = str(error)
+            patch_module_status(activation, phase, module_spec["kustomizationName"], "DatabaseMaintenanceBlocked", message, generation)
+            return phase, {"phase": phase, "kustomization": module_spec["kustomizationName"], "message": message}
 
         if (activation.get("metadata") or {}).get("deletionTimestamp"):
             if delete_module_kustomization(module, module_spec, catalog, source):
@@ -956,7 +1288,18 @@ data:
         kustomization = get_resource("kustomize.toolkit.fluxcd.io", "v1", "kustomizations", FLUX_NAMESPACE, module_spec["kustomizationName"])
 
         ready = ready_condition(kustomization or {})
-        if ready.get("status") == "True":
+        if maintenance and (
+            not kustomization or (kustomization.get("spec") or {}).get("path") != "./" + module_spec["path"].lstrip("./")
+            or (kustomization.get("status") or {}).get("observedGeneration") != (kustomization.get("metadata") or {}).get("generation")
+        ):
+            phase = "Reconciling"
+            reason = "DatabaseMaintenanceConverging"
+            message = "Waiting for Flux to apply the selected LiteLLM database maintenance profile."
+        elif ready.get("status") == "True" and module_spec.get("databaseMaintenanceParked"):
+            phase = "Maintenance"
+            reason = "DatabaseMaintenanceParked"
+            message = "The LiteLLM gateway is parked for explicitly controlled database maintenance."
+        elif ready.get("status") == "True":
             phase = "Ready"
             reason = "KustomizationReady"
             message = ready.get("message") or "Module Kustomization is ready."
@@ -1101,6 +1444,10 @@ data:
         if not name:
             return False
         kustomization = get_resource("kustomize.toolkit.fluxcd.io", "v1", "kustomizations", FLUX_NAMESPACE, name)
+        policy = ((catalog.get("modules") or {}).get(module) or {}).get("databaseMaintenance") or {}
+        parked_paths = {"./" + path.lstrip("./") for key, path in policy.items() if key.startswith("quiesce")}
+        if ((kustomization or {}).get("spec") or {}).get("path") in parked_paths:
+            return False
         return ready_condition(kustomization or {}).get("status") == "True"
 
 

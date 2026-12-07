@@ -1,0 +1,76 @@
+# Explicit maintenance overlay for an already initialized database only.
+# Deliberately not included by any default appliance or bootstrap path.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: litellm
+      namespace: ai
+    patch: |-
+      - op: test
+        path: /spec/replicas
+        value: 1
+      - op: test
+        path: /spec/strategy/type
+        value: Recreate
+      - op: test
+        path: /spec/template/spec/containers/0/name
+        value: litellm
+      - op: test
+        path: /spec/template/spec/containers/0/image
+        value: ghcr.io/berriai/litellm:v1.101.0@sha256:d295634e09c648dcdb72c4cc2dd226f5fb87823a73e88cbbed6f205e4deb044b
+      - op: test
+        path: /spec/template/spec/containers/0/command
+        value: [litellm]
+      - op: test
+        path: /spec/template/spec/containers/0/args
+        value: [--host, '0.0.0.0', --port, '4000', --config, /app/config.yaml]
+      - op: test
+        path: /spec/template/spec/initContainers/0/args
+        value: ['cat /litellm-fragments/*.yaml > /litellm-generated/config.yaml']
+      - op: test
+        path: /spec/template/spec/volumes/2
+        value:
+          name: litellm-config
+          configMap:
+            name: litellm-config
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: litellm
+        namespace: ai
+      spec:
+        template:
+          spec:
+            containers:
+              - name: litellm
+                env:
+                  - name: DISABLE_SCHEMA_UPDATE
+                    value: 'true'
+                    valueFrom: null
+  - target:
+      version: v1
+      kind: ConfigMap
+      name: litellm-config
+      namespace: ai
+    patch: |-
+      # LiteLLM's general_settings flag takes precedence over the environment.
+      # Only accept the reviewed config fragments; do not shadow custom ones.
+      - op: test
+        path: /data
+        value:
+          00-base.yaml: |
+            model_list:
+          99-settings.yaml: |
+            litellm_settings:
+              callbacks: [mesh_qos.mesh_qos]
+              turn_off_message_logging: true
+      - op: add
+        path: /data/zz-protect-initialized-database.yaml
+        value: |
+          general_settings:
+            disable_prisma_schema_update: true

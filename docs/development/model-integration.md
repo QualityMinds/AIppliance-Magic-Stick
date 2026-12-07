@@ -330,6 +330,140 @@ before claiming those modes accepted on the new image. Leave unrelated running
 models untouched. Record native/container and hardware checks separately from
 source contracts; missing Docker or occupied GPUs are not a passing live gate.
 
+### LiteLLM gateway upgrades
+
+The LiteLLM Deployment has one serving replica and persistent PostgreSQL.
+Replacing the Pod does not roll back its database. The
+[upstream migration guide](https://docs.litellm.ai/docs/proxy/database_migrations)
+warns that a legacy resolver before 1.104.0 can remove tables or columns it
+does not recognize. A return to the shipped 1.101.0 image with schema updates
+enabled is therefore not a recovery procedure.
+
+**Prepare the old serving version first.** The
+[protected 1.101.0 component](../../magic-cluster/apps/ai/litellm/maintenance/protected-v1.101.0/kustomization.yaml)
+is an explicit maintenance overlay for a **verified initialized database** and
+the canonical single-replica configuration. It disables schema updates in
+both the environment and the assembled LiteLLM configuration, whose
+`general_settings` value takes precedence. It changes neither the image nor
+the PostgreSQL StatefulSet, PVC, credentials, routes, or Mesh callback. It
+adds no bootstrap or migration Job.
+
+The operator can select the protected profiles through the **existing** Flux
+owner `flux-system/app-litellm`, preserving its source, substitutions, routes,
+and PostgreSQL inventory. Neither the protected profile nor the migrator is in
+the default installer or runtime graph. With no per-device approval, new and
+unenrolled appliances keep the original 1.101.0 bootstrap path, even if they
+skip Git commits. Never apply a second copy of the LiteLLM base or point an
+unenrolled device directly at a maintenance profile.
+
+**Gate the separately authorized migration.** Passing the render contract
+does not grant authority to change a database. Before any target migration:
+
+1. Establish the exact device, source, application and database identity;
+   verify normal read and write behavior. Verify that every old serving
+   process and the approved rollback revision actually have schema updates
+   disabled. Reconcile and inspect the protected old revision before any
+   schema change. Keep the approved rollback ref pinned. An appliance can
+   skip an intermediate Main commit; merge order alone is not protection.
+2. Drain requests and fence writes for the backup/migration window. Keep
+   the database backup private on the authorized appliance or its approved
+   backup storage. Verify a real restore into an isolated copy and test old
+   keys and routes there. A file checksum alone is not a restore test. Run
+   the target's migration rehearsal on the copy, not on the serving
+   database, because even a rolled-back rehearsal takes database locks.
+3. Use the single, separately authorized [suspended migration Job](../../magic-cluster/apps/ai/litellm/maintenance/migrate-v1.112.2/job.yaml)
+   with the verified target image and the documented `litellm --skip_server_startup` operation. Do
+   not put a migrator on the old Pod restart path. Require success of the
+   Job and independent database evidence before the new proxy serves with
+   schema updates disabled. Interrupted, unknown, or half-initialized state
+   must stop the transition. A fresh target-install path needs its own
+   verified one-time initialization of a positively identified empty
+   database; neither this component nor a disabled-update flag performs it.
+4. Prove normal models, keys, authorization, nonstream/stream requests and
+   the Mesh priority callback. Check the relevant existing ROUTE, KEY,
+   AUTH, MESH and CHANNEL cases on the applicable layers. A real SSO,
+   provider or Mesh-peer claim requires an appropriate fixture. For
+   rollback, require proven compatibility with the upgraded schema or
+   restore the pre-upgrade backup **with its matching protected image**.
+   Account for any writes after the backup; never silently drop them by
+   selecting an earlier Git revision.
+
+On 4 December 2026 an isolated appliance test verified 1.101.0 → 1.112.1
+with synthetic models and keys, loopback-compatible inference, SSE and the
+actual Mesh priority callback. A separate restored database served again on
+1.101.0. That test did not migrate the appliance's database or qualify a
+fresh 1.112.1 installation. The tested image is affected by
+[GHSA-mr5r-2ffj-28wp](https://github.com/BerriAI/litellm/security/advisories/GHSA-mr5r-2ffj-28wp).
+
+On 7 December 2026 a separate appliance lab qualified the signed
+[1.112.2 image](https://github.com/BerriAI/litellm/releases/tag/v1.112.2), pinned
+to the `sha256:3c608333…` multi-platform index. It verified the protected
+1.101.0 baseline, backup and actual restore to the protected old image, dry
+run, forward migration, key authorization, non-streaming and SSE requests,
+the Mesh callback with a local fixture, and one-time initialization of a
+positively empty 1.112.2 database. This did not migrate the appliance's
+serving database or establish live external-provider, SSO or remote Mesh-peer
+acceptance. The digest pin supplies the identity; qualification still requires
+the [upstream signing policy](https://github.com/BerriAI/litellm/blob/main/.github/SECURITY.md).
+
+#### Per-device approval and recovery
+
+Only an authorized host/cluster maintainer may create or change the approval
+ConfigMap `flux-system/magicstick-litellm-database-maintenance`; it is not a
+dashboard feature or a managed Git object. Use strings in `data`:
+`schemaVersion: "1"`, `stage`, `applianceUID`, `activationUID`, and the full ready
+Flux `sourceRevision`. For an existing owner also use `ownerUID`,
+`initializedDeploymentUID`, and `databasePVCUID` (the bound
+`ai/data-litellm-postgresql-0` claim). Observe each profile at the current
+owner generation before proceeding. The controller records enrollment on the
+ModuleActivation and the bound, retained PVC. Missing approval after enrollment
+leaves the selected protected profile in place. If the owner or module is lost,
+the retained volume blocks automatic reconstruction of the unguarded base.
+
+| Stage | Required state and evidence | Result |
+| --- | --- | --- |
+| `protect` | Independently verified initialized 1.101.0, exact ready owner and gateway, matching bound PVC. | Same 1.101.0 serving, with both schema guards enabled. |
+| `park-old` | Protected old version verified serving. Record `databaseSystemId`, `preMigrationSchemaSHA256` and `preMigrationLedgerSHA256` before stopping it. | Gateway scaled to zero; PostgreSQL, storage and ownership preserved; ingress fenced. |
+| `prepare-fresh` | Explicit opt-in before any LiteLLM owner, Deployment, PostgreSQL StatefulSet or retained PVC exists. The fresh ModuleActivation and source must be identifiable before reconciliation. | Gateway at zero from the start; new PostgreSQL initialized without starting LiteLLM. A normal installation that already initialized 1.101.0 uses `protect` instead. |
+| `serve-target` | Valid parked profile, Flux-owned fence, zero gateway pods, bound PVC, exact separately approved `migrationJobUID` and verified target `verifiedSchemaSHA256` and `verifiedLedgerSHA256`. Carry the original `preMigrationSchemaSHA256`, `databaseSystemId`, and, for an existing DB, the original ledger and `backupSHA256`. | 1.112.2 serves with schema updates disabled. The inlet fence is pruned with the parked profile. |
+| `resume-old-unmodified` | Only parked old, no migration Job submitted or started, same DB identity, expected original schema **and** ledger rechecked as `verifiedSchemaSHA256` and `verifiedLedgerSHA256`. Deleting a Job does not make this a valid abort. | Protected 1.101.0 serves without changing the database. |
+| `park-target`, then `restore-old` | Park the running target first, or stay parked after a failed migration. Require terminal migration Job, original archive `backupSHA256`, matching `restoredBackupSHA256`, verified original schema **and** ledger on the restored database. Preserve or explicitly reconcile writes made after the backup before restoring. | Protected 1.101.0 applies only after the actual verified restore. No downgrade from an unbacked fresh target. |
+
+Use the [migration bundle](../../magic-cluster/apps/ai/litellm/maintenance/migrate-v1.112.2/kustomization.yaml)
+outside all install graphs. Create it suspended, only on the approved device,
+with the exact live UIDs and fingerprints bound as the `litellm-db-*` pod
+template annotations. Check the Flux-owned database ingress policy and the
+migrator's limited PostgreSQL/DNS egress, that NetworkPolicy enforcement is
+effective, and that no overlapping policy, alternate service or host client
+allows unrelated database writers. Kubernetes network policies are additive;
+the presence of one policy is not proof of isolation. Verify no remaining
+gateway pod (including terminating pods), then make and actually restore a
+consistent backup into an isolated copy before allowing an upgrade job to run.
+Keep backups, identifiers and credentials on approved storage; do not attach
+them to a PR or log. A fresh job sets the `litellm-db-backup-sha256` and
+`litellm-db-source-ledger-sha256` annotations to `none`, not dummy hashes.
+
+For reproducible evidence, compute the schema fingerprint using the exact
+pinned PostgreSQL 16.4 client in the Job and SHA-256 of
+`pg_dump --schema-only --no-owner --no-acl --no-password` output. Read
+`system_identifier` from `pg_catalog.pg_control_system()`. For the ledger,
+use UTC and `DateStyle=ISO,YMD`, with `psql -X -q -A -t --no-password`
+and SHA-256 of the bytes from this read-only query:
+
+```sql
+COPY (SELECT id, migration_name, checksum, finished_at, rolled_back_at, applied_steps_count
+      FROM public."_prisma_migrations" ORDER BY id COLLATE "C")
+TO STDOUT WITH (FORMAT csv);
+```
+
+Verify the old ledger is complete; capture the new ledger, schema, retained
+keys and routes independently before `serve-target`. The Job refuses an
+unmatched database, changed fingerprints, an incomplete old ledger, or a
+nonempty fresh database. Treat Job failure or ambiguity as stopped. Do not
+use a blind second Job, hand-edit the enrolled markers, or delete Job/pod
+evidence before the recovery decision. A general host/channel rollback to a
+Git revision older than these guards does **not** implement database recovery.
+
 ## Application defaults and regression checks
 
 The [generated catalog contract](../reference/model-catalog.md) defines the

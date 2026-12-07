@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "cde8c519ddc2c265b4025f820bd7493adb4731c61ff49cb67758ef8c8e2a089e",
+  "deploymentReferencesSha256": "6cf39c3fd1ff0ec62837fab0cf43f0d926642a9a3b75810c561d8eb795a0b36a",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2451,6 +2451,31 @@
       "reference": "image: postgres:16.4"
     },
     {
+      "file": "magic-cluster/apps/ai/litellm/maintenance/migrate-v1.112.2/job.yaml",
+      "line": 40,
+      "reference": "image: docker.io/library/postgres:16.4@sha256:e62fbf9d3e2b49816a32c400ed2dba83e3b361e6833e624024309c35d334b412"
+    },
+    {
+      "file": "magic-cluster/apps/ai/litellm/maintenance/migrate-v1.112.2/job.yaml",
+      "line": 125,
+      "reference": "image: ghcr.io/berriai/litellm:v1.112.2@sha256:3c608333c550304e7fbfa2bcfc0cb9d6a901bba99d9b797d0ea1e3dcb268ed6f"
+    },
+    {
+      "file": "magic-cluster/apps/ai/litellm/maintenance/protected-v1.101.0/kustomization.yaml",
+      "line": 8,
+      "reference": "version: v1"
+    },
+    {
+      "file": "magic-cluster/apps/ai/litellm/maintenance/protected-v1.101.0/kustomization.yaml",
+      "line": 56,
+      "reference": "version: v1"
+    },
+    {
+      "file": "magic-cluster/apps/ai/litellm/maintenance/serve-protected-v1.112.2/kustomization.yaml",
+      "line": 8,
+      "reference": "digest: sha256:3c608333c550304e7fbfa2bcfc0cb9d6a901bba99d9b797d0ea1e3dcb268ed6f"
+    },
+    {
       "file": "magic-cluster/apps/ai/model-catalog/deployment.yaml",
       "line": 21,
       "reference": "image: python:3.13-alpine"
@@ -3247,17 +3272,17 @@
     },
     {
       "file": "magic-cluster/platform/magicstick-operator/controller-configmap.yaml",
-      "line": 3432,
+      "line": 3779,
       "reference": "raise ValueError(\"Realtime requires a Hugging Face repository: hf://organization/model\")"
     },
     {
       "file": "magic-cluster/platform/magicstick-operator/controller-configmap.yaml",
-      "line": 3469,
+      "line": 3816,
       "reference": "if image:"
     },
     {
       "file": "magic-cluster/platform/magicstick-operator/controller-configmap.yaml",
-      "line": 4340,
+      "line": 4687,
       "reference": "if not image:"
     },
     {
