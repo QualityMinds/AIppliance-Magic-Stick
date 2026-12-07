@@ -1614,6 +1614,8 @@ data:
                     capacity = device.get("capacity") or (device.get("basic") or {}).get("capacity") or {}
                     devices.append({"uuid": uuid, "name": device["name"], "pool": name,
                         "node": node_name(node), "nodeUid": node["metadata"]["uid"],
+                        "bootId": ((node.get("status") or {}).get("nodeInfo") or {}).get("bootID"),
+                        "cudaComputeCapability": (attrs.get("cudaComputeCapability") or {}).get("version"),
                         "productName": (attrs.get("productName") or {}).get("string", "NVIDIA GPU"),
                         "pciAddress": (attrs.get("resource.kubernetes.io/pciBusID") or {}).get("string", ""),
                         "totalMi": node_memory_mi((capacity.get("memory") or {}).get("value")) or 0})

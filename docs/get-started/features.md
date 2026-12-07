@@ -157,6 +157,8 @@ See the [compatibility matrix](../reference/compatibility.md).
 
 Ordinary vLLM uses upstream 0.34.0 for CPU and NVIDIA. On NVIDIA the VRAM
 budget includes the worker's CUDA startup footprint before sizing its cache.
+The model form checks FP8 cache support against the selected cards before
+starting a model; Auto remains available on older cards.
 AMD ROCm and Intel XPU
 retain their separate 0.31.0 pins. A supported architecture does not guarantee
 a specific quantization or community checkpoint works on your GPU. Experimental

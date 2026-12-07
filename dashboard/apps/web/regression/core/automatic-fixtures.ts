@@ -30,7 +30,8 @@ export function automaticGpuProfile(snapshot:PreparationSnapshot,_defaults:Recor
       if(!capability?.available || !capability.engines?.includes(engine) || capability.engineAvailability?.[engine]?.available === false)continue;
       const options=[catalogFixture(snapshot.models,engine,target),catalogFixture(snapshot.models,engine,'cpu')].filter(Boolean) as RuntimeModelFixture[];
       const chosen=options.sort((a,b)=>a.memoryRequiredMi-b.memoryRequiredMi)[0];if(!chosen)continue;
-      const caches=(capability.kvCacheTypes?.[engine] ?? []).map(c=>c.value),preferred=engine === 'OLlama' ? 'q8_0' : 'fp8';
+      const caches=(capability.kvCacheTypes?.[engine] ?? []).filter(c=>!c.unavailableReason).map(c=>c.value);
+      const preferred=engine === 'OLlama' ? 'q8_0' : provider === 'nvidia' ? 'auto' : 'fp8';
       const cache=caches.includes(preferred) ? preferred : caches.includes('auto') ? 'auto' : caches[0];if(!cache)continue;
       profile.models[`${provider}${engine === 'OLlama' ? 'Ollama' : 'Vllm'}` as keyof GpuLabProfile['models']]={...chosen,
         computeTarget:target,kvCacheType:cache,contextWindow:Math.min(1024,chosen.contextWindow),
