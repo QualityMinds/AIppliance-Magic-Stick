@@ -68,6 +68,14 @@ spec:
               umask 077
               trap 'rm -f /proof/source.sql /proof/ledger.csv' EXIT
               query() { psql -X -q -A -t --no-password -v ON_ERROR_STOP=1 -c "$1" 2>/dev/null; }
+              # A newly admitted Pod can start before its network path is ready.
+              # Wait only for reachability; never retry identity checks or migrations.
+              remaining=12
+              until pg_isready --quiet --timeout=2; do
+                remaining=$((remaining - 1))
+                [ "$remaining" -gt 0 ] || fail database-unavailable
+                sleep 1
+              done
               system_id=$(query 'SELECT system_identifier FROM pg_catalog.pg_control_system()') || fail database-unavailable
               [ "$system_id" = "$DB_SYSTEM_ID" ] || fail unexpected-database
               other_clients=$(query "SELECT count(*) FROM pg_catalog.pg_stat_activity WHERE datname = current_database() AND backend_type = 'client backend' AND pid <> pg_backend_pid()") || fail database-client-state-unknown
@@ -155,7 +163,7 @@ spec:
             - *pg_pass
           resources:
             requests: {cpu: 250m, memory: 384Mi}
-            limits: {cpu: "1", memory: 1Gi}
+            limits: {cpu: "1", memory: 2Gi}
       volumes:
         - name: schema-proof
           emptyDir: {medium: Memory, sizeLimit: 32Mi}

@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: NetworkPolicy
+      name: magicstick-litellm-postgres-fence
+    patch: |-
+      - op: replace
+        path: /spec/ingress/0/from/0/podSelector/matchLabels/batch.kubernetes.io~1job-name
+        value: magicstick-litellm-migrate-v1-112-2-r2
