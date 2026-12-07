@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BUSL-1.1
-"""Owning render contracts for the opt-in, initialized-database-only phase A."""
+"""Render contracts for the opt-in LiteLLM database maintenance profiles."""
 import copy
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -22,6 +23,8 @@ DEPLOYMENT = ("Deployment", "ai", "litellm")
 CONFIG = ("ConfigMap", "ai", "litellm-config")
 GUARD = "DISABLE_SCHEMA_UPDATE"
 FRAGMENT = "zz-protect-initialized-database.yaml"
+MAINTENANCE = MODULE / "maintenance"
+FENCE = ("NetworkPolicy", "ai", "magicstick-litellm-postgres-fence")
 
 
 def build(path):
@@ -140,6 +143,68 @@ class LiteLlmSchemaProtectionTests(unittest.TestCase):
         protected = resources(self.render_maintenance(deployment_edit=custom_env))
         flags = [entry for entry in serve(protected[DEPLOYMENT])["env"] if entry["name"] == GUARD]
         self.assertEqual(flags, [{"name": GUARD, "value": "true"}])
+
+    def test_only_parked_profiles_add_database_ingress_and_stop_the_gateway(self):
+        old = resources(build(MAINTENANCE / "serve-protected-v1.101.0"))
+        target = resources(build(MAINTENANCE / "serve-protected-v1.112.2"))
+        expected = copy.deepcopy(old)
+        old_image = serve(old[DEPLOYMENT])["image"]
+        self.assertEqual(old_image, BASELINE_IMAGE)
+        policy = self.maintenance_policy()
+        self.assertEqual(serve(target[DEPLOYMENT])["image"], policy["targetImage"])
+        serve(expected[DEPLOYMENT])["image"] = policy["targetImage"]
+        self.assertEqual(target, expected)  # all config, routes, workloads, and DB templates retained
+        for version, serving in (("1.101.0", old), ("1.112.2", target)):
+            with self.subTest(version=version):
+                parked = resources(build(MAINTENANCE / f"quiesce-protected-v{version}"))
+                fence = parked.pop(FENCE)["spec"]
+                labels = fence["ingress"][0]["from"][0]["podSelector"]["matchLabels"]
+                self.assertEqual(labels, {"app.kubernetes.io/name": "magicstick-litellm-migrator",
+                                          "batch.kubernetes.io/job-name": "magicstick-litellm-migrate-v1-112-2"})
+                self.assertEqual(fence["ingress"][0]["ports"], [{"port": 5432, "protocol": "TCP"}])
+                expected_parked = copy.deepcopy(serving)
+                expected_parked[DEPLOYMENT]["spec"]["replicas"] = 0
+                self.assertEqual(parked, expected_parked)
+                self.assertFalse(any(kind == "Job" for kind, _, _ in serving))
+
+    @staticmethod
+    def maintenance_policy():
+        catalog = yaml.safe_load((CLUSTER / "platform/magicstick-operator/module-catalog.yaml").read_text(encoding="utf-8"))
+        return json.loads(catalog["data"]["modules.json"])["modules"]["litellm"]["databaseMaintenance"]
+
+    def test_migration_job_is_standalone_suspended_bound_and_checked(self):
+        bundle = resources(build(MAINTENANCE / "migrate-v1.112.2"))
+        job_name = "magicstick-litellm-migrate-v1-112-2"
+        self.assertEqual(set(bundle), {("Job", "ai", job_name), ("NetworkPolicy", "ai", job_name)})
+        job = bundle["Job", "ai", job_name]["spec"]
+        pod = job["template"]["spec"]
+        self.assertTrue(job["suspend"])
+        self.assertEqual((job["parallelism"], job["completions"], job["backoffLimit"]), (1, 1, 0))
+        self.assertEqual(pod["restartPolicy"], "Never")
+        self.assertFalse(pod["automountServiceAccountToken"])
+        self.assertNotEqual(job["template"]["metadata"]["labels"].get("app"), "litellm")
+        self.assertEqual(set(job["template"]["metadata"]["annotations"].values()), {"unapproved"})
+        preflight, = pod["initContainers"]
+        migrator, = pod["containers"]
+        policy = self.maintenance_policy()
+        self.assertEqual(preflight["image"], policy["migrationPostgresImage"])
+        self.assertEqual(migrator["image"], policy["targetImage"])
+        for container, key in ((preflight, "migrationCheckCommandSHA256"), (migrator, "migrationRunCommandSHA256")):
+            self.assertEqual(hashlib.sha256(container["args"][0].encode()).hexdigest(), policy[key])
+            references = [item["valueFrom"]["secretKeyRef"] for item in container["env"]
+                          if "secretKeyRef" in item.get("valueFrom", {})]
+            self.assertEqual({ref["name"] for ref in references}, {"litellm-postgresql-secret"})
+            self.assertEqual({ref["key"] for ref in references}, {"POSTGRES_DB", "POSTGRES_USER", "POSTGRES_PASSWORD"})
+        check = preflight["args"][0]
+        subprocess.run(["sh", "-n"], input=check, text=True, timeout=5, check=True)
+        compile(migrator["args"][0], "litellm-migrate.py", "exec")
+        self.assertIn("--skip_server_startup", migrator["args"][0])
+        simulation = subprocess.run(preflight["command"] + [check], env={"PATH": "/bin:/usr/bin", "APPLIANCE_UID": "unapproved",
+                                    "ACTIVATION_UID": "unapproved", "OWNER_UID": "unapproved",
+                                    "DEPLOYMENT_UID": "unapproved", "PVC_UID": "unapproved"},
+                                    capture_output=True, text=True, timeout=5, check=False)
+        self.assertEqual(simulation.returncode, 1)
+        self.assertEqual(simulation.stderr.strip(), "litellm-db-source-rejected:missing-resource-identity")
 
 
 if __name__ == "__main__":
