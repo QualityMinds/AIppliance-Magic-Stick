@@ -9,7 +9,7 @@ dashboard_console_k3s_binary: /usr/local/bin/k3s
 dashboard_console_namespace: identity-system
 dashboard_console_deployment: magicstick-dashboard-console-runtime
 dashboard_console_label: app.kubernetes.io/name=magicstick-dashboard-console
-dashboard_console_image: ghcr.io/qualityminds/magicstick-dashboard:cli-sha-72fca2cfb979dd63e58077d4d199b417379defcf@sha256:100a90699a63d639c34472e05ec6ecbc3cd55e32a16af3b20a1f9cc5099662e5
+dashboard_console_image: ghcr.io/qualityminds/magicstick-dashboard:cli-sha-4cd7b6d7fa74583dca7dcfc652233fd680a3318e@sha256:8b9cf0f29fb98ece8fb9e3601e077c519b765d90196a2dd463d6613eeca279df
 dashboard_console_api_url: http://ai-appliance-dashboard-api.identity-system.svc.cluster.local:8080
 dashboard_console_oidc_network_url: http://keycloak.identity-system.svc.cluster.local:8080/realms/magicstick
 dashboard_console_default_mdns_domain: "{{ ai_appliance_mdns_domain | default('magicstick.local', true) }}"
