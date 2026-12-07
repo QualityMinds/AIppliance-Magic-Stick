@@ -184,10 +184,10 @@ export class LiveFoundation {
   }
 
   async createModel(suffix: string, journal = this.journal, fixture: RuntimeModelFixture = this.config.smokeModel!,
-    options: {allowMemoryRisk?: boolean} = {}) {
+    options: {allowMemoryRisk?: boolean;expectedKvReason?: string} = {}) {
     const name = journal.prefix + suffix;
     const client = new OwnedModelClient(this.context.request, this.config.dashboardUrl, this.config.requestTimeoutMs,
-      name, fixture, journal.prefix, this.guard, options.allowMemoryRisk === true);
+      name, fixture, journal.prefix, this.guard, options.allowMemoryRisk === true, options.expectedKvReason);
     await this.guard(); await journal.requested('model', name);
     let created;
     try { created = await client.create(); }

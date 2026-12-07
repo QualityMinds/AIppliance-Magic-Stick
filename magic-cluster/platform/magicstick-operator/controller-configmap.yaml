@@ -1614,6 +1614,8 @@ data:
                     capacity = device.get("capacity") or (device.get("basic") or {}).get("capacity") or {}
                     devices.append({"uuid": uuid, "name": device["name"], "pool": name,
                         "node": node_name(node), "nodeUid": node["metadata"]["uid"],
+                        "bootId": ((node.get("status") or {}).get("nodeInfo") or {}).get("bootID"),
+                        "cudaComputeCapability": (attrs.get("cudaComputeCapability") or {}).get("version"),
                         "productName": (attrs.get("productName") or {}).get("string", "NVIDIA GPU"),
                         "pciAddress": (attrs.get("resource.kubernetes.io/pciBusID") or {}).get("string", ""),
                         "totalMi": node_memory_mi((capacity.get("memory") or {}).get("value")) or 0})
@@ -3881,8 +3883,8 @@ data:
                 continue
             normalized.append(arg)
         normalized.append("--kv-cache-dtype=" + kv_cache_type)
-        # All ordinary runtime pins use vLLM 0.31.0. That CLI removed the
-        # legacy calibration switch; FP8 still uses checkpoint/upstream scales.
+        # All ordinary runtime pins use vLLM 0.28 or later, which removed the
+        # legacy calibration switch. FP8 still uses checkpoint/upstream scales.
         # The wrapper only handles legacy saved arguments defensively.
         return normalized
 

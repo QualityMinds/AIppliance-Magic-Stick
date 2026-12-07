@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "9600429af4066df5ab525d51b01c4f469074612c9033fae2742b7726d8bc3c51",
+  "deploymentReferencesSha256": "ec70cdf0be7e04e82bd000460efb22934bd0e2dfde15dac5f1f9cdb085ad9547",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2366,6 +2366,16 @@
       "reference": "python3 -m pip install pyyaml==6.0.3"
     },
     {
+      "file": ".github/workflows/vllm-runtime-contracts.yml",
+      "line": 53,
+      "reference": "python-version: '3.12'"
+    },
+    {
+      "file": ".github/workflows/vllm-runtime-contracts.yml",
+      "line": 56,
+      "reference": "python3 -m pip install pyyaml==6.0.3"
+    },
+    {
       "file": "magic-cluster/apps/ai/anything-llm/base/deployment.yaml",
       "line": 30,
       "reference": "image: busybox:1.36"
@@ -2523,7 +2533,7 @@
     {
       "file": "magic-cluster/apps/ai/private-mesh/e2e-job.yaml",
       "line": 19,
-      "reference": "image: vllm/vllm-openai-cpu:v0.31.0@sha256:495c84fe30f3572b83a78100a1e8ba423dbb77fc532ecefebe114e6b77327bd9"
+      "reference": "image: vllm/vllm-openai-cpu:v0.34.0@sha256:1640fdc27ae499572f611ffd4dc55e0b07ce97608f33566d5834c98671b115d4"
     },
     {
       "file": "magic-cluster/apps/ai/private-mesh/e2e-job.yaml",
@@ -2548,7 +2558,7 @@
     {
       "file": "magic-cluster/apps/ai/private-mesh/e2e-job.yaml",
       "line": 66,
-      "reference": "image: vllm/vllm-openai-cpu:v0.31.0@sha256:495c84fe30f3572b83a78100a1e8ba423dbb77fc532ecefebe114e6b77327bd9"
+      "reference": "image: vllm/vllm-openai-cpu:v0.34.0@sha256:1640fdc27ae499572f611ffd4dc55e0b07ce97608f33566d5834c98671b115d4"
     },
     {
       "file": "magic-cluster/apps/ai/private-mesh/e2e-job.yaml",
@@ -2573,27 +2583,27 @@
     {
       "file": "magic-cluster/apps/dashboard/api-deployment.yaml",
       "line": 35,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-92646cbfd8e792b0525857d33ae8a822846d5ac7@sha256:78df5e13560ceafc5c0d6f1aff0df91963cf9920098f9a67f9521066f041420b"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-72fca2cfb979dd63e58077d4d199b417379defcf@sha256:2d577e6cc4284449927b0aa9da71ce060bd4571bc32c174e2746e79f769a12b9"
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
-      "line": 1300,
+      "line": 1304,
       "reference": "\"        installHint: Install kubelogin from https://github.com/int128/kubelogin and ensure kubectl-oidc_login is on PATH.\","
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
-      "line": 6930,
+      "line": 6984,
       "reference": "raise ValueError(\"Realtime requires a Hugging Face repository: hf://organization/model\")"
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
-      "line": 6967,
+      "line": 7021,
       "reference": "if image:"
     },
     {
       "file": "magic-cluster/apps/dashboard/deployment.yaml",
       "line": 32,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-92646cbfd8e792b0525857d33ae8a822846d5ac7@sha256:56f3626dbf32ea29f961a88d914f90cdc14159452b62ccb9ffaacd62bd2e4d6d"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-72fca2cfb979dd63e58077d4d199b417379defcf@sha256:cff948e8cf114044d6c1eaa0d239a01634dc60f079aaa3f5d8fa791d007788f9"
     },
     {
       "file": "magic-cluster/apps/dashboard/test_regression_api.py",
@@ -2798,7 +2808,7 @@
     {
       "file": "magic-cluster/apps/regression/runtime.yaml",
       "line": 9,
-      "reference": "image: \"ghcr.io/qualityminds/magicstick-regression:sha-92646cbfd8e792b0525857d33ae8a822846d5ac7@sha256:54800e92d88bdd9a1537b34f7452e16c540acf72e63a29058b48908efeca5955\""
+      "reference": "image: \"ghcr.io/qualityminds/magicstick-regression:sha-72fca2cfb979dd63e58077d4d199b417379defcf@sha256:f3ffd7359747e3b740c84d49c306ede2b5d6abe86197dfc0b5d18d3c0e721312\""
     },
     {
       "file": "magic-cluster/platform/ai/agent-sandbox/gitrepository.yaml",
@@ -2877,12 +2887,12 @@
     },
     {
       "file": "magic-cluster/platform/ai/kubeai/base/test_vllm_wrapper.py",
-      "line": 788,
+      "line": 810,
       "reference": "self.wrapper[\"runtime_version\"] = lambda package, version=version: version"
     },
     {
       "file": "magic-cluster/platform/ai/kubeai/base/vllm-wrapper-configmap.yaml",
-      "line": 338,
+      "line": 433,
       "reference": "die(f\"Cannot interpret the installed vLLM runtime version: {version!r}\")"
     },
     {
@@ -3247,17 +3257,17 @@
     },
     {
       "file": "magic-cluster/platform/magicstick-operator/controller-configmap.yaml",
-      "line": 3430,
+      "line": 3432,
       "reference": "raise ValueError(\"Realtime requires a Hugging Face repository: hf://organization/model\")"
     },
     {
       "file": "magic-cluster/platform/magicstick-operator/controller-configmap.yaml",
-      "line": 3467,
+      "line": 3469,
       "reference": "if image:"
     },
     {
       "file": "magic-cluster/platform/magicstick-operator/controller-configmap.yaml",
-      "line": 4338,
+      "line": 4340,
       "reference": "if not image:"
     },
     {

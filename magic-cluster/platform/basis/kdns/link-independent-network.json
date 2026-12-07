@@ -1,5 +1,5 @@
 {
-  "dashboardApi": "ghcr.io/qualityminds/magicstick-dashboard:api-sha-92646cbfd8e792b0525857d33ae8a822846d5ac7@sha256:78df5e13560ceafc5c0d6f1aff0df91963cf9920098f9a67f9521066f041420b",
+  "dashboardApi": "ghcr.io/qualityminds/magicstick-dashboard:api-sha-72fca2cfb979dd63e58077d4d199b417379defcf@sha256:2d577e6cc4284449927b0aa9da71ce060bd4571bc32c174e2746e79f769a12b9",
   "kdns": "ghcr.io/qualityminds/magicstick-kdns@sha256:4dffd191c30cf850588bc2a271cdbd813fb7751eea5fda0cb598f2e0e3a0be2d",
   "version": 1
 }

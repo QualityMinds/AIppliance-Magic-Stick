@@ -11,6 +11,14 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 - Update the digest-pinned Ollama runtime to 0.40.21 for CPU, NVIDIA and
   AMD ROCm, keeping the model and hardware-diagnostic image references aligned.
 
+- Update the pinned ordinary vLLM CPU and NVIDIA images to 0.34.0. Keep
+  appliance memory budgets and the existing multi-GPU transport checks. Charge
+  NVIDIA worker startup memory before sizing the fixed KV cache. Explain and
+  reject unsupported explicit NVIDIA FP8 KV cache before starting a model;
+  leave Auto and the precision of the model weights unchanged.
+  The Qwen PLE fix is now native on NVIDIA; AMD ROCm, Intel XPU and
+  vLLM-Omni retain their separate pins.
+
 - Bring the terminal dashboard (TUI) to feature parity with the browser
   dashboard: model editing, the complete local model form (search, presets,
   hardware and NVIDIA cards, memory budgets, CPU offloading, advanced and

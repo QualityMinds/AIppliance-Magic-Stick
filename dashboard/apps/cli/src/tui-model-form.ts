@@ -4,7 +4,7 @@
 // VllmDeploymentSettings, NvidiaGpuSelect and ModelMemorySettings. React effects become
 // keyed reactions that run when the dialog is rebuilt.
 import {
-  formatBytes, formatMi, initialLocalModelDraft, localModelChanges, localModelConfigurationPolicy, localModelCreatePayload,
+  formatBytes, formatMi, initialLocalModelDraft, localModelChanges, localModelConfigurationPolicy, localModelCreatePayload, selectedKvCacheOptions,
   matchingVariants, modelEditRevision, modelNameError, normalizeHuggingFaceReference, realtimeDefaultRam, safeModelName, selectedArtifact,
 } from '@magicstick/dashboard-core';
 import type {
@@ -272,7 +272,7 @@ export const localModelForm = (ctx: TuiContext, isOpen: () => boolean, activatio
     const engineUnavailable = !omni && !editing && !targetEngineAvailable(selectedTarget);
     const automaticGpuPool = !omni && computeTarget === 'nvidia-gpu' && sharedSlotPools(allDevices).some((pool) =>
       pool.deviceIds.some((id) => allDevices.some((item) => item.id === id && item.computeTarget === computeTarget)));
-    const advertisedKvCache = selectedTarget?.kvCacheTypes?.[draft.engine] ?? fallbackKvCacheOptions(draft.engine);
+    const advertisedKvCache = selectedKvCacheOptions(selectedTarget?.kvCacheTypes?.[draft.engine] ?? fallbackKvCacheOptions(draft.engine), standard?.gpuDevices);
     const kvCacheOptions: KvCacheOption[] = editing && initialStandard && !advertisedKvCache.some((item) => item.value === initialStandard.kvCacheType)
       ? [{value: initialStandard.kvCacheType, label: `Current - ${initialStandard.kvCacheType}`, description: 'Currently stored value.'}, ...advertisedKvCache] : advertisedKvCache;
 
@@ -335,6 +335,7 @@ export const localModelForm = (ctx: TuiContext, isOpen: () => boolean, activatio
     const hasMemoryRisk = !omni && memoryRisks.length > 0;
     const budgetProblems = omni ? [] : [
       ...(!editing && !selectedTarget ? ['Choose available hardware for this engine.'] : []),
+      ...advertisedKvCache.filter(option => !omni && option.value === standard?.kvCacheType && option.unavailableReason).map(option => option.unavailableReason!),
       ...(noSlots ? [editing ? 'No free slot on the selected NVIDIA card.' : 'No free GPU model slots. Remove a model or change GPU sharing in System > Hardware.'] : []),
       ...(engineUnavailable ? [selectedTarget?.engineAvailability?.[draft.engine]?.message ?? `${draft.engine} is not available on the selected hardware.`] : []),
       ...(exceedsPhysicalMemory ? ['The selected VRAM budget exceeds physical memory for a single GPU.'] : []),
@@ -961,7 +962,7 @@ export const localModelForm = (ctx: TuiContext, isOpen: () => boolean, activatio
     );
     if (!d.omni && d.policy.maxOutputTokens) result.push({kind: 'number', id: 'max-output', label: 'Max Output Tokens', value: draft.maxOutputTokens, min: 1, step: 256, hint: 'Runtime default',
       onChange: (value) => update({maxOutputTokens: value})});
-    if (!d.omni) result.push({kind: 'choice', id: 'kv-cache', label: 'KV Cache', value: d.standard?.kvCacheType ?? '', choices: d.kvCacheOptions.map((option) => ({value: option.value, label: option.label})),
+    if (!d.omni) result.push({kind: 'choice', id: 'kv-cache', label: 'KV Cache', value: d.standard?.kvCacheType ?? '', choices: d.kvCacheOptions.map((option) => ({value: option.value, label: option.label, disabled: option.unavailableReason || undefined})),
       onChange: (value) => updateStandard({kvCacheType: value})});
     if (d.standard) result.push(...memoryItems(d));
     if (d.omni && d.config) {

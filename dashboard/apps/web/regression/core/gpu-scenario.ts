@@ -11,7 +11,8 @@ import {requireGpuProfile} from '../profiles/gpu-p0.ts';
 import {HarnessError,requireSafe,atStage} from './errors.ts';
 import {poll,currentReady} from './poll.ts';
 import {InferenceProbe} from './inference.ts';
-import {activation,fixtureIsAdvertised,OwnedModelClient} from './owned-model.ts';
+import {activation,fixtureIsAdvertised,ModelCreateRejected,OwnedModelClient,ownedRuntimePods} from './owned-model.ts';
+import {selectedKvCacheOptions} from '@magicstick/dashboard-core';
 import type {KubeObject} from './observer.ts';
 import {openInferenceSession,type ExactDashboardRequest} from './auth.ts';
 import {privateDirectory,readPrivate,writePrivate} from './private-files.ts';
@@ -20,6 +21,7 @@ import {gpuSlotCapacity} from './model-ui.ts';
 import {runtimeDiagnostic} from './runtime-diagnostic.ts';
 import {AdministrationApi} from './administration-api.ts';
 import {gpuFixtureEstimateBody,sizedGpuFixture} from './gpu-fixture.ts';
+import {withCleanup} from './run-lifecycle.ts';
 
 export interface GpuCreated {client:OwnedModelClient;fixture:RuntimeModelFixture;uid:string;generation:number}
 type Container = {name:string;image:string;args?:string[];env?:Array<{name:string;value?:string}>;
@@ -301,6 +303,40 @@ export class GpuScenario {
       if(state.item)await test.info().attach('magicstick-runtime-diagnostic',{contentType:'application/json',
         body:Buffer.from(JSON.stringify(runtimeDiagnostic(state.item,state.pods,model.uid,model.generation,logs)))});
     }catch{/* Diagnostic collection must never replace the primary failure. */}
+  }
+  /** ENG-03: exercise the declared result even when the ordinary Auto lifecycle passed. */
+  async verifyNvidiaFp8(fixture:GpuModelFixture) {
+    const target=(await this.live.api.models()).computeTargets.targets.find(t=>t.id==='nvidia-gpu');
+    const selection=fixture.gpuDevices ?? [];
+    const option=selectedKvCacheOptions(target?.kvCacheTypes?.VLLM ?? [],selection).find(o=>o.value==='fp8');
+    requireSafe(option && Array.isArray(option.deviceChecks),'CAPABILITY');
+    requireSafe(!option.unavailableReason || option.unavailableReason!==option.unknownSelectionReason,'PREREQUISITE');
+    const fp8={...fixture,kvCacheType:'fp8'};
+    if (!option.unavailableReason) {
+      const model=await this.create('kv-fp8',fp8);
+      await withCleanup(async()=>{
+        const state=await this.ready(model);
+        requireSafe(state.item?.status?.requestedKvCacheType==='fp8' && state.item.status.effectiveKvCacheType==='fp8','CAPABILITY');
+      },()=>this.remove(model));
+      return;
+    }
+    const suffix='kv-reject', name=this.live.journal.prefix+suffix;
+    const absent=async()=>{
+      await this.live.guard();
+      const [activation,models,pods]=await Promise.all([this.live.cleaner.find(name),
+        this.live.observer.list('models.kubeai.org','ai'),this.live.observer.list('pods','ai')]);
+      requireSafe(!activation && !models.some(m=>m.metadata.name===name) && !ownedRuntimePods(pods,name).length,'CLEANUP');
+    };
+    await absent();
+    let created;
+    try {created=await this.live.createModel(suffix,this.live.journal,fp8,{expectedKvReason:option.unavailableReason});}
+    catch (e) {
+      requireSafe(e instanceof ModelCreateRejected && e.httpStatus===409 && e.expectedKvRejection,'API');
+      await absent(); return;
+    }
+    // If a regression admitted it, clean only the journaled object; never report success.
+    await this.remove({...created,fixture:fp8});
+    throw new HarnessError('API','Failed','model-create');
   }
   async binding(model:GpuCreated,pods:KubeObject[]) {
     const ready = pods.filter(pod=>!pod.metadata.deletionTimestamp && pod.status?.phase === 'Running' &&

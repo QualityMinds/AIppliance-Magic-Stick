@@ -380,6 +380,14 @@ global model defaults or overwrite saved application settings and indexes.
 
 ### NVIDIA multi-GPU models
 
+For ordinary NVIDIA vLLM, the FP8 entry under `kvCacheTypes.VLLM` reports
+`unavailableReason` for automatic placement and `deviceChecks` keyed by
+node name, node UID and GPU UUID for explicit placement. An empty reason is not
+a guarantee that an arbitrary model will fit or run. The API checks again on
+create, edit and start: an incompatible or unverifiable FP8 request returns
+HTTP 409 (`KV_CACHE_INCOMPATIBLE`) before changing a ModelActivation.
+Stopping and deleting remain available. Auto does not require the FP8 capability.
+
 For ordinary NVIDIA models, both memory-estimation endpoints return
 `physicalMaximumMi` (nullable) separately from unreserved `maximumMi`, with
 `memoryBudgetScope: per-device`. Without an explicit DRA card selection,
