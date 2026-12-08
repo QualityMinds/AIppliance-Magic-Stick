@@ -1,0 +1,38 @@
+name: OpenCode isolated runtime
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/opencode-runtime.yml
+      - magic-cluster/apps/instances/opencode/**
+      - tests/test_opencode_native.py
+      - tests/test_opencode_service.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stock-images:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, architecture: amd64}
+          - {runner: ubuntu-24.04-arm, architecture: arm64}
+    runs-on: ${{ matrix.runner }}
+    name: OpenCode stock images (${{ matrix.architecture }})
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
+      - name: Check the real embedded UI, native auth and terminal in a networkless Pod equivalent
+        env:
+          MAGICSTICK_TEST_OPENCODE_IMAGES: "1"
+        run: |
+          python3 -m pip install pyyaml
+          python3 -m unittest -v tests.test_opencode_native

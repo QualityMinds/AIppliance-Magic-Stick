@@ -118,15 +118,16 @@ class HelmAppInstanceTests(unittest.TestCase):
                 "kubeopencode": "0s",
                 "odysseus": "0s",
                 "pi-coding": "0s",
+                "opencode": "0s",
             },
         )
 
-    def test_catalog_keeps_browser_bearer_out_of_paperclip_only(self):
+    def test_catalog_keeps_browser_bearer_out_of_paperclip_and_opencode(self):
         manifest = yaml.safe_load((ROOT / "app-catalog.yaml").read_text(encoding="utf-8"))
         applications = yaml.safe_load(manifest["data"]["applications.json"])["applications"]
         for name, definition in applications.items():
             with self.subTest(application=name):
-                self.assertIs(definition["route"].get("forwardAccessToken", True), name != "paperclip")
+                self.assertIs(definition["route"].get("forwardAccessToken", True), name not in ("paperclip", "opencode"))
 
     def test_oidc_forwarding_is_catalog_driven_without_changing_access_guards(self):
         instance = {"metadata": {"name": "paperclip-demo", "uid": "fixture-paperclip-uid"},

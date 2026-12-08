@@ -26,7 +26,7 @@ export interface InstanceDraft {
 }
 
 const storageDefaults: Record<string, string> = {
-  openclaw: '20Gi', hermes: '10Gi', paperclip: '5Gi', odysseus: '20Gi', kubeopencode: '5Gi', 'pi-coding': '5Gi',
+  openclaw: '20Gi', hermes: '10Gi', paperclip: '5Gi', odysseus: '20Gi', kubeopencode: '5Gi', 'pi-coding': '5Gi', opencode: '5Gi',
 };
 
 const isValidInstanceName = (name: string) => {
@@ -40,7 +40,7 @@ const isValidInstanceName = (name: string) => {
 };
 
 export const instanceStorageDefault = (type: string) => storageDefaults[type] ?? '5Gi';
-export const instanceModelRequired = (type: string) => ['openclaw', 'hermes', 'paperclip', 'kubeopencode', 'odysseus', 'pi-coding'].includes(type);
+export const instanceModelRequired = (type: string) => ['openclaw', 'hermes', 'paperclip', 'kubeopencode', 'odysseus', 'pi-coding', 'opencode'].includes(type);
 /** Applications whose form has a storage size; KubeOpenCode has none. */
 export const instanceHasStorage = (type: string) => type !== 'kubeopencode';
 /** Applications whose stored credentials can be shown on request. */
@@ -48,7 +48,8 @@ export const instanceHasCredentials = (type: string) => ['openclaw', 'odysseus',
 
 export const initialInstanceDraft = (type: string, model = ''): InstanceDraft => ({
   type, name: 'default', model, storage: instanceStorageDefault(type),
-  authentication: 'sso', role: 'user', exposure: 'localAndPublic', sharing: {mode: 'all', users: [], groups: []},
+  authentication: 'sso', role: 'user', exposure: type === 'opencode' ? 'local' : 'localAndPublic',
+  sharing: {mode: type === 'opencode' ? 'selected' : 'all', users: [], groups: []},
   adminEmail: 'admin@example.com', postgresStorage: '10Gi', maxConcurrentAgents: 2,
   openCodeEnabled: true, openClawEnabled: false, openClawInstanceRef: '', hermesEnabled: false, hermesInstanceRef: '',
   template: 'default-coder', chromaStorage: '5Gi', searxngStorage: '1Gi', ntfyStorage: '1Gi',
@@ -71,7 +72,8 @@ export const instanceHost = (type: string, name: string, publicDomain: string) =
   const cleanType = dnsPart(type, 'instance');
   let cleanName = dnsPart(name, 'default');
   if (cleanName.startsWith(`${cleanType}-`)) cleanName = cleanName.slice(cleanType.length + 1) || 'default';
-  return `${cleanName}.${cleanType}.${publicDomain.replace(/^\.|\.$/g, '')}`;
+  const hostnameLabel = cleanType === 'opencode' ? 'code' : cleanType;
+  return `${cleanName}.${hostnameLabel}.${publicDomain.replace(/^\.|\.$/g, '')}`;
 };
 
 /** The request body for `POST /api/instances/<type>`. Throws a user-readable error for an incomplete draft. */
@@ -79,6 +81,13 @@ export const instanceCreatePayload = (draft: InstanceDraft, publicDomain: string
   const {type, model} = draft;
   if (!isValidInstanceName(draft.name)) throw new Error('The name may contain lowercase letters, digits and hyphens, and must start and end with a letter or digit.');
   if (instanceModelRequired(type) && !model) throw new Error('Select a deployed chat model.');
+  if (type === 'opencode') {
+    if ((draft.name.startsWith('opencode-') ? draft.name.length - 'opencode-'.length : draft.name.length) > 44) throw new Error('Use an instance name of up to 44 characters.');
+    if (!/^[1-9][0-9]{0,2}Gi$/.test(draft.storage)) throw new Error('Enter storage in Gi, for example 5Gi.');
+    if (draft.authentication !== 'sso' || draft.exposure !== 'local' || draft.sharing.mode !== 'selected' || draft.sharing.groups?.length) throw new Error('OpenCode requires local SSO and explicitly selected users.');
+    return {name: draft.name, enabled: true, namespace: 'ai', model, storage: {size: draft.storage},
+      access: {authentication: 'sso', role: draft.role, exposure: 'local', sharing: draft.sharing}};
+  }
   if (type === 'paperclip' && draft.openClawEnabled && !draft.openClawInstanceRef) throw new Error('Select an OpenClaw instance or disable its gateway.');
   if (type === 'paperclip' && draft.hermesEnabled && !draft.hermesInstanceRef) throw new Error('Select a Hermes instance or disable its gateway.');
   const host = instanceHost(type, draft.name, publicDomain || 'magicstick.example.com');

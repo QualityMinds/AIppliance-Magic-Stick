@@ -336,6 +336,19 @@ data:
           "default": false,
           "uninstallPolicy": "keep-data"
         },
+        "opencode": {
+          "displayName": "OpenCode",
+          "description": "Browser coding workspace with local SSO, per-user grants and a selected Magic Stick model. No KubeOpenCode operator required.",
+          "group": "apps",
+          "activationMode": "moduleactivation",
+          "order": 121,
+          "path": "magic-cluster/apps/ai/opencode",
+          "kustomizationName": "app-opencode",
+          "requires": ["basis", "litellm", "model-catalog"],
+          "requiredCrds": [],
+          "default": false,
+          "uninstallPolicy": "keep-data"
+        },
         "odysseus": {
           "displayName": "Odysseus",
           "group": "apps",

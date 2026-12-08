@@ -126,7 +126,18 @@ class ServiceKeys:
         if info is not None and bool(info.get("blocked")) != blocked:
             self.api("POST", "/key/update", {"key": key_id, "blocked": blocked})
 
-    def ensure(self, owner, namespace, name, enabled=True):
+    def enforce_models(self, key_id, identity, models):
+        info = self.info(key_id, identity)
+        if info is None or info.get("models") == models:
+            return info
+        # Do not let a previous selection remain usable while adopting the new one.
+        self.api("POST", "/key/update", {"key": key_id, "blocked": True, "models": models})
+        verified = self.info(key_id, identity)
+        if verified is None or verified.get("models") != models:
+            raise KeyError("LiteLLM service-key model scope was not confirmed")
+        return verified
+
+    def ensure(self, owner, namespace, name, enabled=True, *, model=None):
         identity = self.owner(owner)
         requested = str((owner.get("metadata", {}).get("annotations") or {}).get(PREFIX + "key-revision", "initial"))
         if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", requested):
@@ -185,14 +196,22 @@ class ServiceKeys:
             pending = candidate
         selected = pending or active
         key_id = self.key_id(selected)
+        models = [model] if model is not None else []
         if self.info(key_id, identity) is None:
-            self.api("POST", "/key/generate", {"key": selected, "key_type": "llm_api", "models": [],
+            self.api("POST", "/key/generate", {"key": selected, "key_type": "llm_api", "models": models,
                 "key_alias": "magicstick-service-" + identity["magicstick_owner_name"][:63] + "-"
                              + identity["magicstick_owner_uid"][:8] + "-" + key_id[:8],
                 "metadata": {**identity, "magicstick_secret_name": name, "magicstick_target_namespace": namespace}})
             # A successful HTTP response alone is not an ownership check.
             if self.info(key_id, identity) is None:
                 raise KeyError("LiteLLM service key is not registered yet")
+        if model is not None:
+            for other in {self.key_id(active) if active else key_id, *(r["id"] for r in keep)} - {key_id}:
+                # Rotated keys still in their grace period must not keep an old
+                # model grant. Scope them in place, keeping mismatches blocked.
+                self.enforce_models(other, identity, models)
+            if self.enforce_models(key_id, identity, models) is None:
+                raise KeyError("LiteLLM service-key model scope was not confirmed")
         self.block(key_id, identity, False)
         if pending:
             if active:

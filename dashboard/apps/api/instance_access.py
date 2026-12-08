@@ -12,8 +12,21 @@ from licensing import LicenseError
 ID = re.compile(r"[A-Za-z0-9._:-]{1,160}")
 
 
+def valid_opencode_access(spec):
+    access = spec.get("access")
+    if not isinstance(access, dict) or spec.get("targetNamespace", "ai") != "ai":
+        return False
+    policy = access.get("sharing")
+    return (access.get("authentication") == "sso" and access.get("exposure") == "local"
+            and isinstance(policy, dict) and policy.get("mode") == "selected"
+            and policy.get("groups", []) == [])
+
+
 def restricted(instance):
-    access = (instance.get("spec") or {}).get("access") or {}
+    spec = (instance or {}).get("spec") or {}
+    if spec.get("application") == "opencode":
+        return True
+    access = spec.get("access") or {}
     if "sharing" not in access:
         return False
     policy = access["sharing"]
@@ -99,7 +112,10 @@ class InstanceAccess:
         if not restricted(instance):
             return True
         try:
-            access = (instance.get("spec") or {}).get("access") or {}
+            spec = instance.get("spec") or {}
+            access = spec.get("access") or {}
+            if spec.get("application") == "opencode" and not valid_opencode_access(spec):
+                return False
             if access.get("authentication", "sso") != "sso":
                 return False
             policy = self.policy(instance)
@@ -156,6 +172,7 @@ class InstanceAccess:
                 "sharing": access.get("sharing", {"mode": "all", "users": [], "groups": []}),
                 "authentication": access.get("authentication", "sso"),
                 "guardReady": (instance.get("status") or {}).get("accessGuardReady") is True,
+                **({"usersOnly": True} if (instance.get("spec") or {}).get("application") == "opencode" else {}),
                 "principals": labels}
 
     def update(self, principal, instance, payload):
@@ -167,7 +184,11 @@ class InstanceAccess:
             raise LicenseError("conflict", "Instance changed. Reload and review the sharing policy.", 409)
         if (instance.get("status") or {}).get("accessGuardReady") is not True:
             raise LicenseError("guard_not_ready", "Wait for the instance access guard to become ready.", 409)
-        access = copy.deepcopy((instance.get("spec") or {}).get("access") or {})
+        spec = instance.get("spec") or {}
+        access = copy.deepcopy(spec.get("access") or {})
+        if spec.get("application") == "opencode" and not valid_opencode_access({
+                **spec, "access": {**access, "sharing": payload["sharing"]}}):
+            raise ValueError("OpenCode requires local SSO and explicitly selected users.")
         policy = self.prepare(principal, payload["sharing"], access.get("authentication", "sso"))
         access["sharing"] = policy
         path = f"/apis/appliance.magicstick.dev/v1alpha1/namespaces/{self.namespace}/appinstances/{metadata['name']}"

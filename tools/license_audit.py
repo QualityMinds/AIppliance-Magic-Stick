@@ -150,6 +150,10 @@ def deployment_references(root=ROOT):
                 refs.append({"file": name, "line": 1,
                              "reference": f"image: {image['repository']}@{image['digest']}"})
             continue
+        if name == "magic-cluster/apps/instances/opencode/files/images.json":
+            for entry in json.loads(path.read_text()).values():
+                refs.append({"file": name, "line": 1, "reference": f"image: {entry['image']}"})
+            continue
         if path.suffix not in {".yaml", ".yml", ".sh", ".py", ".toml"} and not path.name.startswith("Dockerfile"):
             continue
         for number, line in enumerate(path.read_text(errors="replace").splitlines(), 1):

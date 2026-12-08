@@ -164,6 +164,32 @@ when their checkbox is enabled. These values are stored under
 `spec.values.agentExecution`; the dashboard does not create Paperclip
 companies, employee agents, gateway credentials or runtime gateway bindings.
 
+## Standalone OpenCode pilot
+
+The optional `opencode` module runs the stock OpenCode Web server and an
+unprivileged loopback proxy without the KubeOpenCode operator. It does not
+migrate or rename existing `.oc` workspaces. The instance URL is
+`https://<name>.code.<local-domain>/`. Only explicitly granted Magic Stick
+users can use it through local SSO. There is no public host or native pairing
+route. The selected LiteLLM alias is required; the controller does not use a
+catalog default if the alias disappears.
+
+The instance's UID determines its 5 GiB default claim. Files and saved sessions
+survive Pod replacement or stopping and restarting the instance. **Stop**
+removes the workload and closes streams; **Remove** additionally removes the
+instance registration and retains its claim. A new instance with the same
+name cannot adopt that claim. Git credentials, Git synchronization and
+workspace migration are not configured.
+
+Do not roll out this pilot until the exact Linux AMD64 and ARM64 images pass
+offline web and terminal checks, including that the native authentication
+password is not readable from the workspace. Statically rendering the
+isolation policy or clearing an inherited environment variable is not proof
+of credential isolation. The first implementation does not yet separate the
+terminal from the server's own user and runtime filesystem. Treat this as a
+rollout blocker, not a configurable exception. See the
+[instance access contract](instance-access.md).
+
 ## Instance inference keys
 
 OpenClaw, Hermes, Paperclip, KubeOpenCode, Pi and Odysseus each use a separate

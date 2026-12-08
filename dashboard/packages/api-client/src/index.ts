@@ -243,6 +243,12 @@ export class MagicStickApi {
     return this.request(`/api/instances/${encodeURIComponent(type)}`, {method: 'POST', body: JSON.stringify(payload)});
   }
 
+  setOpenCodeInstancePower(name: string, enabled: boolean, expectedRevision: string) {
+    return this.request(`/api/instances/${encodeURIComponent(name)}/power`, {
+      method: 'POST', body: JSON.stringify({enabled, expectedRevision}),
+    });
+  }
+
   removeInstance(name: string) {
     return this.request(`/api/instances/${encodeURIComponent(name)}`, {method: 'DELETE'});
   }

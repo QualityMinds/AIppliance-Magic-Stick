@@ -458,7 +458,9 @@ data:
     def app_instance_short_name(instance, instance_type):
         metadata = instance.get("metadata") or {}
         values = ((instance.get("spec") or {}).get("values") or {})
-        raw = str(values.get("name") or metadata.get("name") or "default").strip()
+        # A direct CR must not claim the hostname of another OpenCode workspace.
+        supplied = values.get("name") if instance_type != "opencode" else None
+        raw = str(supplied or metadata.get("name") or "default").strip()
         prefix = str(instance_type or "").strip() + "-"
         if prefix and raw.startswith(prefix):
             raw = raw[len(prefix):]
@@ -5758,6 +5760,15 @@ data:
         return authentication, role, exposure
 
 
+    def opencode_access_valid(instance):
+        spec = instance.get("spec") or {}
+        access = spec.get("access") or {}
+        sharing = access.get("sharing") or {}
+        return (spec.get("targetNamespace", "ai") == "ai"
+                and access.get("authentication") == "sso" and access.get("exposure") == "local"
+                and sharing.get("mode") == "selected" and sharing.get("groups", []) == [])
+
+
     def app_instance_backend(instance, definition):
         metadata = instance.get("metadata") or {}
         application = ((instance.get("spec") or {}).get("application") or "")
@@ -5979,6 +5990,8 @@ data:
         name = metadata.get("name")
         target_namespace = spec.get("targetNamespace") or "ai"
         application = spec.get("application") or ""
+        if application == "opencode" and not opencode_access_valid(instance):
+            raise ValueError("OpenCode requires local SSO and explicitly selected users.")
         authentication, required_role, exposure = app_instance_access_config(instance)
         service_name, service_port = app_instance_backend(instance, definition)
         local_host = app_instance_local_host(instance, application, definition)
@@ -6144,6 +6157,8 @@ data:
             spec = instance.get("spec") or {}
             if metadata.get("deletionTimestamp") or spec.get("enabled", True) is False:
                 continue
+            if spec.get("application") == "opencode" and not opencode_access_valid(instance):
+                continue
             authentication, _, exposure = app_instance_access_config(instance)
             if authentication != "sso":
                 continue
@@ -6225,12 +6240,13 @@ data:
             key = (reference["apiVersion"], reference["kind"], metadata["namespace"], metadata["name"])
             current = get_applied_resource(reference) if key not in desired_keys else None
             if current:
-                if reference["kind"] == "EnvoyExtensionPolicy":
+                if reference["kind"] == "EnvoyExtensionPolicy" or (instance.get("spec") or {}).get("application") == "opencode":
                     actual = current.get("metadata") or {}
                     expected_uid = str((instance.get("metadata") or {}).get("uid") or "")
                     if ((actual.get("labels") or {}).get("appliance.magicstick.dev/owner-uid") != expected_uid
                             or not expected_uid or not actual.get("uid") or not actual.get("resourceVersion")):
-                        raise ValueError("Cannot delete an unowned callback gate")
+                        kind = "callback gate" if reference["kind"] == "EnvoyExtensionPolicy" else "access resource"
+                        raise ValueError("Cannot delete an unowned " + kind)
                     path = resource_path(reference["apiVersion"], reference["kind"], metadata["namespace"], metadata["name"])
                     delete_json(path, {"apiVersion": "v1", "kind": "DeleteOptions", "preconditions": {
                         "uid": actual["uid"], "resourceVersion": actual["resourceVersion"]}})
@@ -6273,7 +6289,7 @@ data:
         return access_status
 
 
-    def reconcile_service_key(owner, definition, enabled=True, delete=False):
+    def reconcile_service_key(owner, definition, enabled=True, delete=False, model=None):
         configuration = definition.get("litellmKey") or {}
         if configuration is True:
             configuration = {}
@@ -6296,7 +6312,7 @@ data:
                 if error.code != 404:
                     raise
                 request_json("POST", "/api/v1/namespaces", {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": namespace}})
-        return manager.ensure(identity, namespace, name, enabled=enabled)
+        return manager.ensure(identity, namespace, name, enabled=enabled, **({"model": model} if model is not None else {}))
 
 
     class InvalidAppModelContext(ValueError):
@@ -6310,6 +6326,18 @@ data:
         application = spec.get("application") or ""
         name = metadata.get("name")
         target_namespace = spec.get("targetNamespace") or "ai"
+        if application == "opencode":
+            alias = values.get("model")
+            if (not isinstance(alias, str) or alias == "all-proxy-models"
+                    or not re.fullmatch(r"[A-Za-z0-9._:/-]{1,200}", alias)
+                    or not any(isinstance(entry, dict) and entry.get("type") == "chat" and entry.get("id") == alias
+                               for entry in model_catalog_models(target_namespace))):
+                raise InvalidAppModelContext("The selected OpenCode chat model is unavailable. No replacement model is used.")
+            storage = values.get("storage", {})
+            if (not isinstance(storage, dict) or not isinstance(storage.get("size", "5Gi"), str)
+                    or not re.fullmatch(r"[1-9][0-9]{0,2}Gi", storage.get("size", "5Gi"))):
+                raise InvalidAppModelContext("OpenCode storage must be a positive Gi quantity (maximum 999Gi).")
+            values = {"model": alias, "storage": {"size": storage.get("size", "5Gi")}}
         context_field = definition.get("modelContextValue")
         capability_field = definition.get("modelCapabilitiesValue")
         if capability_field and not suspend:
@@ -6334,17 +6362,19 @@ data:
                                  f"Select a suitable model or set values.{context_field} to its actual supported context.")
             values[context_field] = configured_context
         local_host = app_instance_local_host(instance, application, definition)
-        public_host = app_instance_public_host(instance, application, definition)
-        ingress = dict(values.get("ingress") or {})
-        ingress["enabled"] = False
-        ingress["host"] = public_host
-        values["ingress"] = ingress
-        server = dict(values.get("server") or {})
-        server_ingress = dict(server.get("ingress") or {})
-        server_ingress["enabled"] = False
-        server_ingress["host"] = public_host
-        server["ingress"] = server_ingress
-        values["server"] = server
+        public_host = ""
+        if application != "opencode":
+            public_host = app_instance_public_host(instance, application, definition)
+            ingress = dict(values.get("ingress") or {})
+            ingress["enabled"] = False
+            ingress["host"] = public_host
+            values["ingress"] = ingress
+            server = dict(values.get("server") or {})
+            server_ingress = dict(server.get("ingress") or {})
+            server_ingress["enabled"] = False
+            server_ingress["host"] = public_host
+            server["ingress"] = server_ingress
+            values["server"] = server
         chart_path = str(definition.get("chartPath") or "").strip()
         if not chart_path:
             raise ValueError("application definition has no chartPath")
@@ -6359,6 +6389,7 @@ data:
                     "app.kubernetes.io/managed-by": "magicstick-operator",
                     "appliance.magicstick.dev/appinstance": name,
                     "appliance.magicstick.dev/application": application,
+                    **({"appliance.magicstick.dev/owner-uid": metadata["uid"]} if application == "opencode" else {}),
                 },
             },
             "spec": {
@@ -6389,6 +6420,7 @@ data:
                         "name": name,
                         "namespace": target_namespace,
                         "application": application,
+                        **({"uid": metadata["uid"]} if application == "opencode" else {}),
                         "localHost": local_host,
                         "localName": local_mdns_name(local_host),
                         "publicHost": public_host,
@@ -6626,7 +6658,9 @@ data:
         # LiteLLM management outage. Enabling still waits for a registered key.
         if not enabled:
             access_status = sync_app_instance_access(instance, definition, enabled=False)
-        litellm_key = reconcile_service_key(instance, definition, enabled=enabled) if definition.get("litellmKey") else None
+        key_options = ({"model": release["spec"]["values"]["instance"]["values"]["model"]}
+                       if enabled and spec.get("application") == "opencode" else {})
+        litellm_key = reconcile_service_key(instance, definition, enabled=enabled, **key_options) if definition.get("litellmKey") else None
         if enabled:
             access_status = sync_app_instance_access(instance, definition, enabled=True)
         else:
@@ -6641,6 +6675,12 @@ data:
 
         current = get_applied_resource(reference) or {}
         ready = ready_condition(current)
+        if spec.get("application") == "opencode":
+            release_meta = current.get("metadata") or {}
+            if ((release_meta.get("labels") or {}).get("appliance.magicstick.dev/owner-uid") != metadata["uid"]
+                    or not release_meta.get("generation") or ready.get("observedGeneration") != release_meta["generation"]
+                    or release_meta.get("deletionTimestamp")):
+                ready = {}
         if not access_status.get("accessGuardReady"):
             phase = "Reconciling"
             reason = "CallbackCapacityExceeded" if access_status.get("callbackCapacityExceeded") else "WaitingForAccessGuard"
@@ -6662,6 +6702,48 @@ data:
         return phase, target
 
 
+    def stop_opencode_instance(instance, definition, *, reason="Suspended", message="OpenCode is stopped; workspace data is retained."):
+        metadata = instance.get("metadata") or {}
+        name, uid = metadata["name"], metadata["uid"]
+        generation = int(metadata.get("generation") or 0)
+        target = {"kind": "HelmRelease", "name": name, "namespace": APPLIANCE_NAMESPACE}
+        # Always fence routes first. Suspending Flux does not stop a Pod or an
+        # established terminal connection. Uninstall, retaining the UID's PVC.
+        access = sync_app_instance_access(instance, definition, enabled=False)
+        reference = app_instance_helmrelease_ref(instance)
+        current = get_applied_resource(reference)
+        if current:
+            actual = current.get("metadata") or {}
+            if ((actual.get("labels") or {}).get("appliance.magicstick.dev/owner-uid") != uid
+                    or not actual.get("uid") or not actual.get("resourceVersion")):
+                patch_instance_status(instance, "Degraded", target, "OwnershipUnverified",
+                                      "Cannot stop an unowned OpenCode release.", access=access, generation=generation)
+                return "Degraded", target
+            if not actual.get("deletionTimestamp"):
+                path = resource_path(reference["apiVersion"], reference["kind"], APPLIANCE_NAMESPACE, name)
+                delete_json(path, {"apiVersion": "v1", "kind": "DeleteOptions", "preconditions": {
+                    "uid": actual["uid"], "resourceVersion": actual["resourceVersion"]}})
+            phase = "Removing" if metadata.get("deletionTimestamp") else "Reconciling"
+            patch_instance_status(instance, phase, target, "Stopping", "Waiting for Flux to stop the OpenCode workload.",
+                                  access=access, generation=generation)
+            return phase, target
+        # Helm removal and actual Pod termination are separate events. Do not
+        # declare the workspace stopped while it can still run an open shell.
+        filters = urllib.parse.urlencode({"labelSelector": "appliance.magicstick.dev/owner-uid=" + uid})
+        if list_items("/api/v1/namespaces/ai/pods?" + filters):
+            patch_instance_status(instance, "Reconciling", target, "Stopping",
+                                  "Waiting for the OpenCode Pod to terminate.", access=access, generation=generation)
+            return "Reconciling", target
+        if APPINSTANCE_FINALIZER in (metadata.get("finalizers") or []):
+            reconcile_service_key(instance, definition, delete=True)
+            if metadata.get("deletionTimestamp"):
+                remove_app_instance_finalizer(instance)
+                return "Disabled", target
+        phase = "Suspended" if reason == "Suspended" else "Degraded"
+        patch_instance_status(instance, phase, target, reason, message, access=access, generation=generation)
+        return phase, target
+
+
     def reconcile_instance(instance, module_catalog, app_catalog, source):
         metadata = instance.get("metadata") or {}
         spec = instance.get("spec") or {}
@@ -6679,7 +6761,15 @@ data:
             return "Degraded", {}
 
         if metadata.get("deletionTimestamp") or spec.get("enabled", True) is False:
+            if application == "opencode":
+                return stop_opencode_instance(instance, definition)
             return reconcile_helm_app_instance(instance, definition, source)
+
+        if application == "opencode" and not opencode_access_valid(instance):
+            target = {"kind": "HelmRelease", "name": metadata.get("name"), "namespace": APPLIANCE_NAMESPACE}
+            patch_instance_status(instance, "Degraded", target, "InvalidAccess",
+                                  "OpenCode requires local SSO and explicitly selected users.", generation=generation)
+            return "Degraded", target
 
         required_modules = definition.get("requiredModules") or []
         for module in required_modules:
@@ -6700,6 +6790,8 @@ data:
         try:
             return reconcile_helm_app_instance(instance, definition, source)
         except InvalidAppModelContext as error:
+            if application == "opencode":
+                return stop_opencode_instance(instance, definition, reason="InvalidModelContext", message=str(error))
             try:
                 access = migrate_existing_app_instance_access(instance, definition)
             except AppAccessMigrationOwnerChanged:

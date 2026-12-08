@@ -67,7 +67,7 @@ export const servicesPage = (snapshot: DashboardSnapshot, state: PageState, widt
   const inner = width - 4;
   const admin = canAdminister(snapshot.session);
   const chatModels = deployedChatModels(snapshot);
-  const anyReady = applications.some((item) => !item.missing.length);
+  const anyReady = applications.some((item) => !item.missing.length && (item.id !== 'opencode' || admin));
   const createBlocked = !anyReady ? 'No application has all of its required services ready.'
     : chatModels.length ? undefined : 'Add a chat model first: applications need a deployed chat model.';
 
@@ -115,7 +115,7 @@ export const servicesPage = (snapshot: DashboardSnapshot, state: PageState, widt
       ...(mutable && (!restricted || admin) ? [button(`instance:remove:${item.name}`, 'Remove', 'danger')] : []),
     ];
     return [
-      fit(inner, [gap(2), span(item.name, undefined, true), span(`  ${item.value.spec?.targetNamespace ?? 'ai'} · ${access}${restricted ? ' · selected users and groups' : ''}`, 'dim')],
+      fit(inner, [gap(2), span(item.name, undefined, true), span(`  ${item.value.spec?.targetNamespace ?? 'ai'} · ${access}${restricted ? item.type === 'opencode' ? ' · selected users only' : ' · selected users and groups' : ''}`, 'dim')],
         [statusBadge(phase), ...(actions.length ? [gap(2), ...joinSpans(actions)] : [])]),
       ...progressRows(phase, enabled, message).map((row) => [gap(2), ...row]),
       ...(message ? prose(inner - 2, message, 'dim').map((row) => [gap(2), ...row]) : []),
@@ -134,7 +134,7 @@ export const servicesPage = (snapshot: DashboardSnapshot, state: PageState, widt
     const instanceUrls = new Set(items.flatMap((item) => instanceResourceLinks(item.value, snapshot.status)).map((entry) => entry.url.replace(/\/$/, '')));
     const links = (primaryId ? moduleResourceLinks(primaryId, spec, snapshot.status) : []).filter((entry) => !instanceUrls.has(entry.url.replace(/\/$/, '')));
     const actions = joinSpans([
-      ...(mutable && !application.missing.length && chatModels.length ? [button(`instance:create:${application.id}`, 'New Instance', 'primary')] : []),
+      ...(mutable && !application.missing.length && chatModels.length && (application.id !== 'opencode' || admin) ? [button(`instance:create:${application.id}`, 'New Instance', 'primary')] : []),
       ...(primary ? controls(primaryId, primary, phase) : []),
     ]);
     const expander: Row = items.length ? [toggle(`expand:app:${application.id}`, open ? 'Hide' : `Show ${plural(items.length, 'instance')}`, open)] : [];
@@ -293,23 +293,23 @@ const loadPrincipals = (ctx: TuiContext, editor: SharingEditor) => {
   });
 };
 
-export const sharingItems = (ctx: TuiContext, editor: SharingEditor, changed: () => void, disabled?: string): DialogItem[] => {
+export const sharingItems = (ctx: TuiContext, editor: SharingEditor, changed: () => void, disabled?: string, usersOnly = false): DialogItem[] => {
   const {sharing} = editor;
   const nameOf = (kind: 'users' | 'groups', id: string) => editor.names.get(`${kind}:${id}`) ?? editor.labels[kind].find((item) => item.id === id)?.name ?? id;
   const selected = sharing[editor.kind] ?? [];
   const total = (sharing.users?.length ?? 0) + (sharing.groups?.length ?? 0);
   const items: DialogItem[] = [
     {kind: 'heading', text: 'Instance sharing'},
-    {kind: 'choice', id: 'share-mode', label: 'Visible and accessible to', value: sharing.mode, disabled, choices: [
+    ...(!usersOnly ? [{kind: 'choice' as const, id: 'share-mode', label: 'Visible and accessible to', value: sharing.mode, disabled, choices: [
       {value: 'all', label: 'All users with the required role'}, {value: 'selected', label: 'Selected users or groups'},
-    ], onChange: (value) => {
+    ], onChange: (value: string) => {
       editor.sharing = {mode: value === 'selected' ? 'selected' : 'all', users: [], groups: []};
       changed();
       if (value === 'selected') {
         editor.first = 0;
         loadPrincipals(ctx, editor);
       }
-    }},
+    }}] : []),
   ];
   if (sharing.mode !== 'selected') return items;
   const listed = (kind: 'users' | 'groups'): DialogItem[] => {
@@ -327,10 +327,10 @@ export const sharingItems = (ctx: TuiContext, editor: SharingEditor, changed: ()
   };
   return [
     ...items,
-    {kind: 'note', text: 'Any selected user or member of a selected group may use this instance. Subgroups are included. The minimum role still applies.'},
-    {kind: 'choice', id: 'share-kind', label: 'Search directory', value: editor.kind, disabled, choices: [{value: 'users', label: 'Users'}, {value: 'groups', label: 'Groups'}],
-      onChange: (value) => { editor.kind = value === 'groups' ? 'groups' : 'users'; editor.first = 0; loadPrincipals(ctx, editor); }},
-    {kind: 'text', id: 'share-search', label: 'User or group name', value: editor.search, maxLength: 128, disabled, onChange: (value) => { editor.search = value; }},
+    {kind: 'note', text: usersOnly ? 'Only selected users can open this shared local SSO workspace.' : 'Any selected user or member of a selected group may use this instance. Subgroups are included. The minimum role still applies.'},
+    ...(!usersOnly ? [{kind: 'choice' as const, id: 'share-kind', label: 'Search directory', value: editor.kind, disabled, choices: [{value: 'users', label: 'Users'}, {value: 'groups', label: 'Groups'}],
+      onChange: (value: string) => { editor.kind = value === 'groups' ? 'groups' : 'users'; editor.first = 0; loadPrincipals(ctx, editor); }}] : []),
+    {kind: 'text', id: 'share-search', label: usersOnly ? 'User name' : 'User or group name', value: editor.search, maxLength: 128, disabled, onChange: (value) => { editor.search = value; }},
     {kind: 'buttons', items: [
       {id: 'share-search-run', label: 'Search', disabled, onPress: () => { editor.query = editor.search; editor.first = 0; loadPrincipals(ctx, editor); }},
       {id: 'share-previous', label: 'Previous', tone: 'ghost', disabled: disabled ?? (!editor.first ? 'This is the first page.' : editor.loading ? 'Loading directory…' : undefined),
@@ -350,10 +350,10 @@ export const sharingItems = (ctx: TuiContext, editor: SharingEditor, changed: ()
         changed();
       },
     }))),
-    ...(editor.results && !editor.results.items.length ? [{kind: 'note' as const, text: 'No matching entries. Groups are managed in Keycloak.'}] : []),
+    ...(editor.results && !editor.results.items.length ? [{kind: 'note' as const, text: usersOnly ? 'No matching users.' : 'No matching entries. Groups are managed in Keycloak.'}] : []),
     ...listed('users'),
-    ...listed('groups'),
-    ...(!total ? [{kind: 'note' as const, text: 'No one can use this instance until at least one user or group is selected.', tone: 'warn' as const}] : []),
+    ...(!usersOnly ? listed('groups') : []),
+    ...(!total ? [{kind: 'note' as const, text: usersOnly ? 'No one can use this workspace until a user is selected.' : 'No one can use this instance until at least one user or group is selected.', tone: 'warn' as const}] : []),
   ];
 };
 
@@ -362,11 +362,13 @@ const openCreateInstance = (ctx: TuiContext, initialType?: string) => {
   const snapshot = ctx.snapshot();
   const models = deployedChatModels(snapshot);
   const admin = canAdminister(snapshot.session);
-  const applications = applicationOptions(snapshot);
+  const creatableApps = () => applicationOptions(ctx.snapshot()).filter((item) => item.id !== 'opencode' || admin);
+  const applications = creatableApps();
   const firstAvailable = applications.find((item) => !item.missing.length)?.id ?? '';
   const startType = initialType && applications.some((item) => item.id === initialType && !item.missing.length) ? initialType : firstAvailable;
-  const draft: InstanceDraft & {maxAgents: string} = {...initialInstanceDraft(startType, models[0] ?? ''), maxAgents: '2'};
-  const editor = sharingEditor({mode: 'all', users: [], groups: []});
+  const draft: InstanceDraft & {maxAgents: string} = {...initialInstanceDraft(startType, startType === 'opencode' ? '' : models[0] ?? ''), maxAgents: '2'};
+  const editor = sharingEditor(draft.sharing);
+  if (startType === 'opencode') loadPrincipals(ctx, editor);
   const state = {configure: false};
   const current = () => applicationOptions(ctx.snapshot()).find((item) => item.id === draft.type);
   const gateways = (kind: string) => flattenInstances(ctx.snapshot().instances)
@@ -388,7 +390,7 @@ const openCreateInstance = (ctx: TuiContext, initialType?: string) => {
     const application = current();
     if (!draft.type || !application) return 'Select an application whose required services are ready.';
     if (application.missing.length) return `Required services are not ready: ${application.missing.join(', ')}.`;
-    if (instanceModelRequired(draft.type) && !deployedChatModels(ctx.snapshot()).length) return 'Add a chat model first: applications need a deployed chat model.';
+    if (instanceModelRequired(draft.type) && !deployedChatModels(ctx.snapshot()).includes(draft.model)) return 'Select a deployed chat model.';
     if (draft.type === 'paperclip') {
       const agents = Number(draft.maxAgents);
       if (!Number.isInteger(agents) || agents < 1 || agents > 10) return 'Parallel agents must be a whole number from 1 to 10.';
@@ -404,9 +406,17 @@ const openCreateInstance = (ctx: TuiContext, initialType?: string) => {
       const items: DialogItem[] = [
         {kind: 'choice', id: 'application', label: 'Application', value: type, choices: [
           {value: '', label: 'Select an available application', disabled: 'Select an application.'},
-          ...applicationOptions(ctx.snapshot()).map((item) => ({value: item.id, label: `${item.label}${item.missing.length ? ' · unavailable' : ''}`,
+          ...creatableApps().map((item) => ({value: item.id, label: `${item.label}${item.missing.length ? ' · unavailable' : ''}`,
             disabled: item.missing.length ? `Required services are not ready: ${item.missing.join(', ')}.` : undefined})),
-        ], onChange: (value) => { draft.type = value; draft.storage = instanceStorageDefault(value); }},
+        ], onChange: (value) => {
+          if (value === 'opencode' || draft.type === 'opencode') {
+            const next = initialInstanceDraft(value, value === 'opencode' ? '' : deployedChatModels(ctx.snapshot())[0] ?? '');
+            draft.authentication = next.authentication; draft.exposure = next.exposure; draft.model = next.model;
+            editor.sharing = next.sharing; editor.kind = 'users'; editor.first = 0; editor.results = undefined;
+            if (value === 'opencode') loadPrincipals(ctx, editor);
+          }
+          draft.type = value; draft.storage = instanceStorageDefault(value);
+        }},
       ];
       if (application?.missing.length) items.push({kind: 'note', text: `Required services are not ready: ${application.missing.join(', ')}.`, tone: 'warn'});
       if (!type || !application || application.missing.length) return items;
@@ -418,6 +428,7 @@ const openCreateInstance = (ctx: TuiContext, initialType?: string) => {
       if (type === 'kubeopencode') items.push({kind: 'text', id: 'template', label: 'Template', value: draft.template, required: true, onChange: (value) => { draft.template = value; }});
       items.push(
         {kind: 'choice', id: 'authentication', label: 'Access', value: draft.authentication, choices: [{value: 'sso', label: 'SSO protected'}, {value: 'none', label: 'Public without login'}],
+          disabled: type === 'opencode' ? 'OpenCode requires SSO.' : undefined,
           onChange: (value) => {
             draft.authentication = value;
             if (value !== 'sso') editor.sharing = {mode: 'all', users: [], groups: []};
@@ -425,9 +436,10 @@ const openCreateInstance = (ctx: TuiContext, initialType?: string) => {
         {kind: 'choice', id: 'role', label: 'Minimum Role', value: draft.role, choices: [{value: 'user', label: 'Authenticated user'}, {value: 'viewer', label: 'Viewer'}, {value: 'operator', label: 'Operator'}, {value: 'admin', label: 'Administrator'}],
           onChange: (value) => { draft.role = value; }},
         {kind: 'choice', id: 'exposure', label: 'Exposure', value: draft.exposure, choices: [{value: 'localAndPublic', label: 'Local and public hosts'}, {value: 'local', label: 'Local host only'}],
+          disabled: type === 'opencode' ? 'OpenCode is local only.' : undefined,
           onChange: (value) => { draft.exposure = value; }},
       );
-      if (admin && draft.authentication === 'sso') items.push(...sharingItems(ctx, editor, () => undefined));
+      if (admin && draft.authentication === 'sso') items.push(...sharingItems(ctx, editor, () => undefined, undefined, type === 'opencode'));
       if (type === 'paperclip') items.push(
         {kind: 'heading', text: 'Agent runtimes'},
         {kind: 'check', id: 'runtime-opencode', label: 'OpenCode', checked: draft.openCodeEnabled, onChange: (checked) => { draft.openCodeEnabled = checked; }},
@@ -499,7 +511,7 @@ const sharingDialog = (ctx: TuiContext, access: InstanceAccessState) => {
     items: () => [
       {kind: 'note', text: 'Administrators retain the management view. App access and instance credentials still require an explicit grant.', tone: 'normal'},
       ...(blocked ? [{kind: 'note' as const, text: blocked, tone: 'warn' as const}] : []),
-      ...sharingItems(ctx, editor, () => { state.confirmed = false; }, blocked),
+      ...sharingItems(ctx, editor, () => { state.confirmed = false; }, blocked, access.usersOnly),
       {kind: 'blank'},
       {kind: 'check', id: 'share-confirm', label: 'I confirm who will be able to see and use this instance.', checked: state.confirmed, disabled: blocked,
         onChange: (checked) => { state.confirmed = checked; }},
