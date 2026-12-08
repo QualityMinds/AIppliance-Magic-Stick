@@ -174,17 +174,44 @@ paths remain private. These diagnostics do not skip qualification or extend
 the probe deadline, and missing detail in an older run is not guessed later.
 See [NVIDIA transport troubleshooting](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/troubleshooting/gpu_troubleshooting.html).
 
+### Coordinated vLLM version policy
+
+A new ordinary vLLM promotion must select one exact stable upstream version for
+all four variants: CPU (Linux amd64 and arm64), NVIDIA CUDA, AMD ROCm and Intel XPU.
+The image digest is specific to each variant; the installed vLLM version
+must match across them.
+vLLM-Omni has its own versioning and compatible source/base pair; an ordinary
+vLLM promotion does not change it.
+
+Before promoting to `main`, verify the published image digest and expected
+architectures for each variant and review its wrapper and driver contracts.
+Change the active image/source pins, runtime checksums, diagnostic images and
+matching test fixtures in one PR. Require all applicable CI checks to pass
+without weakening them. If a candidate image is missing or a required check
+fails, hold the whole update; do not promote a subset.
+
+After the coordinated update, test real inference on the available hardware.
+Record registry/CI evidence separately from results on a device. For example,
+without an Intel GPU, still include the verified XPU image in the update and
+report Intel inference as **not hardware-tested**. A registry tag, image pull,
+Ready Pod or successful CI run is not proof of inference. Report failed live
+tests as failures, not as missing hardware. The existing split is not a
+reason to downgrade running images or to split another update.
+
 ### Ordinary vLLM runtime upgrades
 
-NVIDIA and CPU use the published 0.34.0 images pinned by immutable Linux
+The existing pins predate the coordinated-version policy. NVIDIA and CPU use
+the published 0.34.0 images pinned by immutable Linux
 amd64/arm64 index digest. The hardware diagnostic catalog uses the same NVIDIA
 image; the isolated Mesh fixture uses the same CPU image. AMD ROCm and Intel XPU
 remain on 0.31.0. Their upstream 0.34.0 amd64 artifacts exist, but registry
 metadata does not establish that the drivers and kernels work. ROCm 0.34.0 also
-drops ROCm 7.2 artifacts in favor of ROCm 10.0; qualify actual text and vision
-inference before changing the AMD default. A future AMD update must keep the
-operator runtime/source pins and diagnostics in sync and invalidate the old
-optional image-validation pin. vLLM-Omni remains a separate source/base pair.
+drops ROCm 7.2 artifacts in favor of ROCm 10.0. When aligning AMD with the other
+variants, keep the operator runtime/source pins and diagnostics in sync,
+invalidate the old optional image-validation pin, and check text and vision
+where offered on available AMD hardware. See the separate
+[vLLM-Omni source/base pair](../reference/realtime.md#pinned-runtime-and-support-boundary)
+for realtime updates.
 
 `test_vllm_wrapper.py` is selected by MGPU-01 owning contracts in both Phase 3
 and Phase 4. It checks exact groups, Tensor/Pipeline strategy, equal per-card
