@@ -53,6 +53,10 @@ evidence. The strict license review below remains explicitly opt-in.
   present when GitHub Pages is published from `docs/`.
 - CI release checks are present under `.github/workflows/`.
 - Runtime images and chart versions avoid mutable tags such as `latest` where practical.
+- For an ordinary vLLM update, verify the CPU, NVIDIA, AMD and Intel images
+  belong to the same stable upstream release. Promote them together after CI
+  passes, and record live results only for the hardware tested. Follow the
+  [vLLM version policy](model-integration.md#coordinated-vllm-version-policy).
 - For product release delivery, require the automatic fixed-version installer
   workflow/current jobs and public image/checksum/evidence verification. Read
   back the product-page download links; a visible tag or successful container
