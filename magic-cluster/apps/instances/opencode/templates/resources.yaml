@@ -20,13 +20,14 @@
 {{- $configName := printf "%s-config" $name -}}
 {{- $labels := dict "app.kubernetes.io/name" "opencode" "app.kubernetes.io/instance" $name "appliance.magicstick.dev/owner-uid" $uid -}}
 {{- $selected := dict "modelID" $model "name" $model -}}
-{{- $provider := dict "env" (list "LITELLM_API_KEY") "package" "@opencode/ai/providers/openai-compatible" "settings" (dict "baseURL" "http://litellm.ai.svc.cluster.local:4000/v1") "models" (dict "coding" $selected) -}}
-{{- $policies := list (dict "action" "provider.use" "resource" "*" "effect" "deny") (dict "action" "provider.use" "resource" "litellm" "effect" "allow") -}}
+{{- $providerId := "magicstick-litellm" -}}
+{{- $provider := dict "name" "Magic Stick LiteLLM" "env" (list "LITELLM_API_KEY") "package" "@opencode/ai/providers/openai-compatible" "settings" (dict "baseURL" "http://litellm.ai.svc.cluster.local:4000/v1") "models" (dict "coding" $selected) -}}
+{{- $policies := list (dict "action" "provider.use" "resource" "*" "effect" "deny") (dict "action" "provider.use" "resource" $providerId "effect" "allow") -}}
 {{- range (list "integration.connect" "integration.use" "plugin.use" "mcp.use" "websearch.use" "experimental.server.pair") -}}
 {{- $policies = append $policies (dict "action" . "resource" "*" "effect" "deny") -}}
 {{- end -}}
-{{- $policies = append $policies (dict "action" "integration.use" "resource" "litellm" "effect" "allow") -}}
-{{- $config := dict "providers" (dict "litellm" $provider) "model" "litellm/coding" "update" "disable" "policies" $policies -}}
+{{- $policies = append $policies (dict "action" "integration.use" "resource" $providerId "effect" "allow") -}}
+{{- $config := dict "providers" (dict $providerId $provider) "model" (printf "%s/coding" $providerId) "update" "disable" "share" "disabled" "policies" $policies -}}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -163,6 +164,7 @@ spec:
             - {name: XDG_DATA_HOME, value: /state/data}
             - {name: XDG_STATE_HOME, value: /state/data/state}
             - {name: XDG_CACHE_HOME, value: /tmp/cache}
+            - {name: OPENCODE_CONFIG, value: /etc/opencode/opencode.json}
             - {name: OPENCODE_CONFIG_PROJECT_DISABLE, value: "true"}
             - {name: OPENCODE_DISABLE_MODELS_FETCH, value: "true"}
             - {name: OPENCODE_DISABLE_CLAUDE_CODE, value: "true"}

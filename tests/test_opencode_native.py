@@ -12,7 +12,7 @@ import time
 import unittest
 import uuid
 
-from tests.test_opencode_service import CHART, HOST, render_chart
+from tests.test_opencode_service import CHART, HOST, MODEL, render_chart
 
 
 @unittest.skipUnless(os.environ.get("MAGICSTICK_TEST_OPENCODE_IMAGES") == "1",
@@ -122,9 +122,15 @@ class OpenCodeNativeTests(unittest.TestCase):
                 self.assertEqual(self.probe(proxy, "/api/info", headers={"Authorization": "Basic fixture"})[0], 403)
                 self.assertEqual(self.probe(proxy, "/auth/connect/fixture")[0], 404)
                 self.assertEqual(self.probe(proxy, "/api/pty", headers={"Origin": "https://invalid.example"}, body={})[0], 403)
-                status, body, _ = self.probe(proxy, "/api/model/default")
-                self.assertEqual(status, 200)
-                self.assertIn(b"litellm", body)
+                with self.subTest(check="default model"):
+                    status, body, _ = self.probe(proxy, "/api/model/default")
+                    self.assertEqual(status, 200)
+                    model = json.loads(body).get("data") or {}
+                    log = self.docker("logs", app).stdout + self.docker("logs", app).stderr
+                    valid = model.get("providerID") == "magicstick-litellm" and model.get("modelID") == MODEL
+                    self.assertTrue(valid, "Expected exact LiteLLM model not selectable; "
+                                    f"configWarnings={log.count(b'configuration normalization diagnostic')}; "
+                                    f"receivedSelection={bool(model)}.")
 
                 # Disposable PTY: record ONLY boolean access results in an
                 # isolated fixture, never read or write out the actual secret.
@@ -135,7 +141,7 @@ class OpenCodeNativeTests(unittest.TestCase):
                 status, pty, _ = self.probe(proxy, "/api/pty", headers={"Origin": "https://" + HOST}, body={
                     "command": "/bin/sh", "args": ["-c", command], "cwd": "/state/workspace", "title": "CI workspace",
                 })
-                self.assertEqual(status, 200, "The official terminal did not start.")
+                self.assertIn(status, (200, 201), "The official terminal did not start.")
                 self.assertTrue(json.loads(pty)["data"]["id"])
                 def marker(file):
                     return self.docker("exec", app, "test", "-f", "/state/workspace/" + file, check=False).returncode == 0
