@@ -2777,17 +2777,17 @@
     },
     {
       "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
-      "line": 143,
+      "line": 145,
       "reference": "image: {{ $lock.opencode.image | quote }}"
     },
     {
       "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
-      "line": 159,
+      "line": 161,
       "reference": "image: {{ $lock.opencode.image | quote }}"
     },
     {
       "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
-      "line": 190,
+      "line": 192,
       "reference": "image: {{ $lock.proxy.image | quote }}"
     },
     {

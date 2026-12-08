@@ -123,14 +123,24 @@ class OpenCodeNativeTests(unittest.TestCase):
                 self.assertEqual(self.probe(proxy, "/auth/connect/fixture")[0], 404)
                 self.assertEqual(self.probe(proxy, "/api/pty", headers={"Origin": "https://invalid.example"}, body={})[0], 403)
                 with self.subTest(check="default model"):
+                    config_status, config_response, _ = self.probe(proxy, "/api/config")
                     status, body, _ = self.probe(proxy, "/api/model/default")
                     self.assertEqual(status, 200)
                     model = json.loads(body).get("data") or {}
-                    log = self.docker("logs", app).stdout + self.docker("logs", app).stderr
+                    result = self.docker("logs", app)
+                    log = result.stdout + result.stderr
                     valid = model.get("providerID") == "magicstick-litellm" and model.get("modelID") == MODEL
                     self.assertTrue(valid, "Expected exact LiteLLM model not selectable; "
+                                    f"configStatus={config_status}; "
+                                    f"configContainsModel={MODEL.encode() in config_response}; "
                                     f"configWarnings={log.count(b'configuration normalization diagnostic')}; "
                                     f"receivedSelection={bool(model)}.")
+
+                with self.subTest(check="same-user credential boundary"):
+                    # Check readability under the same runtime identity that
+                    # owns shell processes, independently of native PTY bugs.
+                    private = self.docker("exec", app, "test", "!", "-r", native + "/password", check=False)
+                    self.assertEqual(private.returncode, 0, "Workspace execution identity can read the native authentication file.")
 
                 # Disposable PTY: record ONLY boolean access results in an
                 # isolated fixture, never read or write out the actual secret.
@@ -141,7 +151,13 @@ class OpenCodeNativeTests(unittest.TestCase):
                 status, pty, _ = self.probe(proxy, "/api/pty", headers={"Origin": "https://" + HOST}, body={
                     "command": "/bin/sh", "args": ["-c", command], "cwd": "/state/workspace", "title": "CI workspace",
                 })
-                self.assertIn(status, (200, 201), "The official terminal did not start.")
+                if status not in (200, 201):
+                    result = self.docker("logs", app)
+                    log = (result.stdout + result.stderr).lower()
+                    flags = [label for label, marker in (("native-library", b"bun-pty"), ("permission", b"permission denied"),
+                                                         ("missing-file", b"no such file"), ("process-limit", b"resource temporarily unavailable"),
+                                                         ("missing-pty", b"opencode-pty")) if marker in log]
+                    self.fail(f"The official terminal did not start (HTTP {status}, safe markers {flags}).")
                 self.assertTrue(json.loads(pty)["data"]["id"])
                 def marker(file):
                     return self.docker("exec", app, "test", "-f", "/state/workspace/" + file, check=False).returncode == 0

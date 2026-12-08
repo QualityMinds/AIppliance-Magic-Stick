@@ -27,7 +27,7 @@
 {{- $policies = append $policies (dict "action" . "resource" "*" "effect" "deny") -}}
 {{- end -}}
 {{- $policies = append $policies (dict "action" "integration.use" "resource" $providerId "effect" "allow") -}}
-{{- $config := dict "providers" (dict $providerId $provider) "model" (printf "%s/coding" $providerId) "update" "disable" "share" "disabled" "policies" $policies -}}
+{{- $config := dict "providers" (dict $providerId $provider) "model" (printf "%s/coding" $providerId) "update" "disable" "share" "disabled" "automations" false "policies" $policies -}}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -56,6 +56,8 @@ data:
 {{ .Files.Get "files/prepare.sh" | nindent 4 }}
   start.sh: |-
 {{ .Files.Get "files/start.sh" | nindent 4 }}
+  ready.sh: |-
+{{ .Files.Get "files/ready.sh" | nindent 4 }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -189,6 +191,9 @@ spec:
         - name: proxy
           image: {{ $lock.proxy.image | quote }}
           command: [nginx, -c, /etc/magicstick-opencode/nginx.conf, -g, "daemon off;"]
+          env:
+            - {name: OPENCODE_LOCAL_HOST, value: {{ $host | quote }}}
+            - {name: OPENCODE_MODEL, value: {{ $model | quote }}}
           ports:
             - {name: proxy, containerPort: 8080}
           securityContext:
@@ -199,9 +204,8 @@ spec:
             readOnlyRootFilesystem: true
           readinessProbe:
             exec:
-              # Check the authenticated API through both real processes, not the
-              # frontend shell (which OpenCode serves even while starting).
-              command: [wget, -q, -T, "3", -O, /dev/null, --header, {{ printf "Host: %s" $host | quote }}, http://127.0.0.1:8080/api/info]
+              command: [/bin/sh, /etc/magicstick-opencode/ready.sh]
+            timeoutSeconds: 4
             periodSeconds: 5
           resources:
             requests: {cpu: 25m, memory: 32Mi}
@@ -232,3 +236,4 @@ spec:
             name: {{ $configName }}
             items:
               - {key: nginx.conf, path: nginx.conf}
+              - {key: ready.sh, path: ready.sh}
