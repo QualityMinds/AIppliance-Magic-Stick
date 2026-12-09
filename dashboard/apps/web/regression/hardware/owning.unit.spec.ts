@@ -96,7 +96,8 @@ if (phase === 3) {
 
 
   test('ENG-03 owning GPU cache controls offer only compatible formats',proof(['p3-kv-controls'],'U'), () =>
-    componentSuite('src/Offloading.test.tsx',['offers compatible cache formats and recalculates for the selected value']));
+    componentSuite('src/Offloading.test.tsx',['offers compatible cache formats and recalculates for the selected value',
+      'explains a denied FP8 path without disabling Auto']));
   test('LOG-01 owning runtime output remains bounded and inert',proof(['p3-gpu-logs'],'U'), () =>
     componentSuite('src/ModelLogs.test.tsx',['opens bounded current and previous Pod output for a local model']));
 
@@ -117,6 +118,7 @@ if (phase === 3) {
       'test_dashboard_api.LocalRuntimeTests.test_amd_and_intel_targets_require_vendor_resources_and_resolve_profile',
       'test_dashboard_api.LocalRuntimeTests.test_local_model_payload_is_compute_target_aware_and_sanitized',
       'test_dashboard_api.LocalRuntimeTests.test_incompatible_cache_type_is_rejected_against_target_contract',
+      'test_nvidia_kv_preflight.NvidiaKvPreflightTests',
       'test_dashboard_api.LocalRuntimeTests.test_gpu_model_payload_drops_cpu_memory_reservation',
     ]));
 

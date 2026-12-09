@@ -53,6 +53,14 @@ data:
           "requiredModules": ["pi-coding", "litellm", "model-catalog"],
           "requiredCrds": []
         },
+        "opencode": {
+          "litellmKey": true,
+          "displayName": "OpenCode",
+          "chartPath": "magic-cluster/apps/instances/opencode",
+          "route": {"serviceName": "instance", "port": 4096, "hostnameLabel": "code", "stripCookies": true, "requestTimeout": "0s", "forwardAccessToken": false},
+          "requiredModules": ["opencode", "litellm", "model-catalog"],
+          "requiredCrds": []
+        },
         "odysseus": {
           "litellmKey": true,
           "displayName": "Odysseus",

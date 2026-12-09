@@ -99,6 +99,62 @@ describe('Pi Coding instances', () => {
   });
 });
 
+describe('OpenCode workspaces', () => {
+  beforeEach(() => {
+    writes.length = 0;
+    models = {models: [{id: 'catalog/precise.model', type: 'chat'}, {id: 'other-embedding', type: 'embedding'}]};
+    modules = {
+      modules: Object.fromEntries(['opencode', 'litellm', 'model-catalog'].map(id => [id, {
+        enabled: true, activationMode: 'moduleactivation', status: {phase: 'Ready'},
+      }])),
+      catalogJson: {
+        applications: {opencode: {displayName: 'OpenCode', requiredModules: ['opencode', 'litellm', 'model-catalog']}},
+        modules: {opencode: {displayName: 'OpenCode', group: 'apps', activationMode: 'moduleactivation'},
+          litellm: {displayName: 'LiteLLM', group: 'runtime'}, 'model-catalog': {displayName: 'Model Catalog', group: 'runtime'}},
+      },
+    };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input), window.location.origin).pathname;
+      let value: unknown = {};
+      if ((init?.method ?? 'GET') !== 'GET') writes.push({path, body: JSON.parse(String(init?.body ?? '{}'))});
+      else if (path === '/api/modules') value = modules;
+      else if (path === '/api/models') value = models;
+      else if (path === '/api/instances') value = {instances: {}};
+      else if (path === '/api/instance-principals') value = {kind: 'users', items: [{id: 'fixture-user', name: 'Workspace User'}], next: null};
+      return new Response(JSON.stringify(value), {headers: {'content-type': 'application/json'}});
+    }));
+  });
+
+  it('uses the existing chat selector and grants only the explicitly selected user', async () => {
+    renderServices(['magicstick-admin']);
+    await userEvent.click(await screen.findByRole('button', {name: 'New Instance'}));
+    const dialog = within(screen.getByRole('dialog', {name: 'Create Instance'}));
+    const submit = dialog.getByRole('button', {name: 'Create OpenCode'});
+    expect(dialog.getByLabelText('Model')).toHaveValue('');
+    expect(submit).toBeDisabled();
+    expect(dialog.queryByRole('option', {name: 'other-embedding'})).not.toBeInTheDocument();
+    expect(dialog.queryByLabelText('Exposure')).not.toBeInTheDocument();
+    expect(dialog.queryByRole('option', {name: 'Public without login'})).not.toBeInTheDocument();
+    expect(dialog.queryByRole('option', {name: 'Groups'})).not.toBeInTheDocument();
+    expect(dialog.queryByRole('option', {name: 'All users with the required role'})).not.toBeInTheDocument();
+    await userEvent.selectOptions(dialog.getByLabelText('Model'), 'catalog/precise.model');
+    await userEvent.click(await dialog.findByRole('button', {name: '+ Workspace User'}));
+    await userEvent.click(submit);
+    await waitFor(() => expect(writes).toEqual([{path: '/api/instances/opencode', body: {
+      name: 'default', namespace: 'ai', enabled: true, model: 'catalog/precise.model', storage: {size: '5Gi'},
+      access: {authentication: 'sso', role: 'user', exposure: 'local',
+        sharing: {mode: 'selected', users: ['fixture-user'], groups: []}},
+    }}]));
+  });
+
+  it('does not offer workspace creation to an operator without grant-management rights', async () => {
+    renderServices();
+    expect(await screen.findByText('OpenCode')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'New Instance'})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Create Instance'})).toBeDisabled();
+  });
+});
+
 describe('AnythingLLM initial model choices', () => {
   beforeEach(() => {
     writes.length = 0;

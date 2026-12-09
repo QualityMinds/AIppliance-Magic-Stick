@@ -120,9 +120,9 @@ Choose **Split one model** to distribute model weights rather than create copies
   requires a new explicit selection. Logs and the routed API remain the same.
 
 The runtime mappings are verified against
-[vLLM 0.31.0 parallelism](https://docs.vllm.ai/en/v0.31.0/serving/parallelism_scaling/)
+[vLLM 0.34.0 parallelism](https://docs.vllm.ai/en/v0.34.0/serving/parallelism_scaling/)
 (`--tensor-parallel-size`, `--pipeline-parallel-size`, local `mp` executor) and
-[Ollama 0.40.3 settings](https://github.com/ollama/ollama/blob/v0.40.3/envconfig/config.go)
+[Ollama 0.40.21 settings](https://github.com/ollama/ollama/blob/v0.40.21/envconfig/config.go)
 (`OLLAMA_SCHED_SPREAD=true`). vLLM checks CUDA-visible UUIDs against the complete
 DRA group before loading. Its model probe does not enable `trust_remote_code`.
 Hardware performance and successful multi-GPU inference require a live run;

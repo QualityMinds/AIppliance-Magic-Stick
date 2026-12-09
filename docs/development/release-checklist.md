@@ -53,6 +53,10 @@ evidence. The strict license review below remains explicitly opt-in.
   present when GitHub Pages is published from `docs/`.
 - CI release checks are present under `.github/workflows/`.
 - Runtime images and chart versions avoid mutable tags such as `latest` where practical.
+- For an ordinary vLLM update, verify the CPU, NVIDIA, AMD and Intel images
+  belong to the same stable upstream release. Promote them together after CI
+  passes, and record live results only for the hardware tested. Follow the
+  [vLLM version policy](model-integration.md#coordinated-vllm-version-policy).
 - For product release delivery, require the automatic fixed-version installer
   workflow/current jobs and public image/checksum/evidence verification. Read
   back the product-page download links; a visible tag or successful container
@@ -184,8 +188,11 @@ Do not commit generated Kubernetes Secrets, Flux bootstrap token secrets, privat
   `controller/verify_realtime_image.py --bootstrap <generated-bootstrap.py>`
   from the operator source in a disposable pinned runtime container. Retain
   strict source-hash and argument-ownership checks. This is not an inference test.
-- Back up LiteLLM's PostgreSQL database before upgrading to 1.101.0; verify the
-  migration and existing keys, OIDC, chat/embedding routes and Private Mesh.
+- Before changing LiteLLM's image, follow the
+  [protected PostgreSQL upgrade and rollback contract](model-integration.md#litellm-gateway-upgrades).
+  Verify a real backup restore, then test the exact target with existing keys,
+  OIDC, chat/embedding routes and Private Mesh as applicable. A render or
+  successful image pull does not qualify the database transition.
 - Test actual Qwen3-Omni speech through LiteLLM Playground and the authenticated
   Gateway, including another turn, server VAD/barge-in and unauthorized access.
 - Verify one- and two-GPU configurations separately where offered; do not

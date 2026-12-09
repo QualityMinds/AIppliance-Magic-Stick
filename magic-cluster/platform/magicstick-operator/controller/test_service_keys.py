@@ -51,13 +51,16 @@ class Fixture(ServiceKeys):
             return {'info': copy.deepcopy(self.keys[key])} if key in self.keys else None
         if path == '/key/generate':
             token = self.key_id(body['key'])
-            self.keys[token] = {'token':token,'metadata':body['metadata'],'blocked':False,'key_type':body['key_type']}
+            self.keys[token] = {'token':token,'metadata':body['metadata'],'blocked':False,'key_type':body['key_type'],
+                                'models': copy.deepcopy(body['models'])}
             if self.failure == 'generate-after-commit':
                 self.failure = ''
                 raise KeyError('fixture API response lost')
             return {'key':body['key']}
         if path == '/key/update':
             self.keys[body['key']]['blocked'] = body['blocked']
+            if 'models' in body and self.failure != 'ignored-model-update':
+                self.keys[body['key']]['models'] = copy.deepcopy(body['models'])
             return copy.deepcopy(self.keys[body['key']])
         if path == '/key/delete':
             if self.failure == 'delete': raise KeyError('fixture unavailable')
@@ -92,6 +95,21 @@ class ServiceKeyLifecycleTests(unittest.TestCase):
         self.assertTrue(all(body['key_type'] == 'llm_api' for body in bodies))
         self.assertNotIn('synthetic-admin-credential', json.dumps(self.manager.secrets))
         self.assertNotIn('sk-', json.dumps(first))
+
+    def test_scoped_app_secret_only_uses_the_selected_model_including_when_rotated(self):
+        account = owner("workspace-uid", "opencode-fixture")
+        key = "opencode-fixture-litellm"
+        self.manager.ensure(account, "ai", key, model="catalog/model.v1")
+        [old] = self.manager.keys
+        account["metadata"]["annotations"] = {PREFIX + "key-revision": "test-rotation"}
+        self.manager.ensure(account, "ai", key, model="catalog/model.v2")
+        self.assertEqual(len(self.manager.keys), 2)
+        self.assertEqual(self.manager.keys[old]["models"], ["catalog/model.v2"])
+        self.assertTrue(self.manager.keys[old]["blocked"])
+        self.assertEqual([row["models"] for row in self.manager.keys.values() if not row["blocked"]], [["catalog/model.v2"]])
+        self.manager.failure = "ignored-model-update"
+        with self.assertRaisesRegex(KeyError, "scope was not confirmed"):
+            self.manager.ensure(account, "ai", key, model="catalog/model.v3")
 
     def test_api_commit_with_lost_response_retries_the_persisted_candidate(self):
         self.manager.failure = 'generate-after-commit'

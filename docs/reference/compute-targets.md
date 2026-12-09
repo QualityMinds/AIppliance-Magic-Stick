@@ -118,18 +118,17 @@ cache, minimum, recommendation, and offloading when the selection changes; its
 info overlays show the selected format, per-token bytes, F16 baseline, and
 estimated saving.
 
-The terminal UI can create the same local and external activation types without
-a JSON file. A local TUI form lists only live engine/compute-target pairs,
-accepts a direct `hf://` or `ollama://` reference, obtains the normal server-side
-memory estimate, offers only KV-cache formats compatible with the selected
-runtime/target, and rounds an automatic recommendation upward to the same
-100 MiB planning increment as the browser. An explicit reservation remains
-possible. NVIDIA models also expose the opt-in **Use additional system RAM**
-choice and a separate total host-RAM budget. Leaving that budget empty uses the
-server recommendation; inadequate or unverifiable budgets are rejected.
-
-Dynamic catalog search and tested-preset browsing remain richer in
-the browser; the non-interactive CLI continues to accept the complete API
+The terminal UI creates and edits the same local and external activation types
+without a JSON file. Its local model dialog follows the browser form field by
+field: engine (including the experimental vLLM-Omni Realtime profiles), model
+source (Hugging Face or Ollama search, tested presets or a direct reference),
+hardware with its slot and availability reasons, NVIDIA card selection and
+deployment mode, task detection, KV-cache formats compatible with the selected
+runtime/target, the live server-side memory estimate with Minimum, Recommended
+and 100% budgets in the same 100 MiB increments, system-RAM planning, the opt-in
+**Use additional system RAM** choice and the advanced CPU, vision-attention and
+multi-GPU settings. It builds the request with the same shared core functions as
+the browser. The non-interactive CLI continues to accept the complete API
 payload with `model create-local --file`.
 
 CPU-backed variants use a RAM reservation slider. The slider is capped at
@@ -178,8 +177,8 @@ EngineCore Torch pools to one thread for serving rather than treating the
 startup count as an operator override and exhausting the quota through spin waits.
 Explicit thread/binding settings never receive this marker from the wrapper.
 This follows the selected
-[vLLM CPU runtime's thread-control contract](https://docs.vllm.ai/en/v0.31.0/getting_started/installation/cpu/#related-runtime-environment-variables).
-See also its [native startup/serving distinction](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/utils/torch_utils.py).
+[vLLM CPU runtime's thread-control contract](https://docs.vllm.ai/en/v0.34.0/getting_started/installation/cpu/#related-runtime-environment-variables).
+See also its [native startup/serving distinction](https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/utils/torch_utils.py).
 It prevents quota oversubscription; actual inference still needs a live check.
 
 For KubeAI the final profile is derived after UMA, offloading and sharing
@@ -225,8 +224,8 @@ architecture-specific. CPU users who need a smaller quantized artifact can
 choose the Ollama engine and its pinned GGUF Q4_K_M or Q8_0 artifact. A future
 vLLM CPU quantized variant must be split and accepted per architecture rather
 than advertised as portable.
-The bundled Ollama runtime is pinned by immutable digest to `0.40.3` for CPU
-and NVIDIA, and `0.40.3-rocm` for AMD. Image availability is not model/GPU
+The bundled Ollama runtime is pinned by immutable digest to `0.40.21` for CPU
+and NVIDIA, and `0.40.21-rocm` for AMD. Image availability is not model/GPU
 acceptance; qualify the chosen registry tag on its target after an upgrade.
 See [Ollama upgrade checks](../development/model-integration.md#ollama-runtime-upgrades)
 for the retained registry/cache contract and rollback boundaries. The native Qwen context
@@ -268,7 +267,11 @@ VRAM budget that the runtime converts to vLLM's memory-utilization limit after
 reading physical memory from the CUDA, ROCm, or XPU runtime. Small allocations
 use the exact budget-to-physical-memory ratio; the wrapper does not silently
 raise them to a five-percent minimum. A 98-percent upper safety cap remains so
-runtime overhead cannot consume the entire device.
+runtime overhead cannot consume the entire device. On NVIDIA vLLM 0.34.0,
+the initial CUDA worker allocation and 150 MiB of profiling headroom are
+part of that budget, not extra VRAM above it. If another worker starts at the
+same time and the footprints cannot be distinguished, startup stops rather
+than assigning another model's memory to this one.
 
 `spec.local.kvCacheType` stores the requested cache representation. Existing
 activations default to `auto` for vLLM and `f16` for Ollama. The operator reports

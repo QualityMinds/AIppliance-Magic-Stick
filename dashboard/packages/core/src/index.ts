@@ -173,6 +173,18 @@ const linkFromUrl = (value?: unknown): ResourceLink | null => {
   return url ? {url, label: hostOf(url) || url, scope: scopeOf(url)} : null;
 };
 
+export const openCodeTerminalLink = (application: unknown, localURL: unknown): ResourceLink | null => {
+  if (application !== 'opencode' || typeof localURL !== 'string' || !localURL) return null;
+  try {
+    const url = new URL(localURL);
+    if (url.protocol !== 'https:' || url.username || url.password || url.port
+      || !/^[a-z0-9-]+\.code\.(?:[a-z0-9-]+\.)+local$/.test(url.hostname)) return null;
+    return {url: new URL('/terminal/', url.origin).href, label: 'Open terminal', scope: 'local'};
+  } catch {
+    return null;
+  }
+};
+
 const uniqueLinks = (links: Array<ResourceLink | null>) => {
   const seen = new Set<string>();
   return links.filter((link): link is ResourceLink => {
@@ -237,6 +249,7 @@ export const instanceResourceLinks = (instance: AppInstance, status?: SystemStat
     ...ingressLinks((status?.ingresses ?? []).filter(matches)),
     ...routeLinks((status?.httpRoutes ?? []).filter(matches)),
     linkFromUrl(instance.status?.localURL), linkFromUrl(instance.status?.publicURL), linkFromUrl(instance.status?.url),
+    instance.status?.phase === 'Ready' ? openCodeTerminalLink(instance.spec?.application, instance.status.localURL) : null,
   ]);
 };
 

@@ -6,10 +6,11 @@ import {HarnessError, requireSafe} from './errors.ts';
 import type {KubectlObserver, KubeObject} from './observer.ts';
 
 /** A definite API admission rejection, not an ambiguous timeout/server failure.
- * Only the status is retained; upstream response bodies stay out of reports. */
+ * Only fixed diagnostics are retained; upstream response bodies stay out of reports. */
 export class ModelCreateRejected extends HarnessError {
   readonly httpStatus: number;
-  constructor(httpStatus: number) { super('API'); this.httpStatus = httpStatus; }
+  readonly expectedKvRejection: boolean;
+  constructor(httpStatus: number, expectedKvRejection = false) { super('API'); this.httpStatus = httpStatus; this.expectedKvRejection=expectedKvRejection; }
 }
 
 function modelName(name: string, prefix: string) {
@@ -61,7 +62,7 @@ export class OwnedModelClient {
   private readonly assertMutationAllowed: () => Promise<void>;
   constructor(request: APIRequestContext, baseUrl: string, timeoutMs: number, name: string,
     fixture: RuntimeModelFixture, prefix: string,
-    assertMutationAllowed: () => Promise<void>, allowMemoryRisk = false) {
+    assertMutationAllowed: () => Promise<void>, allowMemoryRisk = false, expectedKvReason?: string) {
     this.request = request; this.baseUrl = baseUrl; this.timeoutMs = timeoutMs;
     this.name = name; this.fixture = fixture; this.assertMutationAllowed = assertMutationAllowed;
     this.allowMemoryRisk = allowMemoryRisk;
@@ -105,7 +106,12 @@ export class OwnedModelClient {
       if (method === 'POST' && url.pathname === '/api/models/local' &&
         [400, 401, 403, 404, 409, 422].includes(response.status()) &&
         (response.headers()['content-type'] ?? '').includes('application/json')) {
-        throw new ModelCreateRejected(response.status());
+        let matches = false;
+        if (response.status() === 409 && expectedKvReason) {
+          const error = await response.json().catch(() => null);
+          matches = error?.code === 'KV_CACHE_INCOMPATIBLE' && error.error === expectedKvReason;
+        }
+        throw new ModelCreateRejected(response.status(), matches);
       }
       requireSafe(response.status() >= 200 && response.status() < 300 &&
         (response.headers()['content-type'] ?? '').includes('application/json'), 'API');

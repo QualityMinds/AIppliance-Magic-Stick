@@ -36,6 +36,7 @@ Each module definition may contain:
 | `waitForReady` | Makes the generated Flux Kustomization wait for the vendor HelmRelease and operands instead of accepting CRD creation as readiness. |
 | `uninstallPolicy` | Public metadata for data-retention choices. |
 | `postBuildSubstitution` | Whether to include `ai-appliance-settings` as Flux post-build substitution. |
+| `databaseMaintenance` | Optional, operator-owned LiteLLM profile paths, immutable images and job evidence contract. The [per-device workflow](../development/model-integration.md#litellm-gateway-upgrades) keeps the default path unchanged and uses its one Flux owner. |
 | `parameters` | Allowed dashboard fields stored in `ModuleActivation.spec.parameters`; unknown names/non-string values are rejected before a write. Each field may declare its Flux `substitution` variable. |
 | `credentials.provider` | Optional fixed dashboard credential provider. The API supports only explicitly implemented providers and never accepts arbitrary Secret names from catalog data. |
 | `litellmKey` | Optional inference-key lifecycle declaration. `true` on an application provisions `<instance-name>-litellm` in its target namespace. A singleton module specifies `{ "namespace": "ai", "secretName": "anything-llm-litellm" }`. The common controller handles creation, suspension/rotation and finalizer cleanup. |
@@ -143,6 +144,11 @@ Pi Coding Agent uses the optional `pi-coding` module and instance chart with
 is an empty capability marker; each instance chart owns its terminal Deployment,
 Service, bootstrap ConfigMap and retained workspace PVC. See
 [Pi configuration](application-controls.md#pi-coding-instances).
+
+The standalone `opencode` pilot uses the same optional module and
+`AppInstance` mechanism with its own `.code` routes and UID-bound workspace.
+It requires LiteLLM and Model Catalog, but not the KubeOpenCode module or any
+of its CRDs. See the [pilot requirements](application-controls.md#standalone-opencode-pilot).
 
 The Odysseus instance chart registers the selected `spec.values.model` as a
 shared model on a managed LiteLLM endpoint through the Odysseus API. A small

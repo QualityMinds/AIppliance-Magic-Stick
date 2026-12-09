@@ -13,6 +13,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 
 from packaging.version import Version
 import yaml
@@ -22,9 +23,11 @@ def main():
     cli = argparse.ArgumentParser()
     cli.add_argument("--controller-manifest", type=Path, required=True,
                      help="Read-only operator ConfigMap source for the native KV-cache producer/consumer contract")
+    cli.add_argument("--expected-version", choices=("0.31.0", "0.34.0"), default="0.34.0")
     options = cli.parse_args()
     version = importlib.metadata.version("vllm")
-    assert Version(version).public == "0.31.0", f"Unexpected native runtime: {version}"
+    assert Version(version).public == options.expected_version, f"Unexpected native runtime: {version}"
+    upgraded = options.expected_version == "0.34.0"
     manifest = yaml.safe_load(Path(__file__).with_name("vllm-wrapper-configmap.yaml").read_text())
     with tempfile.TemporaryDirectory(prefix="magicstick-vllm-contract-") as directory:
         root = Path(directory)
@@ -73,7 +76,10 @@ def main():
 
         # Parse the GPU adapter's flags using the installed native parser. This
         # does not construct a GPU worker or claim that an accelerator works.
-        from vllm.entrypoints.launchers.cli_args import make_arg_parser
+        if upgraded:
+            from vllm.entrypoints.common.cli_args import make_arg_parser
+        else:
+            from vllm.entrypoints.launchers.cli_args import make_arg_parser
         from vllm.engine.arg_utils import EngineArgs
         from vllm.utils.argparse_utils import FlexibleArgumentParser
         parser = make_arg_parser(FlexibleArgumentParser())
@@ -108,27 +114,65 @@ def main():
         for backend in ("TRITON_ATTN", "TORCH_SDPA", "FLASH_ATTN"):
             vision = parser.parse_args(["--model", str(model), f"--mm-encoder-attn-backend={backend}"])
             assert getattr(vision.mm_encoder_attn_backend, "name", vision.mm_encoder_attn_backend) == backend
+        if upgraded:
+            # First show that the device-neutral alias is a real native option.
+            alias = parser.parse_args(["--model", str(model), "--device-memory-utilization=0.1"])
+            assert alias.gpu_memory_utilization == 0.1
+            # Only hardware inventory is mocked. The real wrapper and
+            # parser must agree on one managed budget and fixed KV policy.
+            with patch.dict(os.environ, {"MAGICSTICK_COMPUTE_TARGET": "nvidia-gpu",
+                    "MAGICSTICK_VLLM_VRAM_LIMIT": "12000Mi"}), \
+                    patch.object(wrapper, "gpu_total_mib", return_value=24000), \
+                    patch.object(wrapper, "nvidia_compute_rows", return_value=[]), \
+                    patch.object(sys, "argv", ["wrapper.py", "--model", str(model),
+                        "--gpu-memory-utilization=0.8", "--device_memory_utilization", "0.1",
+                        "--enable_extensible_kv_cache", "--kv-cache-dtype=fp8"]):
+                wrapper.configure_argv()
+                managed = parser.parse_args(sys.argv[1:])
+                assert managed.gpu_memory_utilization == 0.5
+                assert managed.worker_cls == "budget_worker.ManagedCudaWorker"
+                assert managed.enable_extensible_kv_cache is False
+                assert managed.kv_cache_dtype == "fp8"
+            # The CPU wheel contains the same native Qwen source. Exercise the
+            # review hash and no-write branch on the read-only installation.
+            import ple_backport
+            with patch.dict(os.environ, {"MAGICSTICK_COMPUTE_TARGET": "nvidia-gpu",
+                    "MAGICSTICK_VLLM_PLE_BACKPORT": ple_backport.FIX}):
+                assert ple_backport.apply() == {}
         # Exercise the real wrapper and native CPU configuration together, not
         # just an environment-string assertion. No worker or weights are loaded.
         original_environment, original_argv = dict(os.environ), list(sys.argv)
         try:
             os.environ["MAGICSTICK_COMPUTE_TARGET"] = "cpu"
-            os.environ["VLLM_CPU_KVCACHE_SPACE"] = "1"
+            os.environ.pop("VLLM_CPU_KVCACHE_SPACE", None)
             os.environ.pop("VLLM_USE_V2_MODEL_RUNNER", None)
             sys.argv[:] = ["wrapper.py", "--model", str(model), "--max-model-len=128",
-                           "--max-num-seqs=1", "--skip-tokenizer-init"]
+                           "--max-num-seqs=1", "--kv-cache-memory-bytes=134217728", "--skip-tokenizer-init"]
             wrapper.configure_argv()
-            assert os.environ["VLLM_USE_V2_MODEL_RUNNER"] == "0"
+            assert os.environ.get("VLLM_USE_V2_MODEL_RUNNER") == (None if upgraded else "0")
             parsed = parser.parse_args(sys.argv[1:])
             native_config = EngineArgs.from_cli_args(parsed).create_engine_config()
             assert native_config.device_config.device_type == "cpu"
-            assert native_config.use_v2_model_runner is False
-            # An administrator's explicit native policy remains authoritative.
-            os.environ["VLLM_USE_V2_MODEL_RUNNER"] = "1"
-            wrapper.configure_cpu_runner()
-            assert os.environ["VLLM_USE_V2_MODEL_RUNNER"] == "1"
-            explicit_config = EngineArgs.from_cli_args(parsed).create_engine_config()
-            assert explicit_config.use_v2_model_runner is True
+            assert native_config.cache_config.kv_cache_memory_bytes == 134217728
+            if upgraded:
+                # The old policy really is invalid on this package; do not
+                # silently replace an explicit administrator override.
+                from vllm.platforms import current_platform
+                assert native_config.cache_config.enable_extensible_kv_cache is False
+                os.environ["VLLM_USE_V2_MODEL_RUNNER"] = "0"
+                try:
+                    current_platform.validate_environ(False)
+                except ValueError as exc:
+                    assert "Model Runner V1 has been removed" in str(exc)
+                else:
+                    raise AssertionError("Native vLLM 0.34 accepted the removed Runner V1 option")
+            else:
+                assert native_config.use_v2_model_runner is False
+                os.environ["VLLM_USE_V2_MODEL_RUNNER"] = "1"
+                wrapper.configure_cpu_runner()
+                assert os.environ["VLLM_USE_V2_MODEL_RUNNER"] == "1"
+                explicit_config = EngineArgs.from_cli_args(parsed).create_engine_config()
+                assert explicit_config.use_v2_model_runner is True
         finally:
             os.environ.clear()
             os.environ.update(original_environment)
@@ -152,6 +196,8 @@ def main():
                       "flashNextConfig": "passed",
                       "nativeCliFlags": "passed", "cpuEntrypointWrapper": "passed",
                       "nativeCpuRunnerPolicy": "passed",
+                      "nativePleSource": "passed" if upgraded else "not-applicable",
+                      "managedGpuCacheArguments": "passed" if upgraded else "not-applicable",
                       "controllerKvCacheArguments": "passed",
                       "diagnosticEntrypoint": "passed", "visionCliChoices": "passed",
                       "workerCacheConfig": "passed",

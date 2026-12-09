@@ -9,7 +9,7 @@ dashboard_console_k3s_binary: /usr/local/bin/k3s
 dashboard_console_namespace: identity-system
 dashboard_console_deployment: magicstick-dashboard-console-runtime
 dashboard_console_label: app.kubernetes.io/name=magicstick-dashboard-console
-dashboard_console_image: ghcr.io/qualityminds/magicstick-dashboard:cli-sha-7e72816e51667c2e3867ada93ab50ba4640c982a@sha256:0fdb8a1dcab9384bebc14d5091f32c208fe6074a7046ceb1ba6af5540a9f1b01
+dashboard_console_image: ghcr.io/qualityminds/magicstick-dashboard:cli-sha-ffb077a166a4c5f024f9f952c96412f31bb2eb32@sha256:f640a10b9aab54f5fd56557cdafe69df3793ee874b1dab62be7f957e48985768
 dashboard_console_api_url: http://ai-appliance-dashboard-api.identity-system.svc.cluster.local:8080
 dashboard_console_oidc_network_url: http://keycloak.identity-system.svc.cluster.local:8080/realms/magicstick
 dashboard_console_default_mdns_domain: "{{ ai_appliance_mdns_domain | default('magicstick.local', true) }}"
@@ -19,6 +19,15 @@ dashboard_console_tty_path: /dev/tty9
 dashboard_console_mouse_enabled: true
 dashboard_console_mouse_helper: /usr/local/sbin/magicstick-console-mouse
 dashboard_console_mouse_device: /dev/input/mice
+# USB sticks on the attached monitor: the console TUI saves downloads to and opens
+# files from a stick that this helper mounts only when the signed-in TUI asks for it.
+dashboard_console_usb_enabled: true
+dashboard_console_usb_helper: /usr/local/sbin/magicstick-console-usb
+dashboard_console_usb_filesystems: [vfat, exfat]
+dashboard_console_transfer_directory: /var/lib/magicstick/console-transfer
+dashboard_console_transfer_mount_path: /var/lib/magicstick-transfer
+dashboard_console_usb_path_unit: magicstick-console-usb.path
+dashboard_console_usb_service: magicstick-console-usb.service
 dashboard_console_virtual_terminal: 9
 dashboard_console_runtime_uid: 65532
 dashboard_console_runtime_gid: 65532

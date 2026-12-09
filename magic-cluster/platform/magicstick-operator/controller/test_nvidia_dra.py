@@ -174,6 +174,12 @@ class NvidiaDraTests(unittest.TestCase):
         self.assertFalse(state["memoryIsolation"])
 
     def test_inventory_rejects_incomplete_generation_duplicates_and_mig(self):
+        attrs = self.slice["spec"]["devices"][0]["attributes"]
+        attrs["cudaComputeCapability"] = {"version": "8.6.0"}
+        inventory = self.c["nvidia_dra_inventory"]([self.slice], self.node)
+        self.assertEqual((inventory[0]["uuid"], inventory[0]["cudaComputeCapability"], inventory[0]["bootId"]),
+                         (UUIDS[0], "8.6.0", "fixture-boot"))
+        self.assertIsNone(inventory[1]["cudaComputeCapability"])
         incomplete = copy.deepcopy(self.slice); incomplete["spec"]["pool"]["resourceSliceCount"] = 2
         with self.assertRaises(ValueError):
             self.c["nvidia_dra_inventory"]([incomplete], self.node)
