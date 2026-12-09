@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "6cf39c3fd1ff0ec62837fab0cf43f0d926642a9a3b75810c561d8eb795a0b36a",
+  "deploymentReferencesSha256": "02203d61c0dda55b24ef3c64f8b714d9e1424442bae65d1d796f5e5972b2f7be",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2206,6 +2206,26 @@
       "reference": "repository: ${{ matrix.repository }}"
     },
     {
+      "file": ".github/workflows/opencode-runtime.yml",
+      "line": 37,
+      "reference": "version: v3.19.0"
+    },
+    {
+      "file": ".github/workflows/opencode-runtime.yml",
+      "line": 61,
+      "reference": "https://github.com/regclient/regclient/releases/download/v0.12.0/regctl-linux-arm64 \\"
+    },
+    {
+      "file": ".github/workflows/opencode-runtime.yml",
+      "line": 86,
+      "reference": "\"https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-$TEST_ARCH\" \\"
+    },
+    {
+      "file": ".github/workflows/opencode-runtime.yml",
+      "line": 102,
+      "reference": "python3 -m pip install pyyaml websocket-client==1.9.0"
+    },
+    {
       "file": ".github/workflows/pages-redirect.yml",
       "line": 34,
       "reference": "python-version: '3.12'"
@@ -2457,7 +2477,7 @@
     },
     {
       "file": "magic-cluster/apps/ai/litellm/maintenance/migrate-v1.112.2/job.yaml",
-      "line": 125,
+      "line": 133,
       "reference": "image: ghcr.io/berriai/litellm:v1.112.2@sha256:3c608333c550304e7fbfa2bcfc0cb9d6a901bba99d9b797d0ea1e3dcb268ed6f"
     },
     {
@@ -2607,12 +2627,12 @@
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
-      "line": 6984,
+      "line": 7032,
       "reference": "raise ValueError(\"Realtime requires a Hugging Face repository: hf://organization/model\")"
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
-      "line": 7021,
+      "line": 7069,
       "reference": "if image:"
     },
     {
@@ -2749,6 +2769,51 @@
       "file": "magic-cluster/apps/instances/openclaw/templates/instance.yaml",
       "line": 53,
       "reference": "image: ghcr.io/openclaw/openclaw:2026.9.8@sha256:d0ded1dd76939b2bf4d67ef2d13247b8b160aa5666331d4a0b0e58811182cbb8"
+    },
+    {
+      "file": "magic-cluster/apps/instances/opencode/Chart.yaml",
+      "line": 5,
+      "reference": "version: 0.1.0"
+    },
+    {
+      "file": "magic-cluster/apps/instances/opencode/files/images.json",
+      "line": 1,
+      "reference": "image: ghcr.io/anomalyco/opencode:2.4.6@sha256:d5863713d6f656a7901a7778ad3a955f206075e0c4a46494db8ba302d2571478"
+    },
+    {
+      "file": "magic-cluster/apps/instances/opencode/files/images.json",
+      "line": 1,
+      "reference": "image: quay.io/nginx/nginx-unprivileged:1.30.8-alpine-slim@sha256:b0e2380aaf8e6e64528e8e3bd2ca580c358b510388395d65aead739a0eb56b7b"
+    },
+    {
+      "file": "magic-cluster/apps/instances/opencode/files/images.json",
+      "line": 1,
+      "reference": "image: docker.io/tsl0922/ttyd:1.7.7@sha256:9a058c087bca6df456cb728514eafe778ea384369a622b3604c8b5256b67237d"
+    },
+    {
+      "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
+      "line": 174,
+      "reference": "image: {{ $lock.opencode.image | quote }}"
+    },
+    {
+      "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
+      "line": 190,
+      "reference": "image: {{ $lock.opencode.image | quote }}"
+    },
+    {
+      "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
+      "line": 221,
+      "reference": "image: {{ $lock.proxy.image | quote }}"
+    },
+    {
+      "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
+      "line": 318,
+      "reference": "image: {{ $lock.terminal.image | quote }}"
+    },
+    {
+      "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
+      "line": 339,
+      "reference": "image: {{ $lock.terminal.image | quote }}"
     },
     {
       "file": "magic-cluster/apps/instances/paperclip/Chart.yaml",
@@ -3257,7 +3322,7 @@
     },
     {
       "file": "magic-cluster/platform/identity/tests/gateway_policy_contract.py",
-      "line": 421,
+      "line": 455,
       "reference": "'pip install --disable-pip-version-check grpcio==1.76.0 protobuf==6.33.6 xds-protos==1.76.0 >/dev/null 2>&1; exec python /code/server.py'],"
     },
     {
@@ -3272,17 +3337,17 @@
     },
     {
       "file": "magic-cluster/platform/magicstick-operator/controller-configmap.yaml",
-      "line": 3779,
+      "line": 3832,
       "reference": "raise ValueError(\"Realtime requires a Hugging Face repository: hf://organization/model\")"
     },
     {
       "file": "magic-cluster/platform/magicstick-operator/controller-configmap.yaml",
-      "line": 3816,
+      "line": 3869,
       "reference": "if image:"
     },
     {
       "file": "magic-cluster/platform/magicstick-operator/controller-configmap.yaml",
-      "line": 4687,
+      "line": 4740,
       "reference": "if not image:"
     },
     {

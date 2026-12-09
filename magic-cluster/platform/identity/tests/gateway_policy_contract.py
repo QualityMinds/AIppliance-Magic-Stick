@@ -111,13 +111,46 @@ def migration_controller():
         sys.path.pop(0)
 
 
-def seed_instance_access(call):
-    controller = migration_controller()
+def app_instance_test_api(call):
     directory = ROOT / 'magic-cluster/platform/magicstick-operator'
     call('apply', '-f', str(directory / 'crds/appinstances.appliance.magicstick.dev.yaml'))
     call('wait', '--for=condition=Established', 'crd/appinstances.appliance.magicstick.dev', '--timeout=30s')
     for namespace in ('ai-system', 'ai'):
         call('apply', '-f', '-', data=yaml.safe_dump({'apiVersion': 'v1', 'kind': 'Namespace', 'metadata': {'name': namespace}}))
+
+
+def verify_opencode_intent(call):
+    app_instance_test_api(call)
+    instance = {'apiVersion': 'appliance.magicstick.dev/v1alpha1', 'kind': 'AppInstance',
+                'metadata': {'name': 'opencode-admission-fixture', 'namespace': 'ai-system'},
+                'spec': {'application': 'opencode', 'targetNamespace': 'ai',
+                         'access': {'authentication': 'sso', 'exposure': 'local',
+                                    'sharing': {'mode': 'selected', 'users': ['fixture-user']}}}}
+    call('create', '--dry-run=server', '-f', '-', data=yaml.safe_dump(instance))
+    for fields, changes in (
+            (('access',), {}),
+            (('access',), {'authentication': 'none'}),
+            (('access',), {'exposure': 'localAndPublic'}),
+            (('access', 'sharing'), {'mode': 'all', 'users': []}),
+            (('access', 'sharing'), {'groups': ['fixture-group']}),
+            ((), {'targetNamespace': 'foreign'})):
+        denied = copy.deepcopy(instance)
+        node = denied['spec']
+        for field in fields:
+            node = node[field]
+        if not changes:
+            denied['spec'].pop('access')
+        node.update(changes)
+        rejected = call('create', '--dry-run=server', '-f', '-', data=yaml.safe_dump(denied), ok=False)
+        assert rejected.returncode != 0 and 'OpenCode requires local SSO' in rejected.stderr, (
+            'The API did not reject invalid standalone OpenCode access with its admission rule.'
+        )
+
+
+def seed_instance_access(call):
+    controller = migration_controller()
+    directory = ROOT / 'magic-cluster/platform/magicstick-operator'
+    app_instance_test_api(call)
     instance = {'apiVersion': 'appliance.magicstick.dev/v1alpha1', 'kind': 'AppInstance',
                 'metadata': {'name': 'hermes-cookie-migration', 'namespace': 'ai-system',
                              'finalizers': [controller['APPINSTANCE_FINALIZER']]},
@@ -321,6 +354,7 @@ def main():
         seed_instance_access(call)
         print('Seeded synthetic pre-guard route without a running backend or human credentials.')
         return
+    verify_opencode_intent(call)
     previous = call('get', 'httproute/fixture', '-n', 'identity-system', '-o', 'json', ok=False)
     legacy_uid = None
     if previous.returncode == 0:

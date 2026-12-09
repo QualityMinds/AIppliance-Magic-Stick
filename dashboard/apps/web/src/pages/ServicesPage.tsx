@@ -47,12 +47,12 @@ const CreateInstanceDialog = ({open, initialType, applications, models, instance
   const firstAvailable = applications.find((item) => !item.missing.length)?.id ?? '';
   const [type, setType] = useState(initialType && applications.some((item) => item.id === initialType && !item.missing.length) ? initialType : firstAvailable);
   const [name, setName] = useState('default');
-  const [model, setModel] = useState(models[0] ?? '');
+  const [model, setModel] = useState(type === 'opencode' ? '' : models[0] ?? '');
   const [storage, setStorage] = useState(instanceStorageDefault(type));
   const [authentication, setAuthentication] = useState('sso');
   const [role, setRole] = useState('user');
-  const [exposure, setExposure] = useState('localAndPublic');
-  const [sharing, setSharing] = useState<InstanceSharing>({mode: 'all', users: [], groups: []});
+  const [exposure, setExposure] = useState(type === 'opencode' ? 'local' : 'localAndPublic');
+  const [sharing, setSharing] = useState<InstanceSharing>({mode: type === 'opencode' ? 'selected' : 'all', users: [], groups: []});
   const sharingAvailable = admin;
   const [adminEmail, setAdminEmail] = useState('admin@example.com');
   const [postgresStorage, setPostgresStorage] = useState('10Gi');
@@ -68,12 +68,14 @@ const CreateInstanceDialog = ({open, initialType, applications, models, instance
   const [ntfyStorage, setNtfyStorage] = useState('1Gi');
   const current = applications.find((item) => item.id === type);
   const modelRequired = instanceModelRequired(type);
+  const localWorkspace = type === 'opencode';
   const openClawInstances = instances.filter((item) => item.type === 'openclaw' && item.value.spec?.enabled !== false && String(item.value.status?.phase ?? '').toLowerCase() !== 'removing');
   const hermesInstances = instances.filter((item) => item.type === 'hermes' && item.value.spec?.enabled !== false && String(item.value.status?.phase ?? '').toLowerCase() !== 'removing');
 
   const mutation = useMutation({
     mutationFn: async () => {
       if (!type || current?.missing.length) throw new Error('Select an application whose required services are ready.');
+      if (modelRequired && !models.includes(model)) throw new Error('Select a deployed chat model.');
       await api.createInstance(type, instanceCreatePayload({
         type, name, model, storage, authentication, role, exposure, sharing, adminEmail, postgresStorage, maxConcurrentAgents,
         openCodeEnabled, openClawEnabled, openClawInstanceRef, hermesEnabled, hermesInstanceRef, template, chromaStorage, searxngStorage, ntfyStorage,
@@ -84,23 +86,32 @@ const CreateInstanceDialog = ({open, initialType, applications, models, instance
 
   return <Dialog open={open} title="Create Instance" description="Choose an application and configure only its supported values." onClose={onClose}>
     <form className="stack" onSubmit={(event) => { event.preventDefault(); mutation.mutate(); }}>
-      <Field label="Application"><select value={type} onChange={(event) => { const next = event.target.value; setType(next); setStorage(instanceStorageDefault(next)); }} required>
+      <Field label="Application"><select value={type} onChange={(event) => {
+        const next = event.target.value;
+        if (next === 'opencode' || type === 'opencode') {
+          setAuthentication('sso'); setExposure(next === 'opencode' ? 'local' : 'localAndPublic');
+          setSharing({mode: next === 'opencode' ? 'selected' : 'all', users: [], groups: []});
+          setModel(next === 'opencode' ? '' : models[0] ?? '');
+        }
+        setType(next); setStorage(instanceStorageDefault(next));
+      }} required>
         <option value="">Select an available application</option>
         {applications.map((item) => <option key={item.id} value={item.id} disabled={Boolean(item.missing.length)}>{item.label}{item.missing.length ? ' · unavailable' : ''}</option>)}
       </select></Field>
       {current?.missing.length ? <div className="notice notice-warn">Required services are not ready: {current.missing.map(titleFromKey).join(', ')}.</div> : null}
       {type && !current?.missing.length && <>
         <div className="form-grid three">
-          <Field label="Name"><input value={name} onChange={(event) => setName(event.target.value)} required pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" /></Field>
+          <Field label="Name"><input value={name} onChange={(event) => setName(event.target.value)} required pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" maxLength={localWorkspace ? 44 : undefined} /></Field>
           {modelRequired && <Field label={type === 'paperclip' ? 'Default Model' : 'Model'}><select value={model} onChange={(event) => setModel(event.target.value)} required><option value="">No deployed chat model selected</option>{models.map((item) => <option key={item} value={item}>{item}</option>)}</select></Field>}
           {type === 'paperclip' && <Field label="Admin Email"><input type="email" value={adminEmail} onChange={(event) => setAdminEmail(event.target.value)} required /></Field>}
           {type === 'kubeopencode' && <Field label="Template"><input value={template} onChange={(event) => setTemplate(event.target.value)} required /></Field>}
-          <Field label="Access"><select value={authentication} onChange={(event) => {setAuthentication(event.target.value); if (event.target.value !== 'sso') setSharing({mode: 'all', users: [], groups: []});}}><option value="sso">SSO protected</option><option value="none">Public without login</option></select></Field>
+          {!localWorkspace && <Field label="Access"><select value={authentication} onChange={(event) => {setAuthentication(event.target.value); if (event.target.value !== 'sso') setSharing({mode: 'all', users: [], groups: []});}}><option value="sso">SSO protected</option><option value="none">Public without login</option></select></Field>}
           <Field label="Minimum Role"><select value={role} onChange={(event) => setRole(event.target.value)}><option value="user">Authenticated user</option><option value="viewer">Viewer</option><option value="operator">Operator</option><option value="admin">Administrator</option></select></Field>
-          <Field label="Exposure"><select value={exposure} onChange={(event) => setExposure(event.target.value)}><option value="localAndPublic">Local and public hosts</option><option value="local">Local host only</option></select></Field>
+          {!localWorkspace && <Field label="Exposure"><select value={exposure} onChange={(event) => setExposure(event.target.value)}><option value="localAndPublic">Local and public hosts</option><option value="local">Local host only</option></select></Field>}
         </div>
         {admin && authentication === 'sso' && <>
-          <SharingFields value={sharing} onChange={setSharing} disabled={!sharingAvailable || mutation.isPending} />
+          {localWorkspace && <p className="muted">Local only · Magic Stick SSO required</p>}
+          <SharingFields key={localWorkspace ? 'opencode' : 'default'} value={sharing} onChange={setSharing} disabled={!sharingAvailable || mutation.isPending} usersOnly={localWorkspace} />
         </>}
         {type === 'paperclip' && <fieldset className="runtime-options"><legend>Agent runtimes</legend>
           <label className="check-field"><input type="checkbox" checked={openCodeEnabled} onChange={(event) => setOpenCodeEnabled(event.target.checked)} /> OpenCode</label>
@@ -116,7 +127,7 @@ const CreateInstanceDialog = ({open, initialType, applications, models, instance
         </div></details>}
       </>}
       <ErrorNotice error={mutation.error} />
-      <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!type || Boolean(current?.missing.length) || (modelRequired && !models.length) || mutation.isPending}>Create {current?.label ?? 'Instance'}</Button></div>
+      <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!type || Boolean(current?.missing.length) || (modelRequired && !models.includes(model)) || mutation.isPending}>Create {current?.label ?? 'Instance'}</Button></div>
     </form>
   </Dialog>;
 };
@@ -157,6 +168,7 @@ export const ServicesPage = ({session}: {session: Session}) => {
   const [filter, setFilter] = useState<'all' | 'applications' | 'runtime' | 'platform'>('all');
   const [credentials, setCredentials] = useState<Credentials | null>(null);
   const [removeTarget, setRemoveTarget] = useState('');
+  const [stopTarget, setStopTarget] = useState<{name: string; revision: string}>();
   const [sharingTarget, setSharingTarget] = useState('');
   const [operationError, setOperationError] = useState<unknown>(null);
   const [parameters, setParameters] = useState<Record<string, Record<string, string>>>({});
@@ -173,6 +185,10 @@ export const ServicesPage = ({session}: {session: Session}) => {
     onSuccess: refresh, onError: setOperationError,
   });
   const removeMutation = useMutation({mutationFn: (name: string) => api.removeInstance(name), onSuccess: async () => { setRemoveTarget(''); await refresh(); }, onError: setOperationError});
+  const powerMutation = useMutation({
+    mutationFn: ({name, revision, enabled}: {name: string; revision: string; enabled: boolean}) => api.setOpenCodeInstancePower(name, enabled, revision),
+    onSuccess: async () => {setStopTarget(undefined); await refresh();}, onError: setOperationError,
+  });
 
   const error = moduleQuery.error ?? instanceQuery.error ?? modelQuery.error ?? statusQuery.error ?? settingsQuery.error;
   if (error) return <ErrorNotice error={error} />;
@@ -186,6 +202,7 @@ export const ServicesPage = ({session}: {session: Session}) => {
     id, label: definition.displayName ?? titleFromKey(id), definition,
     missing: missingApplicationModules(definition, moduleStates, catalog),
   })).sort((a, b) => a.label.localeCompare(b.label));
+  const creatableApps = applications.filter((item) => item.id !== 'opencode' || admin);
   const modelPayload = modelQuery.data as ModelsPayload;
   const deployedModels = [...new Set((modelPayload.models ?? []).filter((model) => String(model.type ?? '').toLowerCase() === 'chat').map((model) => model.id ?? model.name ?? '').filter(Boolean))].sort();
   const primaryModules = new Set(applications.map((item) => item.definition.requiredModules?.[0]).filter(Boolean));
@@ -229,12 +246,17 @@ export const ServicesPage = ({session}: {session: Session}) => {
     const access = item.value.spec?.access?.authentication === 'none' ? 'public without login' : `SSO: ${item.value.spec?.access?.role ?? 'user'}`;
     const credentialsAvailable = instanceHasCredentials(item.type) && String(phase).toLowerCase() !== 'removing';
     const restricted = item.value.spec?.access?.sharing?.mode === 'selected';
+    const revision = item.value.metadata?.resourceVersion;
+    const workspace = item.type === 'opencode';
     return <article className="service-instance" key={item.name}><div className="service-row"><div><strong>{item.name}</strong><small>{item.value.spec?.targetNamespace ?? 'ai'} · {access}</small></div><div className="actions"><StatusBadge phase={phase} />
       {credentialsAvailable && mutable && <Button variant="ghost" onClick={async () => { try { const result = await api.instanceCredentials(item.name); setCredentials({title: result.title ?? item.name, entries: result.credentials ?? []}); } catch (reason) { setOperationError(reason); } }}>Credentials</Button>}
       {admin && String(phase).toLowerCase() !== 'removing' && <Button variant="ghost" onClick={() => setSharingTarget(item.name)}>Sharing</Button>}
+      {workspace && admin && revision && String(phase).toLowerCase() !== 'removing' && (enabled
+        ? <Button variant="ghost" disabled={powerMutation.isPending} onClick={() => {powerMutation.reset(); setStopTarget({name: item.name, revision});}}>Stop</Button>
+        : <Button variant="primary" disabled={powerMutation.isPending || phase !== 'Suspended'} onClick={() => powerMutation.mutate({name: item.name, revision, enabled: true})}>Start</Button>)}
       {mutable && (!restricted || admin) && String(phase).toLowerCase() !== 'removing' && <Button variant="danger" onClick={() => setRemoveTarget(item.name)}>Remove</Button>}
     </div></div>
-      {restricted && <p className="muted">Selected users and groups</p>}
+      {restricted && <p className="muted">{workspace ? 'Selected users only · shared workspace' : 'Selected users and groups'}</p>}
       {(phaseInProgress(phase) || phaseNeedsAttention(phase)) && <ProgressBar phase={phase} enabled={enabled} message={item.value.status?.message} />}
       {item.value.status?.message && String(phase).toLowerCase() !== 'ready' && <p className="muted">{item.value.status.message}</p>}
       <ResourceLinks links={instanceResourceLinks(item.value, statusQuery.data)} />
@@ -253,7 +275,7 @@ export const ServicesPage = ({session}: {session: Session}) => {
       .map((link) => link.url.replace(/\/$/, '')));
     const links = (primaryId ? moduleResourceLinks(primaryId, spec, statusQuery.data) : [])
       .filter((link) => !instanceUrls.has(link.url.replace(/\/$/, '')));
-    return <Panel key={application.id} className="service-application" title={<span className="service-title"><span>{application.label}</span>{items.length > 0 && <Button variant="ghost" aria-expanded={isExpanded} onClick={() => setExpanded((current) => ({...current, [application.id]: !isExpanded}))}>{isExpanded ? '▾ Hide' : '▸ Show'}</Button>}</span>} meta={`Module · ${items.length} instance${items.length === 1 ? '' : 's'}`} actions={<><StatusBadge phase={phase} />{mutable && ready && deployedModels.length > 0 && <Button variant="primary" onClick={() => setCreate({open: true, type: application.id})}>New Instance</Button>}{primary && moduleControls(primaryId, primary, spec, false)}</>}>
+    return <Panel key={application.id} className="service-application" title={<span className="service-title"><span>{application.label}</span>{items.length > 0 && <Button variant="ghost" aria-expanded={isExpanded} onClick={() => setExpanded((current) => ({...current, [application.id]: !isExpanded}))}>{isExpanded ? '▾ Hide' : '▸ Show'}</Button>}</span>} meta={`Module · ${items.length} instance${items.length === 1 ? '' : 's'}`} actions={<><StatusBadge phase={phase} />{mutable && ready && deployedModels.length > 0 && (application.id !== 'opencode' || admin) && <Button variant="primary" onClick={() => setCreate({open: true, type: application.id})}>New Instance</Button>}{primary && moduleControls(primaryId, primary, spec, false)}</>}>
       {application.missing.length > 0 && <p className="muted">Required services are not ready: {application.missing.map((id) => catalog[id]?.displayName ?? titleFromKey(id)).join(', ')}.</p>}
       {(phaseInProgress(phase) || phaseNeedsAttention(phase)) && <ProgressBar phase={phase} enabled={primary?.enabled} message={stateStatus.message} />}
       <ResourceLinks links={links} />
@@ -268,15 +290,16 @@ export const ServicesPage = ({session}: {session: Session}) => {
   const show = (section: typeof filter) => filter === 'all' || filter === section;
 
   return <div className="stack">
-    <div className="section-title"><div><h2>Services</h2><p>{moduleEntries.filter(([, state]) => state.enabled).length} modules enabled · {allInstances.length} instance{allInstances.length === 1 ? '' : 's'}</p></div>{mutable && <Button variant="primary" disabled={!applications.some((item) => !item.missing.length) || !deployedModels.length} onClick={() => setCreate({open: true})}>Create Instance</Button>}</div>
+    <div className="section-title"><div><h2>Services</h2><p>{moduleEntries.filter(([, state]) => state.enabled).length} modules enabled · {allInstances.length} instance{allInstances.length === 1 ? '' : 's'}</p></div>{mutable && <Button variant="primary" disabled={!creatableApps.some((item) => !item.missing.length) || !deployedModels.length} onClick={() => setCreate({open: true})}>Create Instance</Button>}</div>
     <div className="filter-bar" role="group" aria-label="Service category">{(['all', 'applications', 'runtime', 'platform'] as const).map((id) => <Button key={id} variant={filter === id ? 'primary' : 'ghost'} aria-pressed={filter === id} onClick={() => setFilter(id)}>{id === 'all' ? 'All' : id === 'runtime' ? 'AI Runtime' : titleFromKey(id)}</Button>)}</div>
     <ErrorNotice error={operationError} />
     {show('applications') && <section className="stack compact"><div className="section-title"><div><h2>Applications</h2><p>{applications.length + standaloneApps.length} services · {allInstances.length} instances</p></div></div>{applicationCards}{standaloneApps.map(moduleCard)}{!applications.length && !standaloneApps.length && <Empty>No application services are catalogued.</Empty>}</section>}
     {show('runtime') && <section className="stack compact"><div className="section-title"><div><h2>AI Runtime</h2><p>{runtime.length} module{runtime.length === 1 ? '' : 's'}</p></div></div>{runtime.map(moduleCard)}{!runtime.length && <Empty>No shared AI runtime modules are catalogued.</Empty>}</section>}
     {show('platform') && <details className="details-panel" open={filter === 'platform'}><summary><span><strong>Platform &amp; Operators</strong><small>{platform.length} technical module{platform.length === 1 ? '' : 's'}</small></span><span>Show</span></summary><div className="stack compact details-content">{platform.map(moduleCard)}</div></details>}
-    <CreateInstanceDialog key={`${create.open}-${create.type ?? 'all'}`} open={create.open} initialType={create.type} applications={applications} models={deployedModels} instances={allInstances} publicDomain={settingsQuery.data?.publicDomain ?? 'magicstick.example.com'} admin={admin} onClose={() => setCreate({open: false})} onCreated={refresh} />
+    <CreateInstanceDialog key={`${create.open}-${create.type ?? 'all'}`} open={create.open} initialType={create.type} applications={creatableApps} models={deployedModels} instances={allInstances} publicDomain={settingsQuery.data?.publicDomain ?? 'magicstick.example.com'} admin={admin} onClose={() => setCreate({open: false})} onCreated={refresh} />
     {sharingTarget && <InstanceSharingDialog name={sharingTarget} onClose={() => setSharingTarget('')} onSaved={refresh} />}
     <Dialog open={Boolean(credentials)} title={credentials?.title ?? 'Credentials'} description="Sensitive values are shown only on request." onClose={() => setCredentials(null)}><dl className="credential-list">{credentials?.entries.map((entry) => <div key={entry.key}><dt>{entry.key}</dt><dd><code>{entry.value}</code></dd></div>)}</dl></Dialog>
     <ConfirmDialog key={removeTarget} open={Boolean(removeTarget)} title="Remove instance" description={`Remove ${removeTarget}? Its reconciled application resources will be removed by the operator.`} confirmLabel="Remove" busy={removeMutation.isPending} error={removeMutation.error} onClose={() => setRemoveTarget('')} onConfirm={() => removeMutation.mutate(removeTarget)} />
+    <ConfirmDialog open={Boolean(stopTarget)} title="Stop OpenCode" description="This closes active streams and terminals. The workspace files and saved sessions are retained." confirmLabel="Stop" busy={powerMutation.isPending} error={powerMutation.error} onClose={() => setStopTarget(undefined)} onConfirm={() => {if (stopTarget) powerMutation.mutate({...stopTarget, enabled: false});}} />
   </div>;
 };

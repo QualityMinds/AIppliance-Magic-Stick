@@ -145,6 +145,11 @@ is an empty capability marker; each instance chart owns its terminal Deployment,
 Service, bootstrap ConfigMap and retained workspace PVC. See
 [Pi configuration](application-controls.md#pi-coding-instances).
 
+The standalone `opencode` pilot uses the same optional module and
+`AppInstance` mechanism with its own `.code` routes and UID-bound workspace.
+It requires LiteLLM and Model Catalog, but not the KubeOpenCode module or any
+of its CRDs. See the [pilot requirements](application-controls.md#standalone-opencode-pilot).
+
 The Odysseus instance chart registers the selected `spec.values.model` as a
 shared model on a managed LiteLLM endpoint through the Odysseus API. A small
 in-Pod bootstrap container waits until both Odysseus and the model are ready,

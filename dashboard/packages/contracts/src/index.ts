@@ -287,6 +287,7 @@ export interface InstanceAccessState {
   sharing: InstanceSharing;
   authentication: string;
   guardReady: boolean;
+  usersOnly?: boolean;
   principals?: {users: SharingPrincipal[]; groups: SharingPrincipal[]};
 }
 

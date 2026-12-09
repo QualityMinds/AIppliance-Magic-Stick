@@ -3724,6 +3724,13 @@ data:
         return requested_name if requested_name.startswith(prefix) else prefix + requested_name
 
 
+    def opencode_model_available(alias):
+        return (isinstance(alias, str) and alias != "all-proxy-models"
+                and re.fullmatch(r"[A-Za-z0-9._:/-]{1,200}", alias)
+                and any(isinstance(entry, dict) and entry.get("type") == "chat" and entry.get("id") == alias
+                        for entry in generated_model_catalog().get("models") or []))
+
+
     def app_instance_payload(instance_type, payload):
         requested_name = require_name(payload)
         name = app_instance_name(instance_type, requested_name)
@@ -3770,7 +3777,48 @@ data:
         }
         if "sharing" in requested_access:
             resource["spec"]["access"]["sharing"] = requested_access["sharing"]
+        if instance_type == "opencode":
+            from instance_access import valid_opencode_access
+            if len(name) > 53:
+                raise ValueError("OpenCode instance names may contain up to 44 characters without the opencode- prefix.")
+            if not valid_opencode_access(resource["spec"]):
+                raise ValueError("OpenCode requires local SSO and explicitly selected users in the ai namespace.")
+            if set(payload) - {"name", "access", "enabled", "namespace", "targetNamespace", "model", "storage"}:
+                raise ValueError("Unsupported OpenCode instance settings.")
+            storage = payload.get("storage", {})
+            if (not isinstance(storage, dict) or set(storage) - {"size"} or
+                    not isinstance(storage.get("size", "5Gi"), str) or
+                    not re.fullmatch(r"[1-9][0-9]{0,2}Gi", storage.get("size", "5Gi"))):
+                raise ValueError("OpenCode storage must be a positive Gi quantity (maximum 999Gi).")
+            if resource["spec"]["enabled"] and not opencode_model_available(parameters.get("model")):
+                raise ValueError("Select an available chat model by its exact LiteLLM alias.")
         return resource
+
+
+    def opencode_instance_power(name, payload):
+        if not DNS_LABEL.fullmatch(name) or set(payload) != {"enabled", "expectedRevision"} or type(payload["enabled"]) is not bool:
+            raise ValueError("Specify the instance state and expected revision.")
+        instance = app_instance(name) or {}
+        meta, spec = instance.get("metadata") or {}, instance.get("spec") or {}
+        status = instance.get("status") or {}
+        if spec.get("application") != "opencode" or meta.get("deletionTimestamp"):
+            raise RequestError(404, "OpenCode instance not available.")
+        revision = meta.get("resourceVersion")
+        if not revision or revision != payload["expectedRevision"]:
+            raise RequestError(409, "Instance changed. Reload and retry.")
+        enabled = payload["enabled"]
+        if (spec.get("enabled", True) is not False) == enabled:
+            return {"enabled": enabled}
+        if enabled:
+            from instance_access import valid_opencode_access
+            if status.get("phase") != "Suspended" or status.get("observedGeneration") != meta.get("generation"):
+                raise RequestError(409, "Wait until the OpenCode workload has stopped.")
+            if not valid_opencode_access(spec) or not opencode_model_available((spec.get("values") or {}).get("model")):
+                raise RequestError(409, "OpenCode requires its saved model and local SSO grants before it can start.")
+        path = f"/apis/{APPLIANCE_GROUP}/{APPLIANCE_VERSION}/namespaces/{APPLIANCE_NAMESPACE}/appinstances/{name}"
+        request_json("PATCH", path, {"metadata": {"resourceVersion": revision}, "spec": {"enabled": enabled}},
+                     "application/merge-patch+json")
+        return {"enabled": enabled}
 
 
     def positive_int(value):
@@ -8841,7 +8889,10 @@ data:
 
     def instance_is_restricted(instance):
         # Safety boundary: malformed or unknown policies are restricted too.
-        access = ((instance or {}).get("spec") or {}).get("access") or {}
+        spec = (instance or {}).get("spec") or {}
+        if spec.get("application") == "opencode":
+            return True
+        access = spec.get("access") or {}
         if "sharing" not in access:
             return False
         sharing = access["sharing"]
@@ -9498,6 +9549,10 @@ data:
                 if metadata.get("uid") != parts[3] or metadata.get("deletionTimestamp") or spec.get("enabled", True) is False:
                     raise AuthError(403, "Instance is unavailable.")
                 access = spec.get("access") or {}
+                if spec.get("application") == "opencode":
+                    from instance_access import valid_opencode_access
+                    if not valid_opencode_access(spec):
+                        raise AuthError(403, "Invalid OpenCode instance access.")
                 authentication = access.get("authentication", "sso")
                 if authentication not in {"sso", "none"}:
                     raise AuthError(403, "Invalid instance authentication.")
@@ -10058,10 +10113,19 @@ data:
                         self.send_json(request_json("POST", collection, resource))
                     return
 
+                if len(parts) == 4 and parts[:2] == ["api", "instances"] and parts[3] == "power":
+                    principal = self.require_access("admin")
+                    validate_dashboard_mutation_request(self)
+                    live_admin_actor(principal)
+                    self.send_json(opencode_instance_power(parts[2], read_body(self)), 202)
+                    return
+
                 applications = app_catalog_json().get("applications") or {}
                 if len(parts) == 3 and parts[:2] == ["api", "instances"] and parts[2] in applications:
                     principal = self.require_access("operator")
                     instance_type = parts[2]
+                    if instance_type == "opencode":
+                        principal = self.require_access("admin")
                     validate_dashboard_mutation_request(self)
                     resource = app_instance_payload(instance_type, read_body(self))
                     name = resource["metadata"]["name"]

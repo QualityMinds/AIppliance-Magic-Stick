@@ -105,8 +105,7 @@ class AppHostnameTests(unittest.TestCase):
         for application, definition in self.catalog["applications"].items():
             label = self.controller["app_instance_hostname_label"](application, definition)
             labels.append(label)
-            if application != "kubeopencode":
-                self.assertEqual(label, application)
+            self.assertEqual(label, {"kubeopencode": "oc", "opencode": "code"}.get(application, application))
         self.assertEqual(len(labels), len(set(labels)))
 
     def test_old_callback_ack_cannot_admit_new_hostname(self):

@@ -64,6 +64,9 @@
 - Run the optional [Pi Coding Agent](../user-guide/applications.md#pi-coding-agent)
   from **Services**, with a browser terminal, model selection, SSO access controls,
   and persistent workspaces and sessions.
+- The standalone [OpenCode pilot](../user-guide/applications.md#opencode-pilot)
+  uses a selected model and an isolated terminal with local SSO, without
+  changing existing KubeOpenCode workspaces.
 - Share running local chat models through the opt-in Private Mesh module.
 - Manage local users, GPU allocation, host networking, model cache and Ubuntu updates.
 - [Plug in Ethernet after Wi-Fi setup](../administration/network.md) on a new
