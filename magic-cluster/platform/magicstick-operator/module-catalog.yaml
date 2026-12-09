@@ -303,26 +303,6 @@ data:
           "default": false,
           "uninstallPolicy": "keep-data"
         },
-        "kubeopencode": {
-          "displayName": "KubeOpenCode",
-          "group": "apps",
-          "activationMode": "moduleactivation",
-          "order": 110,
-          "path": "magic-cluster/apps/ai/kubeopencode",
-          "kustomizationName": "app-kubeopencode",
-          "requires": ["litellm", "model-catalog"],
-          "requiredCrds": [
-            "agenttemplates.kubeopencode.io",
-            "agents.kubeopencode.io",
-            "tasks.kubeopencode.io",
-            "crontasks.kubeopencode.io",
-            "registries.kubeopencode.io",
-            "kubeopencodeconfigs.kubeopencode.io"
-          ],
-          "default": false,
-          "uninstallPolicy": "keep-data",
-          "postBuildSubstitution": true
-        },
         "pi-coding": {
           "displayName": "Pi Coding Agent",
           "description": "Pi v1.0.0 coding agent with a browser terminal, persistent workspace and sessions, and Magic Stick models.",
@@ -338,7 +318,7 @@ data:
         },
         "opencode": {
           "displayName": "OpenCode",
-          "description": "Browser coding workspace with local SSO, per-user grants and a selected Magic Stick model. No KubeOpenCode operator required.",
+          "description": "Browser coding workspace with local SSO, per-user grants and a selected Magic Stick model.",
           "group": "apps",
           "activationMode": "moduleactivation",
           "order": 121,

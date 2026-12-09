@@ -116,7 +116,6 @@ Common public hostnames use `AI_APPLIANCE_DOMAIN`:
 | Dashboard | `magicstick.example.com` |
 | AnythingLLM | `anythingllm.magicstick.example.com` |
 | LiteLLM | `litellm.magicstick.example.com` |
-| KubeOpenCode | `kubeopencode.magicstick.example.com` |
 
 AppInstance hostnames include the instance name:
 
@@ -126,7 +125,7 @@ AppInstance hostnames include the instance name:
 | Hermes | `default.hermes.magicstick.example.com` | `default.hermes.magicstick.local` |
 | Odysseus | `default.odysseus.magicstick.example.com` | `default.odysseus.magicstick.local` |
 | Paperclip | `default.paperclip.magicstick.example.com` | `default.paperclip.magicstick.local` |
-| KubeOpenCode | `default.kubeopencode.magicstick.example.com` | `default.kubeopencode.magicstick.local` |
+| OpenCode | — (local only) | `default.code.magicstick.local` |
 
 Local mDNS hostnames use `AI_APPLIANCE_MDNS_DOMAIN`, for example
 `magicstick.local` for the dashboard and `anythingllm.magicstick.local` for

@@ -301,9 +301,9 @@ test('APP-10 app cleanup derives native kinds from the catalog and tracks all UI
 
 test('APP-10 ignores unrelated cluster-scoped catalog objects without weakening exact owned UID checks',annotation,()=>{
   const receipt:AppRuntimeReceipt={version:1,runId:newRunId(),applianceUid:'fixture',name:'owned',uid:'app-uid',generation:1,
-    resources:[...appRuntimeResources,'kubeopencodeconfigs.kubeopencode.io'],
+    resources:[...appRuntimeResources,'clusterfixtures.fixture.magicstick.dev'],
     runtime:[{resource:'deployments.apps',namespace:'ai',name:'owned',uid:'workload-uid'}],persistent:[],state:'observed'};
-  const cluster:AppRuntimeObject={resource:'kubeopencodeconfigs.kubeopencode.io',object:{metadata:{name:'cluster',uid:'cluster-uid'}}};
+  const cluster:AppRuntimeObject={resource:'clusterfixtures.fixture.magicstick.dev',object:{metadata:{name:'cluster',uid:'cluster-uid'}}};
   const owned:AppRuntimeObject={resource:'deployments.apps',object:{metadata:{name:'owned',namespace:'ai',uid:'workload-uid'}}};
   expect(appRuntimeRemovalObserved(receipt,[cluster]).removed).toBe(true);
   expect(appRuntimeRemovalObserved(receipt,[cluster,owned]).removed).toBe(false);

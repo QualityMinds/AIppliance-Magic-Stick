@@ -77,12 +77,11 @@ Instance hostnames are derived, not user-entered:
 ```
 
 The application catalog may declare a single DNS-label alias in
-`route.hostnameLabel`. KubeOpenCode uses `oc`, so its instances use
-`<name>.oc.<domain>`; the application ID, saved instance name, Agent, workspace
-and pinned upstream images stay unchanged. The same catalog label drives local
-and public routes, reported links and exact SSO callback registration. Users
-cannot override this label through instance values. The local certificate covers
-`*.oc.<domain>` without a wildcard for arbitrary neighbouring services.
+`route.hostnameLabel`. OpenCode uses `code` and only offers a local
+`<name>.code.<local-domain>` address. The same catalog label drives reported
+links, gateway hostnames and exact SSO callback registration. Users cannot
+override this label through instance values. The local certificate covers
+`*.code.<local-domain>` without a wildcard for arbitrary neighbouring services.
 
 For example, an OpenClaw instance named `default` uses:
 
@@ -167,9 +166,8 @@ companies, employee agents, gateway credentials or runtime gateway bindings.
 ## Standalone OpenCode pilot
 
 The optional `opencode` module runs the stock OpenCode Web server and an
-unprivileged loopback proxy without the KubeOpenCode operator. The terminal runs
-in a separate, unprivileged ttyd Pod behind the same instance URL. It does not
-migrate or rename existing `.oc` workspaces. The instance URL is
+unprivileged loopback proxy without an application-specific operator. The terminal
+runs in a separate, unprivileged ttyd Pod behind the same instance URL. That URL is
 `https://<name>.code.<local-domain>/`. Only explicitly granted Magic Stick
 users can use it through local SSO. There is no public host or native pairing
 route. The selected LiteLLM alias is required; the controller does not use a
@@ -199,7 +197,7 @@ grant. See the [instance access contract](instance-access.md).
 
 ## Instance inference keys
 
-OpenClaw, Hermes, Paperclip, KubeOpenCode, Pi and Odysseus each use a separate
+OpenClaw, Hermes, Paperclip, OpenCode, Pi and Odysseus each use a separate
 LiteLLM virtual key. The catalog's `litellmKey` declaration makes the common
 controller provision it before starting the Helm release. AnythingLLM uses the
 same lifecycle through its ModuleActivation. Keys have LiteLLM's `llm_api` role:
@@ -241,15 +239,14 @@ AnythingLLM's startup migration removes saved `LITE_LLM_API_KEY` values from
 `anythingllm.env`; its managed Secret supplies the current key on every restart.
 Other saved preferences and credentials are retained.
 
-## OpenClaw and KubeOpenCode model choices
+## OpenClaw and OpenCode model choices
 
 Both instance forms persist the selected model in `AppInstance.spec.values.model`.
-OpenClaw receives a complete per-instance catalog configuration with that primary
-model and its compaction budget. KubeOpenCode receives the common LiteLLM model
-list while retaining its instance's `model` and `small_model`. A global default
-change does not replace an explicit instance choice. If a chosen model is removed,
-select a replacement explicitly; the integration does not silently reroute it.
-See the [model catalog](model-catalog.md#consumers) for reconciliation details.
+OpenClaw receives a per-instance catalog configuration with that primary model
+and its compaction budget. Standalone OpenCode exposes only the selected chat
+alias through its instance-bound LiteLLM key. A global default never replaces an
+explicit selection. If the chosen model is removed, select a replacement; the
+integration does not silently reroute it. See the [model catalog](model-catalog.md#consumers).
 
 OpenClaw uses operator chart 0.40.0 and app 2026.9.8. The app image is pinned by
 multi-platform digest independently of the operator's default image tag.
@@ -263,23 +260,6 @@ runs as root with only `CHOWN`; the OpenClaw service itself remains non-root.
 Clusters enforcing the restricted Pod Security Standard may reject this init
 container, in which case installation remains blocked and requires an approved
 storage ownership solution. No user data is erased or automatically migrated.
-KubeOpenCode uses chart/controller 0.1.9 with pinned controller, server and system
-images; its Magic Stick instance charts also pin OpenCode, executor and attach
-images. Flux updates its CRDs during install and
-upgrade so configuration annotations can trigger native rolling updates.
-
-OpenCode instances use the `oc` host label because the pinned upstream web UI
-mistakes a hostname containing `opencode.ai` anywhere for its official hosted
-application, then selects `localhost:4096`. A name such as
-`<name>.kubeopencode.ai.example.local` accidentally triggers that check. The
-`<name>.oc.<domain>` address lets the unmodified upstream UI use its own HTTPS
-origin, including in a fresh browser profile; no custom OpenCode image or saved
-browser server preference is required. After this address change, reopen the
-instance from **Services** and sign in on its new host. The former instance URL
-and its old SSO callback are retired, not accepted as an additional login alias.
-The central KubeOpenCode console keeps its existing module address and has a
-separate native Kubernetes authentication/authorization requirement.
-
 ## AnythingLLM settings
 
 The AnythingLLM module uses the digest-pinned 1.17.0 image. A new installation

@@ -73,10 +73,6 @@ remain part of any artifact-specific inventory. See
 | `ghcr.io/qualityminds/magicstick-amd-dra:v1.0.1-cdi-recovery.2` | https://github.com/ROCm/k8s-gpu-dra-driver | Optional AMD DRA with stable full-GPU identity, per-claim recovery and quarantine | Apache-2.0 upstream v1.0.1 commit `9eb4e2ea386e34581524b0110e24769654fcb8d2`, rebuilt with the patch and tests under `magic-cluster/platform/gpu/amd-gpu-operator/patches`; original image pinned as the runtime base and upstream LICENSE retained |
 | `mintplexlabs/anythingllm:1.17.0` | https://github.com/Mintplex-Labs/anything-llm/tree/v1.17.0 | AnythingLLM | MIT project; referenced by multi-platform digest `sha256:f26f30df46916b6e953e3a47ca98f48817726e3df635e62d4bfdd133292ecfff`; image dependencies retain their own terms |
 | `ghcr.io/openclaw/openclaw:2026.9.8` | https://github.com/openclaw/openclaw/tree/v2026.9.8 | OpenClaw instance runtime | MIT project; referenced by multi-platform digest `sha256:d0ded1dd76939b2bf4d67ef2d13247b8b160aa5666331d4a0b0e58811182cbb8` independently of the operator chart |
-| `ghcr.io/kubeopencode/kubeopencode:v0.1.9` | https://github.com/kubeopencode/kubeopencode/tree/v0.1.9 | KubeOpenCode controller, server and system init containers | Upstream changed from Apache-2.0 to MIT in v0.1.9; referenced by multi-platform digest `sha256:8517fc01a7692b4c6be0f1d42e6c6ebb6f306fc66b86b188ff5298fbba6b3141` |
-| `ghcr.io/kubeopencode/kubeopencode-agent-opencode:v0.1.9` | https://github.com/kubeopencode/kubeopencode/tree/v0.1.9/agents/opencode | OpenCode binary initialization | Referenced by multi-platform digest `sha256:0df226ff164a24b40b2694ad9aa6653529d772574c141783735be9cf43e27f12`; release bundles OpenCode 1.17.11 and its dependencies under their upstream terms |
-| `ghcr.io/kubeopencode/kubeopencode-agent-devbox:v0.1.9` | https://github.com/kubeopencode/kubeopencode/tree/v0.1.9/agents/devbox | Coding executor workspace | Referenced by multi-platform digest `sha256:4408922985ec220a10926af35d7a501cb1f33514a661b3564dc05c48534391d4`; development tools and Debian packages retain their own terms |
-| `ghcr.io/kubeopencode/kubeopencode-agent-attach:v0.1.9` | https://github.com/kubeopencode/kubeopencode/tree/v0.1.9/agents/attach | OpenCode attach tasks | Referenced by multi-platform digest `sha256:1e6e6acc70ba5774975ef61c20e15c9b5c84138bffc542044e59a75a55846cc6`; OpenCode 1.17.11 and Debian dependencies retain their own terms |
 | `qdrant/qdrant:v1.13.6` | https://github.com/qdrant/qdrant | Qdrant vector database | Referenced only |
 | `ghcr.io/paperclipai/paperclip:2026.1001.0` | https://github.com/paperclipai/paperclip/tree/v2026.1001.0 | Paperclip application | Referenced by multi-platform digest `sha256:08dbadebd4d40550eb336c25c3691f582322a88bae3f1cca101c5dd096bdc9d3` |
 | `ghcr.io/paperclipinc/paperclip-operator:v0.19.1` | https://github.com/paperclipinc/paperclip-operator/tree/v0.19.1 | Unmodified upstream operator | Referenced only; the former custom controller build and patch are removed |
@@ -138,7 +134,6 @@ Review that image inventory when advancing the runtime tag.
 | `openclaw-operator` | `oci://ghcr.io/paperclipinc/charts` | `0.40.0` | OpenClaw runtime orchestration |
 | `paperclip-operator` | `oci://ghcr.io/paperclipinc/charts` | `0.19.1` | CRDs and runtime orchestration with the unmodified upstream image and native instance loopback overrides |
 | `agent-sandbox` | https://github.com/kubernetes-sigs/agent-sandbox | `v0.5.1` | Kubernetes sandbox CRD and controller |
-| `kubeopencode` | `oci://ghcr.io/kubeopencode/helm-charts` | `0.1.9` | AI coding workspace integration; MIT project, including updated CRDs |
 
 ## Ansible Collections
 

@@ -430,7 +430,7 @@ data:
         local, public, dashboard = callback_domains()
         redirects = {f"https://{local}/oauth2/callback", f"https://{dashboard}/oauth2/callback", f"https://auth-pilot.{local}/oauth2/callback"}
         origins = {f"https://{local}", f"https://{dashboard}", f"https://auth-pilot.{local}"}
-        for service, route in (("anythingllm", "anything-llm"), ("litellm", "litellm"), ("kubeopencode", "kubeopencode")):
+        for service, route in (("anythingllm", "anything-llm"), ("litellm", "litellm")):
             for scope, domain in (("local", local), ("public", public)):
                 host = f"{service}.{domain}"
                 redirects.add(f"https://{host}/oauth2/callback/static-{route}-{scope}")

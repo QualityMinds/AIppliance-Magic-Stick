@@ -206,11 +206,10 @@ test('HAR-10 automatic discovery keeps NVIDIA tests available without AMD teleme
   expect(profile.identity.approveDisposableUsers).toBe(true);expect(profile.license.approveLicenseReplacement).toBe(true);
   expect(profile.unmanagedKey.createDisposableFixture).toBe(true);
   observed.modules.catalogJson??={};observed.modules.catalogJson.applications??={};
-  for(const type of ['hermes','openclaw','paperclip','kubeopencode','odysseus'])observed.modules.catalogJson!.applications[type]={};
+  for(const type of ['hermes','openclaw','paperclip','odysseus'])observed.modules.catalogJson!.applications[type]={};
   expect(automaticProfile(observed,{},prepared.parsed)).not.toHaveProperty('applications');
   const previous={applications:{cleanerKubeconfig:'/inputs/app-cleaner.kubeconfig',fixtures:[
-    {type:'hermes',adapter:'hermes-terminal-v1',originTemplate:'https://{name}.hermes.example.local/',responseMarker:'REGRESSION'},
-    {type:'kubeopencode',adapter:'opencode-chat-v1',originTemplate:'https://{name}.kubeopencode.example.local/',responseMarker:'REGRESSION'}]}};
+    {type:'hermes',adapter:'hermes-terminal-v1',originTemplate:'https://{name}.hermes.example.local/',responseMarker:'REGRESSION'}]}};
   const refreshed=preparedProfile(previous,observed,options);
   expect(refreshed).not.toHaveProperty('applications');
   expect(previous.applications.fixtures[0]!.type).toBe('hermes');

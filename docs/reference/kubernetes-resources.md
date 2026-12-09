@@ -729,7 +729,7 @@ status:
     - type: Ready
       status: "False"
       reason: WaitingForInstances
-      message: Waiting for kubeopencode/default to become ready
+      message: Waiting for pi-coding/default to become ready
       lastTransitionTime: "2026-01-01T00:00:00Z"
 ```
 

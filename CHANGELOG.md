@@ -15,9 +15,13 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 
 - Prepare an opt-in standalone OpenCode pilot with local SSO, explicit user
   grants, an exact LiteLLM model selection, and a retained workspace per
-  instance UID. Existing KubeOpenCode workspaces and routes are unchanged.
+  instance UID.
   The terminal runs separately without credentials or network egress. The
   instance is Ready only after the configured model and terminal are available.
+
+- Retire KubeOpenCode from the app catalog, controller, model synchronization,
+  and SSO routes. Upgrading requires retiring legacy instances and the module
+  on the old revision first. Workspaces are not automatically deleted or migrated.
 
 - Give the opt-in LiteLLM 1.112.2 database migrator 2 GiB. After a verified
   restore from a 1 GiB out-of-memory failure, an administrator can authorize

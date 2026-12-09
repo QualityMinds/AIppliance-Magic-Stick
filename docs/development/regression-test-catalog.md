@@ -141,10 +141,12 @@ dashboard to test a normal Services action.
 
 ## 5. Application instances and basic application operation
 
-Parameterize the lifecycle across current app-catalog types: OpenClaw, Hermes,
-Paperclip, KubeOpenCode, Pi Coding Agent and Odysseus. AnythingLLM has a module/service probe,
-not an invented `AppInstance` type. Every catalog addition needs a reviewed
-adapter/functional probe before it can count as covered.
+Parameterize the lifecycle across the reviewed OpenClaw, Hermes, Paperclip,
+Pi Coding Agent and Odysseus adapters. AnythingLLM has a module/service probe,
+not an invented `AppInstance` type. Standalone OpenCode uses separate native-image,
+dashboard and controller checks; that evidence does not count as installed
+Services coverage. A catalog addition needs a reviewed adapter and functional
+probe before it can count as covered.
 
 Current selection exception (25 October 2026): native **Hermes** workflows in
 the shared APP/ACL cases are deferred to a separate regression suite. Standard
@@ -209,11 +211,11 @@ independently of runtime removal; retained storage is never labelled deleted.
 | APP-02 | Submit an instance through UI, observe `AppInstance`, its owned HelmRelease/native objects and Ready endpoints, then verify the same values through API. | A+E | P0 · functional |
 | APP-03 | Create a second differently named instance via API. Show it only beneath the correct parent, with independent URL/status/removal and persistent expansion state. | U+A+E | P1 · functional |
 | APP-04 | Validate missing/invalid/duplicate names and app parameters, including derived hostname limits. Reject without partially created intent, credentials or routes. | U+C+A+B | P1 · functional |
-| APP-05 | Compare local/public exposure and catalog-derived `<name>.<type>.<domain>` routing; `<type>` uses the catalog's hostname label (`oc` for KubeOpenCode). Only selected exposure is advertised; services remain internal and routes are operator-owned. | C+A+E | P0 · functional |
+| APP-05 | Compare local/public exposure and catalog-derived `<name>.<type>.<domain>` routing; `<type>` uses the catalog's hostname label where defined. Only selected exposure is advertised; services remain internal and routes are operator-owned. | C+A+E | P0 · functional |
 | APP-06 | Reach each app through shared SSO and run its smallest meaningful catalog-model operation. Correct model/provider used; no unexpected second app login or public provider fallback. | A+E | P0 · functional |
 | APP-07 | Open instance credentials where supported. Confirm authorization, no-store/redaction and clearing on close; unsupported apps do not pretend to expose credentials. | U+C+A+E | P0 · identity |
 | APP-08 | Create a Paperclip instance with reviewed default model, sandbox count and optional existing OpenClaw/Hermes gateway. Persist only selected execution options; missing selected gateway blocks submission. | U+C+A+E | P1 · functional |
-| APP-09 | Change the ready/default model catalog and restart a run-owned consumer when required by its contract. Generated OpenClaw/Hermes/KubeOpenCode/Paperclip configs and context/output limits update correctly. | U+C+A | P0 · functional |
+| APP-09 | Change the ready/default model catalog and restart a run-owned consumer when required by its contract. Generated OpenClaw/Hermes/Paperclip configs and context/output limits update correctly. | U+C+A | P0 · functional |
 | APP-10 | Remove a run-owned instance, including one still starting/failed. Owned chart/resources/routes are removed; other instances and shared model/identity resources remain. | U+A+E | P0 · functional |
 | APP-11 | Return Helm/admission/image/readiness failure. Show the real instance error rather than Ready on request acceptance; failed instance remains inspectable/removable. | U+C+B+A | P1 · functional |
 | APP-12 | Stream a model response through a streaming-enabled application route. Gateway does not truncate it using a normal bounded request timeout; SSO callbacks remain bounded. | C+A | P1 · functional |

@@ -25,18 +25,12 @@ Use **Credentials** only when the application exposes a credential panel and you
 role permits access. A URL being present does not bypass SSO or instance access rules.
 See [sharing](sharing.md) to grant selected users or groups access.
 
-## OpenClaw, KubeOpenCode and AnythingLLM
+## OpenClaw and AnythingLLM
 
-Choose a chat model when creating an OpenClaw or KubeOpenCode instance. Each
+Choose a chat model when creating an OpenClaw instance. Each
 instance keeps its selection when the shared catalog or global default changes.
 If that model becomes unavailable, select a replacement explicitly. OpenClaw's
 compaction budget follows the chosen model's context limit.
-
-OpenCode instance links use `<name>.oc.<domain>`, for example
-`example.oc.magicstick.local`. Open the current link from **Services** after an
-address update; your agent and workspace are not recreated. The official
-OpenCode image automatically connects to that same HTTPS address. The central
-KubeOpenCode console has its own, separate module link.
 
 AnythingLLM is enabled directly from its service card. Before enabling it, open
 **Services → AnythingLLM → Configure** and choose **Chat model** and
@@ -84,8 +78,7 @@ workspace persistence and upgrade limits.
 
 ## OpenCode pilot
 
-The standalone OpenCode workspace is separate from KubeOpenCode. After pilot
-qualification, an administrator can enable **OpenCode** under **Services**,
+After pilot qualification, an administrator can enable **OpenCode** under **Services**,
 choose **New Instance**, select a deployed chat model and grant specific
 users access. It opens at `https://<name>.code.<local-domain>/` via Magic Stick
 SSO. There is no public link, cloud sign-in or Git integration. People granted
@@ -97,7 +90,9 @@ without access to the model endpoint or the OpenCode server credentials.
 
 Workspaces default to 5 GiB. Stopping closes open connections, while restarting
 keeps the same files and sessions. Removing an instance retains its volume but
-does not reuse it for another instance with the same name.
+does not reuse it for another instance with the same name. The
+[update guide](../administration/updates-rollback.md#retire-kubeopencode-before-upgrading)
+covers old KubeOpenCode installations; there is no automatic workspace migration.
 
 ## Pi Coding Agent
 

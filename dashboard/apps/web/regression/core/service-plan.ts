@@ -13,7 +13,7 @@ export function automaticServiceMatrix(payload:ModulesPayload):ServiceMatrix {
     if(entry.kind==='module')reviewed['module:'+entry.id]={installation:{state:'supported'},
       ...(providers.has(entry.id)?{access:{state:'not-applicable',code:'INSTANCE_PROVIDER'}}:
         entry.id==='anything-llm'?{access:{state:'supported'}}:{})};
-    else if(['openclaw','paperclip','kubeopencode','pi-coding','odysseus'].includes(entry.id))
+    else if(['openclaw','paperclip','pi-coding','odysseus'].includes(entry.id))
       reviewed['application:'+entry.id]={installation:{state:'supported'},access:{state:'supported'}};
   }
   return serviceMatrix(payload,reviewed);

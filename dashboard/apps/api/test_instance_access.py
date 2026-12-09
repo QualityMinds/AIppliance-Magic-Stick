@@ -282,13 +282,18 @@ class SharingTests(unittest.TestCase):
 
         # Legacy create/upsert clients preserve sharing and use the checked
         # revision, so concurrent ACL changes cannot be silently overwritten.
-        server["app_catalog_json"] = lambda: {"applications": {"hermes": {}}}
+        manifest = ROOT / "magic-cluster/platform/magicstick-operator/app-catalog.yaml"
+        app_catalog = json.loads(yaml.safe_load(manifest.read_text())["data"]["applications.json"])
+        server["app_catalog_json"] = lambda: app_catalog
         stored = []
         def store(method, path, body, *_):
             stored.append((method, path, copy.deepcopy(body)))
             return body
         server["request_json"] = store
         mutation_headers = {"X-MagicStick-CSRF": "dashboard"}
+        self.assertEqual(request("/api/instances/kubeopencode", "admin", "POST",
+                                 {"name": "retired"}, mutation_headers)[0], 404)
+        self.assertFalse(stored)
         code, body = request("/api/instances/hermes", "admin", "POST", {"name": "private"}, mutation_headers)
         self.assertEqual(code, 200, body)
         self.assertEqual(stored[-1][0], "PATCH")

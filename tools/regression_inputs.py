@@ -288,7 +288,7 @@ def additional_fixtures(directory, seed):
         fixtures = []
         hostname = urlsplit(seed['dashboardUrl']).hostname
         old = {item['type']: item for item in profile.get('applications', {}).get('fixtures', [])}
-        for kind in ['openclaw', 'hermes', 'paperclip', 'kubeopencode', 'odysseus']:
+        for kind in ['openclaw', 'hermes', 'paperclip', 'odysseus']:
             fixture = {'type': kind}
             for field, label in [('originTemplate', 'HTTPS origin with {name}'), ('promptLabel', 'Accessible prompt label'),
                                  ('sendButton', 'Accessible send button name'), ('responseSelector', 'Response CSS selector')]:
@@ -1152,7 +1152,7 @@ def complete_fixtures(directory, seed, facts, consent):
         if inventory['applications'] and yes_no('Configure/reuse the selected application UI adapters now?', True):
             old = {item['type']: item for item in profile.get('applications', {}).get('fixtures', [])}
             fixtures = []
-            for kind in ['openclaw', 'hermes', 'paperclip', 'kubeopencode', 'odysseus']:
+            for kind in ['openclaw', 'hermes', 'paperclip', 'odysseus']:
                 if kind not in inventory['applications']:
                     print('Missing advertised application: ' + kind)
                     continue

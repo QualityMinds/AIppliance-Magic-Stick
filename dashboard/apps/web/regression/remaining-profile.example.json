@@ -7,7 +7,6 @@
       {"type":"openclaw","originTemplate":"https://{name}.openclaw.example.local","promptLabel":"CHANGEME","sendButton":"CHANGEME","responseSelector":"CHANGEME","responseMarker":"REGRESSION"},
       {"type":"hermes","originTemplate":"https://{name}.hermes.example.local","promptLabel":"CHANGEME","sendButton":"CHANGEME","responseSelector":"CHANGEME","responseMarker":"REGRESSION"},
       {"type":"paperclip","originTemplate":"https://{name}.paperclip.example.local","promptLabel":"CHANGEME","sendButton":"CHANGEME","responseSelector":"CHANGEME","responseMarker":"REGRESSION"},
-      {"type":"kubeopencode","originTemplate":"https://{name}.kubeopencode.example.local","promptLabel":"CHANGEME","sendButton":"CHANGEME","responseSelector":"CHANGEME","responseMarker":"REGRESSION"},
       {"type":"odysseus","originTemplate":"https://{name}.odysseus.example.local","promptLabel":"CHANGEME","sendButton":"CHANGEME","responseSelector":"CHANGEME","responseMarker":"REGRESSION"}
     ]
   },

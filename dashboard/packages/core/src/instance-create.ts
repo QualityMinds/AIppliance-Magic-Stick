@@ -19,14 +19,13 @@ export interface InstanceDraft {
   openClawInstanceRef: string;
   hermesEnabled: boolean;
   hermesInstanceRef: string;
-  template: string;
   chromaStorage: string;
   searxngStorage: string;
   ntfyStorage: string;
 }
 
 const storageDefaults: Record<string, string> = {
-  openclaw: '20Gi', hermes: '10Gi', paperclip: '5Gi', odysseus: '20Gi', kubeopencode: '5Gi', 'pi-coding': '5Gi', opencode: '5Gi',
+  openclaw: '20Gi', hermes: '10Gi', paperclip: '5Gi', odysseus: '20Gi', 'pi-coding': '5Gi', opencode: '5Gi',
 };
 
 const isValidInstanceName = (name: string) => {
@@ -40,9 +39,7 @@ const isValidInstanceName = (name: string) => {
 };
 
 export const instanceStorageDefault = (type: string) => storageDefaults[type] ?? '5Gi';
-export const instanceModelRequired = (type: string) => ['openclaw', 'hermes', 'paperclip', 'kubeopencode', 'odysseus', 'pi-coding', 'opencode'].includes(type);
-/** Applications whose form has a storage size; KubeOpenCode has none. */
-export const instanceHasStorage = (type: string) => type !== 'kubeopencode';
+export const instanceModelRequired = (type: string) => ['openclaw', 'hermes', 'paperclip', 'odysseus', 'pi-coding', 'opencode'].includes(type);
 /** Applications whose stored credentials can be shown on request. */
 export const instanceHasCredentials = (type: string) => ['openclaw', 'odysseus', 'paperclip'].includes(type);
 
@@ -52,7 +49,7 @@ export const initialInstanceDraft = (type: string, model = ''): InstanceDraft =>
   sharing: {mode: type === 'opencode' ? 'selected' : 'all', users: [], groups: []},
   adminEmail: 'admin@example.com', postgresStorage: '10Gi', maxConcurrentAgents: 2,
   openCodeEnabled: true, openClawEnabled: false, openClawInstanceRef: '', hermesEnabled: false, hermesInstanceRef: '',
-  template: 'default-coder', chromaStorage: '5Gi', searxngStorage: '1Gi', ntfyStorage: '1Gi',
+  chromaStorage: '5Gi', searxngStorage: '1Gi', ntfyStorage: '1Gi',
 });
 
 const dnsPart = (value: string, fallback: string) => {
@@ -111,10 +108,6 @@ export const instanceCreatePayload = (draft: InstanceDraft, publicDomain: string
       openClaw: {enabled: draft.openClawEnabled, instanceRef: draft.openClawInstanceRef},
       hermes: {enabled: draft.hermesEnabled, instanceRef: draft.hermesInstanceRef},
     };
-  }
-  if (type === 'kubeopencode') {
-    base.server = {enabled: true, ingress: {enabled: false, host}};
-    base.agentTemplates = [{name: draft.template, description: 'Default coding agent template'}];
   }
   if (type === 'odysseus') {
     base.storage = {size: draft.storage};

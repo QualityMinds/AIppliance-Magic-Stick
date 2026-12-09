@@ -148,7 +148,7 @@ kubectl get gateway,httproute -A
 kubectl -n kdns logs deploy/kdns-kdns
 ```
 
-LiteLLM, AnythingLLM, and the KubeOpenCode server use static routes in
+LiteLLM and AnythingLLM use static routes in
 `identity-system` and narrowly scoped backend grants in their service
 namespace. Inspect the complete contract with:
 
@@ -164,8 +164,8 @@ remains inside the redirect URI patterns of the single human gateway client.
 LiteLLM is the exception to upstream OIDC token forwarding: Envoy authenticates
 and authorizes the request at the edge but preserves LiteLLM's own
 `Authorization: Bearer sk-...` header for UI and API calls. Its local and
-public HTTPRoutes set `rules[].timeouts.request: "0s"`. AnythingLLM,
-KubeOpenCode, and every catalogued AppInstance apply the same setting to their
+public HTTPRoutes set `rules[].timeouts.request: "0s"`. AnythingLLM
+and every catalogued AppInstance apply the same setting to their
 application routes because streamed AI responses can legitimately exceed
 Envoy's 15-second default request timeout. Exact OIDC callback routes retain
 the bounded default. Envoy's stream-idle handling and the model backend's

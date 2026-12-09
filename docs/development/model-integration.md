@@ -515,7 +515,7 @@ Git revision older than these guards does **not** implement database recovery.
 ## Application defaults and regression checks
 
 The [generated catalog contract](../reference/model-catalog.md) defines the
-per-instance OpenClaw configuration, KubeOpenCode provider refresh and AnythingLLM
+per-instance OpenClaw configuration, Paperclip provider metadata and AnythingLLM
 initialization. Catalog defaults must not replace explicit instance preferences
 or an existing embedding index. Unknown context/output metadata uses conservative
 planning limits; successful rendering does not establish physical capacity.

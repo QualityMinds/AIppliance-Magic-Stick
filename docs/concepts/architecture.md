@@ -135,9 +135,9 @@ remain authoritative during upgrades and temporary hardware-label loss.
 
 The Magic Stick Operator is a meta-operator. It enables modules by generating
 Flux `Kustomization` resources and creates one Flux `HelmRelease` per instance
-after required modules and CRDs exist. Charts for OpenClaw, Hermes, Paperclip,
-and KubeOpenCode create their specialized CRs. The Odysseus and Pi Coding Agent
-charts own their workloads directly because they need no application-specific operator.
+after required modules and CRDs exist. Charts for OpenClaw, Hermes and Paperclip
+create their specialized CRs. The Odysseus, Pi Coding Agent and OpenCode charts
+own their workloads directly without an application-specific operator.
 
 The dashboard is the user-facing client for this model. It runs in the cluster,
 reads the Appliance, module catalog, Flux, Pod, Service, Ingress, and Event
@@ -165,12 +165,11 @@ directly.
 | Model catalog | `magic-cluster/apps/ai/model-catalog` | Syncs ready KubeAI, direct runtime and external models into LiteLLM and publishes generated catalog fragments. |
 | AnythingLLM | `magic-cluster/apps/ai/anything-llm/base` | Uses LiteLLM and the generated embedding default. |
 | Runtime app instances | `AppInstance` CRs | The Magic Stick Operator creates one Flux HelmRelease per instance; its chart owns the application resources. |
-| KubeOpenCode | `magic-cluster/apps/ai/kubeopencode` | Helm-managed KubeOpenCode controller and server module. |
+| OpenCode | `magic-cluster/apps/instances/opencode` | Local-only stock OpenCode workspace and terminal with an instance-bound LiteLLM key. |
 
 Envoy Gateway is the only installed application gateway. The dashboard uses
 authenticated local and public `HTTPRoute` resources plus API-level role
-checks. LiteLLM, AnythingLLM, and KubeOpenCode require an authenticated Magic
-Stick user. The bundled installation has no application `Ingress` resources. See
+checks. LiteLLM and AnythingLLM require an authenticated Magic Stick user. The bundled installation has no application `Ingress` resources. See
 [authentication.md](identity.md).
 
 Local mDNS discovery follows the same Gateway API model. Routes opt in with

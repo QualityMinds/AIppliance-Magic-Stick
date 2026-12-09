@@ -70,7 +70,11 @@ class OpenCodeContractTests(unittest.TestCase):
         self.assertEqual(self.definition["requiredModules"], ["opencode", "litellm", "model-catalog"])
         self.assertEqual(self.definition["requiredCrds"], [])
         self.assertEqual(yaml.safe_load((ROOT / modules["opencode"]["path"] / "kustomization.yaml").read_text())["resources"], [])
-        self.assertEqual(self.catalog["applications"]["kubeopencode"]["route"]["hostnameLabel"], "oc")
+        self.assertEqual(self.definition["route"]["hostnameLabel"], "code")
+        self.assertNotIn("kubeopencode", self.catalog["applications"])
+        self.assertNotIn("kubeopencode", modules)
+        for directory in (ROOT / "magic-cluster/apps/ai", ROOT / "magic-cluster/apps/instances"):
+            self.assertFalse(any(path.is_file() for path in (directory / "kubeopencode").rglob("*")))
 
     def test_routes_local_to_uid_bound_sso_without_token_forwarding(self):
         resources, access = self.controller["app_instance_access_resources"](self.instance, self.definition)

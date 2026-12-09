@@ -280,7 +280,6 @@ jobs:
             magic-cluster/apps/ai/private-mesh
             magic-cluster/apps/ai/model-catalog
             magic-cluster/apps/ai/anything-llm/base
-            magic-cluster/apps/ai/kubeopencode
             examples/demo/infra-cluster/flux-bootstrap
           )
 

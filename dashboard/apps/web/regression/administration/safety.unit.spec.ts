@@ -26,8 +26,6 @@ import {applicationModel,applicationContexts,applicationEditContext} from '../co
 import {catalogFixture} from '../core/input-preparation.ts';
 import {HarnessError} from '../core/errors.ts';
 import {HermesTerminalEvidence} from '../core/hermes-terminal.ts';
-import {OpenCodeChatEvidence,completedOpenCodeTurn,openCodeChatPath} from '../core/opencode-chat.ts';
-import {openCodeBackendReady} from '../core/opencode-backend.ts';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -156,46 +154,7 @@ test('APP-02 observes the current controller-owned HelmRelease in the Appliance 
   ])expect(appReleaseReady(item,observed,[change],owned,'ai-system')).toBe(false);
   expect(()=>appReleaseReady({...item,status:{...item.status,phase:'Degraded'}},observed,[child],owned,'ai-system'))
     .toThrow('[stage:app-ready]');
-  // APP-02's real server probe must not create a session while the Service
-  // still load-balances two independent OpenCode databases during a rollout.
-  const agent='fixture-agent',name='kubeopencode-'+agent,namespace='ai',digest='sha256:'+'a'.repeat(64);
-  const agentOwner={kind:'Agent',name:agent,uid:'agent-uid'};
-  const service:KubeObject={metadata:{name:agent,namespace,uid:'service-uid',ownerReferences:[agentOwner]},
-    spec:{selector:{'kubeopencode.io/agent':agent}}};
-  const deployment:KubeObject={metadata:{name:agent+'-server',namespace,uid:'deployment-uid',generation:2,ownerReferences:[agentOwner]},
-    spec:{replicas:1,template:{spec:{containers:[{name:'opencode-server',image:'registry.example.invalid/devbox@'+digest}]}}},
-    status:{observedGeneration:2,replicas:1,readyReplicas:1,updatedReplicas:1,availableReplicas:1} as KubeObject['status']};
-  const replica:KubeObject={metadata:{namespace,uid:'replica-uid',ownerReferences:[{kind:'Deployment',uid:'deployment-uid'}]}};
-  const pod:KubeObject={metadata:{namespace,uid:'pod-uid',labels:{'kubeopencode.io/agent':agent},
-    ownerReferences:[{kind:'ReplicaSet',uid:'replica-uid'}]},status:{phase:'Running',
-      containerStatuses:[{name:'opencode-server',ready:true,imageID:'registry.example.invalid/devbox@'+digest}]}};
-  const readyBackend=(d=deployment,s=service,ps=[pod],rs=[replica])=>openCodeBackendReady(name,namespace,s,d,rs,ps);
-  expect(readyBackend()?.metadata.uid).toBe('pod-uid');
-  const draining={...pod,metadata:{...pod.metadata,uid:'old-pod',deletionTimestamp:new Date().toISOString()}};
-  expect(readyBackend(deployment,service,[draining,pod])).toBeUndefined();
-  for(const change of [{...deployment,status:{...deployment.status,observedGeneration:1}},
-    {...deployment,metadata:{...deployment.metadata,generation:undefined},status:{...deployment.status,observedGeneration:undefined}},
-    {...deployment,status:{...deployment.status,replicas:2}}, {...deployment,metadata:{...deployment.metadata,deletionTimestamp:'now'}}])
-    expect(readyBackend(change)).toBeUndefined();
-  expect(readyBackend(deployment,service,[{...pod,status:{...pod.status,containerStatuses:[{name:'opencode-server',ready:true,imageID:'foreign'}]}}]))
-    .toBeUndefined();
-  expect(()=>readyBackend(deployment,{...service,metadata:{...service.metadata,ownerReferences:[{...agentOwner,uid:'foreign-agent'}]}}))
-    .toThrow('[OWNERSHIP]');
-  expect(()=>readyBackend(deployment,service,[{...pod,metadata:{...pod.metadata,ownerReferences:[{kind:'ReplicaSet',uid:'foreign-replica'}]}}]))
-    .toThrow('[OWNERSHIP]');
-  let reads=0;
-  const observer={list:async(resource:string)=>{
-    if(resource==='services'){reads++;return [service];}
-    if(resource==='helmreleases.helm.toolkit.fluxcd.io')return [{...child,metadata:{...child.metadata,name,
-      labels:{...child.metadata.labels,'appliance.magicstick.dev/appinstance':name,'appliance.magicstick.dev/application':'kubeopencode'}}}];
-    return resource==='deployments.apps'?[deployment]:resource==='replicasets.apps'?[replica]:reads===1?[draining,pod]:[pod];
-  }};
-  const openCodeItem:AppInstance={...item,metadata:{...item.metadata,name},spec:{...item.spec,application:'kubeopencode'},
-    status:{...item.status,name}};
-  const nativeApps=Object.create(OwnedAppClient.prototype) as OwnedAppClient;
-  Object.defineProperties(nativeApps,{owned:{value:new Map([[name,owned]])},read:{value:async()=>openCodeItem},
-    cleaner:{value:{find:async()=>openCodeItem}},live:{value:{guard:async()=>{},observer,config:{expected:{applianceNamespace:'ai-system'}}}}});
-  expect((await nativeApps.ready(name)).item.metadata?.name).toBe(name);expect(reads).toBe(2);
+
 });
 
 test('MOD-06 profile mutation requires physical AMD hardware and bounded exact-revision status readback',annotation,async()=>{
@@ -505,11 +464,11 @@ test('HAR-10 kubeconfig permits only typed PKCE exec metadata and verified clust
 });
 
 test('HAR-10 app fixtures are finite HTTPS UI oracles, not arbitrary application or URL inventory',annotation,async()=>{
-  const fixtures=['openclaw','hermes','paperclip','kubeopencode','pi-coding','odysseus'].map(type=>({type,originTemplate:'https://{name}.'+type+'.example.invalid',
+  const fixtures=['openclaw','hermes','paperclip','pi-coding','odysseus'].map(type=>({type,originTemplate:'https://{name}.'+type+'.example.invalid',
     promptLabel:'Prompt',sendButton:'Send',responseSelector:'[data-role=response]',responseMarker:'REGRESSION'}));
-  expect(validateAppFixtures(fixtures).map(item=>item.type)).toEqual(['openclaw','paperclip','kubeopencode','pi-coding','odysseus']);
-  expect(validateAppFixtures(fixtures.filter(item=>item.type!=='hermes'))).toHaveLength(5);
-  expect(fixtures).toHaveLength(6);
+  expect(validateAppFixtures(fixtures).map(item=>item.type)).toEqual(['openclaw','paperclip','pi-coding','odysseus']);
+  expect(validateAppFixtures(fixtures.filter(item=>item.type!=='hermes'))).toHaveLength(4);
+  expect(fixtures).toHaveLength(5);
   expect(()=>validateAppFixtures(fixtures.slice(1))).toThrow();
   expect(()=>validateAppFixtures([...fixtures.slice(1),fixtures[1]])).toThrow();
   expect(()=>validateAppFixtures([{...fixtures[0],originTemplate:'http://{name}.example.invalid'},...fixtures.slice(1)])).toThrow();
@@ -538,55 +497,6 @@ test('HAR-10 app fixtures are finite HTTPS UI oracles, not arbitrary application
     if(previousProfile===undefined)delete process.env.REGRESSION_REMAINING_PROFILE;else process.env.REGRESSION_REMAINING_PROFILE=previousProfile;
     await rm(deferredDirectory,{recursive:true,force:true});
   }
-  const opencode={type:'kubeopencode',originTemplate:'https://{name}.kubeopencode.example.invalid/',adapter:'opencode-chat-v1',responseMarker:'REGRESSION'};
-  expect(validateAppFixtures([opencode])).toEqual([opencode]);
-  expect(()=>validateAppFixtures([{...opencode,type:'hermes'}])).toThrow('[CONFIG]');
-  expect(openCodeChatPath).toBe('/L3dvcmtzcGFjZQ/session');
-  const requestUrl='https://opencode.example.invalid/session/ses_fixture/prompt_async?directory=%2Fworkspace';
-  const nativeMarker='REGRESSION_fresh',nativePrompt='Reply with exactly '+nativeMarker;
-  const nativeBody={messageID:'msg_prompt',model:{providerID:'litellm',modelID:'reg-model'},parts:[{type:'text',text:nativePrompt}]};
-  const nativeTurn={sessionId:'ses_fixture',messageId:'msg_prompt',model:'reg-model',prompt:nativePrompt,marker:nativeMarker};
-  const nativeReply={info:{id:'msg_response',sessionID:'ses_fixture',parentID:'msg_prompt',role:'assistant',providerID:'litellm',
-    modelID:'reg-model',time:{created:1,completed:2},finish:'stop'},parts:[{type:'text',text:nativeMarker,sessionID:'ses_fixture',messageID:'msg_response'}]};
-  const nativeProof=new OpenCodeChatEvidence('https://opencode.example.invalid','reg-model');
-  expect(nativeProof.snapshot().composerReady).toBe(false);nativeProof.ready();
-  expect(nativeProof.begin(nativeMarker)).toBe(nativePrompt);nativeProof.submit(requestUrl,'POST',nativeBody);
-  nativeProof.acknowledge(requestUrl,'POST',204);expect(nativeProof.accepted()).toBe(true);
-  expect(new URL(nativeProof.messageUrl()).pathname).toBe('/session/ses_fixture/message');
-  expect(nativeProof.observe([nativeReply])).toBe(true);nativeProof.renderedResponse();
-  expect(nativeProof.snapshot()).toEqual({composerReady:true,submitted:true,acknowledged:true,completed:true,rendered:true,failed:false,promptStatus:204});
-  const headerProof=new OpenCodeChatEvidence('https://opencode.example.invalid','reg-model');headerProof.begin(nativeMarker);
-  headerProof.submit(requestUrl.split('?')[0]!,'POST',nativeBody,{directory:encodeURIComponent('/workspace'),workspace:'owned-workspace'});
-  headerProof.acknowledge(requestUrl.split('?')[0]!,'POST',204);expect(headerProof.accepted()).toBe(true);
-  expect(new URL(headerProof.messageUrl()).searchParams.get('workspace')).toBe('owned-workspace');
-  for(const scope of [{directory:'/foreign'},{directory:encodeURIComponent('/foreign')},{workspace:'../foreign'}]) {
-    const proof=new OpenCodeChatEvidence('https://opencode.example.invalid','reg-model');proof.begin(nativeMarker);
-    expect(()=>proof.submit(requestUrl,'POST',nativeBody,scope)).toThrow('[MUTATION]');
-  }
-  for(const bad of [{...nativeBody,model:{...nativeBody.model,modelID:'foreign-model'}},
-    {...nativeBody,model:{...nativeBody.model,providerID:'external'}},{...nativeBody,noReply:true},
-    {...nativeBody,messageID:'../foreign'}, {...nativeBody,parts:[{type:'text',text:'other prompt'}]},
-    {...nativeBody,parts:[...nativeBody.parts,{type:'file',url:'https://foreign.invalid'}]}]) {
-    const proof=new OpenCodeChatEvidence('https://opencode.example.invalid','reg-model');proof.begin(nativeMarker);
-    expect(()=>proof.submit(requestUrl,'POST',bad)).toThrow('[MUTATION]');
-  }
-  for(const address of [requestUrl.replace('opencode.example.invalid','foreign.example.invalid'),requestUrl.replace('%2Fworkspace','%2Fforeign'),
-    requestUrl+'&token=synthetic',requestUrl.replace('ses_fixture','..')]) {
-    const proof=new OpenCodeChatEvidence('https://opencode.example.invalid','reg-model');proof.begin(nativeMarker);
-    expect(()=>proof.submit(address,'POST',nativeBody)).toThrow('[MUTATION]');
-  }
-  expect(()=>nativeProof.submit(requestUrl,'POST',nativeBody)).toThrow('[MUTATION]');
-  for(const response of [{...nativeReply,info:{...nativeReply.info,sessionID:'foreign'}},
-    {...nativeReply,info:{...nativeReply.info,modelID:'foreign'}}, {...nativeReply,info:{...nativeReply.info,providerID:'external'}},
-    {...nativeReply,info:{...nativeReply.info,error:{name:'synthetic'}}}, {...nativeReply,info:{...nativeReply.info,finish:'length'}},
-    {...nativeReply,parts:[{...nativeReply.parts[0],text:nativePrompt}]}, {...nativeReply,parts:[{...nativeReply.parts[0],synthetic:true}]},
-    {...nativeReply,parts:[{...nativeReply.parts[0],ignored:true}]}, {...nativeReply,parts:[{...nativeReply.parts[0],messageID:'foreign'}]}])
-    expect(()=>completedOpenCodeTurn([response],nativeTurn)).toThrow();
-  for(const response of [{...nativeReply,info:{...nativeReply.info,parentID:'old-prompt'}},
-    {...nativeReply,info:{...nativeReply.info,role:'user'}}, {...nativeReply,info:{...nativeReply.info,time:{created:1}}},
-    {...nativeReply,info:{...nativeReply.info,finish:'tool-calls'}}])
-    expect(completedOpenCodeTurn([response],nativeTurn)).toBe(false);
-  expect(()=>completedOpenCodeTurn([nativeReply,nativeReply],nativeTurn)).toThrow('[API]');
   expect(()=>validateAppFixtures([{...terminal,type:'openclaw'}])).toThrow('[CONFIG]');
   expect(()=>validateAppFixtures([{...terminal,adapter:'unreviewed'}])).toThrow('[CONFIG]');
   expect(()=>validateAppFixtures([{...terminal,responseMarker:'arbitrary prompt with spaces'}])).toThrow('[CONFIG]');

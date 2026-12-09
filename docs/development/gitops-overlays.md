@@ -136,8 +136,11 @@ own path set.
 ## Optional Apps And Operators
 
 `ModuleActivation` installs optional operators and app modules such as KubeAI,
-Hermes, OpenClaw, Odysseus, Paperclip, LiteLLM, and KubeOpenCode. App instances are
+Hermes, OpenClaw, Odysseus, Paperclip, LiteLLM, and OpenCode. App instances are
 regular runtime CRs and should be represented as `AppInstance` resources.
+External GitOps sources must [retire old KubeOpenCode declarations and workloads](../administration/updates-rollback.md#retire-kubeopencode-before-upgrading)
+before switching to a revision without its charts; the managed host preflight
+does not control an independent deployment source.
 
 When adding a new app instance type:
 

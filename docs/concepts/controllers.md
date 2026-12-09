@@ -29,7 +29,6 @@ The dashboard is also not an operator. It reads status and creates or patches
 | Hermes Operator | Owns lifecycle of `HermesInstance` resources. |
 | Paperclip Operator | Owns lifecycle of Paperclip `Instance` resources. |
 | Agent Sandbox Controller | Owns lifecycle of `Sandbox` resources and their isolated runtime Pods. |
-| KubeOpenCode controller | Owns KubeOpenCode resources such as `AgentTemplate`, `Agent`, `Task`, `CronTask`, `Registry`, and `KubeOpenCodeConfig`. |
 
 ## Reconcile Flow
 
@@ -171,7 +170,6 @@ serialized while remaining upgrade-compatible with Flux server-side apply.
 | `openclaw` | `openclaw-operator` | `openclawinstances.openclaw.rocks` | `OpenClawInstance` `openclaw.rocks/v1alpha1` |
 | `hermes` | `hermes-operator` | `hermesinstances.hermes.agent` | `HermesInstance` `hermes.agent/v1` |
 | `paperclip` | `paperclip-operator`, `agent-sandbox` | `instances.paperclip.inc`, `sandboxes.agents.x-k8s.io` | `Instance` `paperclip.inc/v1alpha1` and per-run `Sandbox` resources |
-| `kubeopencode` | `kubeopencode` | `agenttemplates.kubeopencode.io` | `AgentTemplate` and related `kubeopencode.io/v1alpha1` resources |
 | `odysseus` | `odysseus` | none | `Deployment` `apps/v1` plus supporting Services, PVCs, and ConfigMaps |
 | `pi-coding` | `pi-coding` | none | Pi terminal `Deployment` `apps/v1`, ClusterIP Service, bootstrap ConfigMap and retained workspace PVC |
 

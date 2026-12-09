@@ -33,7 +33,6 @@ class HelmAppInstanceTests(unittest.TestCase):
             "platform/ai/openclaw-operator/helmrelease.yaml",
             "platform/ai/paperclip-operator/helmrelease.yaml",
             "platform/ai/agent-sandbox/helmrelease.yaml",
-            "apps/ai/kubeopencode/base/helmrelease.yaml",
         ):
             with self.subTest(path=path):
                 release = yaml.safe_load((CLUSTER_ROOT / path).read_text(encoding="utf-8"))
@@ -46,9 +45,9 @@ class HelmAppInstanceTests(unittest.TestCase):
 
     def test_generates_helmrelease_from_app_definition(self):
         instance = {
-            "metadata": {"name": "kubeopencode-demo"},
+            "metadata": {"name": "pi-coding-demo"},
             "spec": {
-                "application": "kubeopencode",
+                "application": "pi-coding",
                 "targetNamespace": "ai",
                 "values": {
                     "name": "demo",
@@ -58,8 +57,8 @@ class HelmAppInstanceTests(unittest.TestCase):
             },
         }
         definition = {
-            "chartPath": "magic-cluster/apps/instances/kubeopencode",
-            "route": {"serviceName": "shortName", "port": 4096},
+            "chartPath": "magic-cluster/apps/instances/pi-coding",
+            "route": {"serviceName": "instance", "port": 7681},
         }
         source = {"kind": "GitRepository", "name": "magicstick-public", "namespace": "flux-system"}
 
@@ -69,7 +68,7 @@ class HelmAppInstanceTests(unittest.TestCase):
         self.assertEqual(release["metadata"]["namespace"], "ai-system")
         self.assertEqual(
             release["spec"]["chart"]["spec"]["chart"],
-            "./magic-cluster/apps/instances/kubeopencode",
+            "./magic-cluster/apps/instances/pi-coding",
         )
         self.assertEqual(release["spec"]["chart"]["spec"]["sourceRef"]["name"], "magicstick-public")
         self.assertEqual(release["spec"]["targetNamespace"], "ai")
@@ -77,10 +76,10 @@ class HelmAppInstanceTests(unittest.TestCase):
         self.assertEqual(release["spec"]["uninstall"], {"keepHistory": False})
         self.assertEqual(
             release["spec"]["values"]["instance"]["values"]["ingress"]["host"],
-            "demo.kubeopencode.magicstick.example.com",
+            "demo.pi-coding.magicstick.example.com",
         )
         self.assertFalse(release["spec"]["values"]["instance"]["values"]["ingress"]["enabled"])
-        self.assertEqual(url, "https://demo.kubeopencode.magicstick.local/")
+        self.assertEqual(url, "https://demo.pi-coding.magicstick.local/")
 
     def test_anythingllm_initial_model_parameters_reach_only_its_generated_substitutions(self):
         catalog = yaml.safe_load(yaml.safe_load((ROOT / "module-catalog.yaml").read_text())["data"]["modules.json"])
@@ -115,7 +114,6 @@ class HelmAppInstanceTests(unittest.TestCase):
                 "openclaw": "0s",
                 "hermes": "0s",
                 "paperclip": "0s",
-                "kubeopencode": "0s",
                 "odysseus": "0s",
                 "pi-coding": "0s",
                 "opencode": "0s",
@@ -228,11 +226,11 @@ class HelmAppInstanceTests(unittest.TestCase):
 
     def test_generates_sso_protected_local_and_public_routes_by_default(self):
         instance = {
-            "metadata": {"name": "kubeopencode-demo", "uid": "fixture-kubeopencode-uid"},
-            "spec": {"application": "kubeopencode", "targetNamespace": "ai", "values": {"name": "demo"}},
+            "metadata": {"name": "pi-coding-demo", "uid": "fixture-pi-coding-uid"},
+            "spec": {"application": "pi-coding", "targetNamespace": "ai", "values": {"name": "demo"}},
         }
         definition = {
-            "route": {"serviceName": "shortName", "port": 4096, "requestTimeout": "0s"}
+            "route": {"serviceName": "instance", "port": 7681, "requestTimeout": "0s"}
         }
 
         resources, access = self.controller["app_instance_access_resources"](instance, definition)
@@ -245,33 +243,33 @@ class HelmAppInstanceTests(unittest.TestCase):
         self.assertEqual(len(grants), 1)
         local_route = next(route for route in routes if route["metadata"]["name"].endswith("-local"))
         self.assertEqual(local_route["metadata"]["annotations"]["lab42.io/mdns.enabled"], "true")
-        self.assertEqual(local_route["spec"]["hostnames"], ["demo.kubeopencode.magicstick.local"])
-        self.assertEqual(local_route["spec"]["rules"][0]["backendRefs"][0], {"name": "demo", "namespace": "ai", "port": 4096})
+        self.assertEqual(local_route["spec"]["hostnames"], ["demo.pi-coding.magicstick.local"])
+        self.assertEqual(local_route["spec"]["rules"][0]["backendRefs"][0], {"name": "pi-coding-demo", "namespace": "ai", "port": 7681})
         self.assertEqual(local_route["spec"]["rules"][0]["timeouts"], {"request": "0s"})
         local_callback = next(route for route in routes if route["metadata"]["name"].endswith("-local-callback"))
-        self.assertEqual(local_callback["spec"]["hostnames"], ["demo.kubeopencode.magicstick.local"])
+        self.assertEqual(local_callback["spec"]["hostnames"], ["demo.pi-coding.magicstick.local"])
         self.assertNotIn("timeouts", local_callback["spec"]["rules"][0])
         self.assertEqual(
             local_callback["spec"]["rules"][0]["matches"][0]["path"],
-            {"type": "Exact", "value": "/oauth2/callback/kubeopencode-demo-local"},
+            {"type": "Exact", "value": "/oauth2/callback/pi-coding-demo-local"},
         )
         self.assertEqual(access["authentication"], "sso")
         self.assertEqual(access["requiredRole"], "user")
-        self.assertEqual(access["publicURL"], "https://demo.kubeopencode.magicstick.example.com/")
+        self.assertEqual(access["publicURL"], "https://demo.pi-coding.magicstick.example.com/")
         policy = policies[0]
         self.assertEqual(len(policy["spec"]["targetRefs"]), 2)
-        self.assertEqual(policy["spec"]["oidc"]["redirectURL"], "https://demo.kubeopencode.magicstick.local/oauth2/callback/kubeopencode-demo-local")
+        self.assertEqual(policy["spec"]["oidc"]["redirectURL"], "https://demo.pi-coding.magicstick.local/oauth2/callback/pi-coding-demo-local")
         self.assertNotIn("cookieDomain", policy["spec"]["oidc"])
         self.assertEqual(policy["spec"]["jwt"]["providers"][0]["extractFrom"]["cookies"], ["__Host-MagicStickAccessToken"])
         self.assertIn("magicstick-admin", policy["spec"]["authorization"]["rules"][0]["principal"]["jwt"]["claims"][0]["values"])
 
     def test_rejects_unsupported_application_route_timeout(self):
         instance = {
-            "metadata": {"name": "kubeopencode-demo"},
-            "spec": {"application": "kubeopencode", "targetNamespace": "ai", "values": {}},
+            "metadata": {"name": "pi-coding-demo"},
+            "spec": {"application": "pi-coding", "targetNamespace": "ai", "values": {}},
         }
         definition = {
-            "route": {"serviceName": "shortName", "port": 4096, "requestTimeout": "30s"}
+            "route": {"serviceName": "instance", "port": 7681, "requestTimeout": "30s"}
         }
 
         with self.assertRaisesRegex(ValueError, "route.requestTimeout must be 0s"):
@@ -378,8 +376,8 @@ class HelmAppInstanceTests(unittest.TestCase):
         import json
         from datetime import datetime, timezone, timedelta
         controller = load_controller()
-        instance = {"metadata": {"name": "kubeopencode-demo", "uid": "uid-1"},
-                    "spec": {"application": "kubeopencode", "values": {"name": "demo"}}}
+        instance = {"metadata": {"name": "pi-coding-demo", "uid": "uid-1"},
+                    "spec": {"application": "pi-coding", "values": {"name": "demo"}}}
         current = {"metadata": {"resourceVersion": "1"}, "data": {}}
         status = {"data": {}}
         patches = []
@@ -392,7 +390,7 @@ class HelmAppInstanceTests(unittest.TestCase):
             self.assertFalse(controller["reconcile_callback_registry"]([instance]))
             desired = current["data"]["callbacks.json"]
             parsed = json.loads(desired)
-            self.assertEqual(parsed["entries"][0]["local"], "https://demo.kubeopencode.magicstick.local/oauth2/callback/kubeopencode-demo-local")
+            self.assertEqual(parsed["entries"][0]["local"], "https://demo.pi-coding.magicstick.local/oauth2/callback/pi-coding-demo-local")
             self.assertEqual(patches[0]["metadata"]["resourceVersion"], "1")
             digest = hashlib.sha256(desired.encode()).hexdigest()
             status["data"] = {"version": "1", "client-id": "magicstick-human-gateway-local",

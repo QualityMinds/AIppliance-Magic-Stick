@@ -40,14 +40,6 @@ rules:
       - list
       - delete
   - apiGroups:
-      - kubeopencode.io
-    resources:
-      - agenttemplates
-    verbs:
-      - get
-      - list
-      - update
-  - apiGroups:
       - openclaw.rocks
     resources:
       - openclawinstances

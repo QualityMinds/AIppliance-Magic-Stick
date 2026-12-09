@@ -62,7 +62,6 @@ const CreateInstanceDialog = ({open, initialType, applications, models, instance
   const [openClawInstanceRef, setOpenClawInstanceRef] = useState('');
   const [hermesEnabled, setHermesEnabled] = useState(false);
   const [hermesInstanceRef, setHermesInstanceRef] = useState('');
-  const [template, setTemplate] = useState('default-coder');
   const [chromaStorage, setChromaStorage] = useState('5Gi');
   const [searxngStorage, setSearxngStorage] = useState('1Gi');
   const [ntfyStorage, setNtfyStorage] = useState('1Gi');
@@ -78,7 +77,7 @@ const CreateInstanceDialog = ({open, initialType, applications, models, instance
       if (modelRequired && !models.includes(model)) throw new Error('Select a deployed chat model.');
       await api.createInstance(type, instanceCreatePayload({
         type, name, model, storage, authentication, role, exposure, sharing, adminEmail, postgresStorage, maxConcurrentAgents,
-        openCodeEnabled, openClawEnabled, openClawInstanceRef, hermesEnabled, hermesInstanceRef, template, chromaStorage, searxngStorage, ntfyStorage,
+        openCodeEnabled, openClawEnabled, openClawInstanceRef, hermesEnabled, hermesInstanceRef, chromaStorage, searxngStorage, ntfyStorage,
       }, publicDomain));
     },
     onSuccess: async () => { await onCreated(); onClose(); },
@@ -104,7 +103,6 @@ const CreateInstanceDialog = ({open, initialType, applications, models, instance
           <Field label="Name"><input value={name} onChange={(event) => setName(event.target.value)} required pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" maxLength={localWorkspace ? 44 : undefined} /></Field>
           {modelRequired && <Field label={type === 'paperclip' ? 'Default Model' : 'Model'}><select value={model} onChange={(event) => setModel(event.target.value)} required><option value="">No deployed chat model selected</option>{models.map((item) => <option key={item} value={item}>{item}</option>)}</select></Field>}
           {type === 'paperclip' && <Field label="Admin Email"><input type="email" value={adminEmail} onChange={(event) => setAdminEmail(event.target.value)} required /></Field>}
-          {type === 'kubeopencode' && <Field label="Template"><input value={template} onChange={(event) => setTemplate(event.target.value)} required /></Field>}
           {!localWorkspace && <Field label="Access"><select value={authentication} onChange={(event) => {setAuthentication(event.target.value); if (event.target.value !== 'sso') setSharing({mode: 'all', users: [], groups: []});}}><option value="sso">SSO protected</option><option value="none">Public without login</option></select></Field>}
           <Field label="Minimum Role"><select value={role} onChange={(event) => setRole(event.target.value)}><option value="user">Authenticated user</option><option value="viewer">Viewer</option><option value="operator">Operator</option><option value="admin">Administrator</option></select></Field>
           {!localWorkspace && <Field label="Exposure"><select value={exposure} onChange={(event) => setExposure(event.target.value)}><option value="localAndPublic">Local and public hosts</option><option value="local">Local host only</option></select></Field>}
@@ -120,11 +118,11 @@ const CreateInstanceDialog = ({open, initialType, applications, models, instance
           <label className="check-field"><input type="checkbox" checked={hermesEnabled} disabled={!hermesInstances.length} onChange={(event) => setHermesEnabled(event.target.checked)} /> Hermes Gateway</label>
           <Field label="Hermes Instance"><select value={hermesInstanceRef} disabled={!hermesEnabled} onChange={(event) => setHermesInstanceRef(event.target.value)}><option value="">Select instance</option>{hermesInstances.map((item) => <option key={item.name}>{item.name}</option>)}</select></Field>
         </fieldset>}
-        {type !== 'kubeopencode' && <details className="details-panel form-details"><summary><span><strong>Configure</strong><small>Storage and runtime limits</small></span><span>Show</span></summary><div className="form-grid details-content">
+        <details className="details-panel form-details"><summary><span><strong>Configure</strong><small>Storage and runtime limits</small></span><span>Show</span></summary><div className="form-grid details-content">
           <Field label="Storage"><input value={storage} onChange={(event) => setStorage(event.target.value)} /></Field>
           {type === 'paperclip' && <><Field label="Postgres"><input value={postgresStorage} onChange={(event) => setPostgresStorage(event.target.value)} /></Field><Field label="Parallel Agents"><input type="number" min="1" max="10" value={maxConcurrentAgents} onChange={(event) => setMaxConcurrentAgents(Number(event.target.value))} /></Field></>}
           {type === 'odysseus' && <><Field label="Chroma"><input value={chromaStorage} onChange={(event) => setChromaStorage(event.target.value)} /></Field><Field label="SearXNG"><input value={searxngStorage} onChange={(event) => setSearxngStorage(event.target.value)} /></Field><Field label="ntfy"><input value={ntfyStorage} onChange={(event) => setNtfyStorage(event.target.value)} /></Field></>}
-        </div></details>}
+        </div></details>
       </>}
       <ErrorNotice error={mutation.error} />
       <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!type || Boolean(current?.missing.length) || (modelRequired && !models.includes(model)) || mutation.isPending}>Create {current?.label ?? 'Instance'}</Button></div>

@@ -65,7 +65,6 @@ class RegressionSecurityTests(unittest.TestCase):
         role = next(item for item in documents if item['metadata']['name'] == 'magicstick-regression-administration-observer' and item['kind'] == 'ClusterRole')
         expected = {'openclaw.rocks': {'openclawinstances'}, 'hermes.agent': {'hermesinstances'},
                     'paperclip.inc': {'instances'}, 'agents.x-k8s.io': {'sandboxes'},
-                    'kubeopencode.io': {'agents', 'agenttemplates', 'tasks', 'crontasks', 'registries', 'kubeopencodeconfigs'},
                     'batch': {'jobs', 'cronjobs'}, 'discovery.k8s.io': {'endpointslices'}, 'networking.k8s.io': {'networkpolicies'}}
         for group, resources in expected.items():
             rule = next(rule for rule in role['rules'] if rule['apiGroups'] == [group])

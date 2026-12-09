@@ -114,7 +114,7 @@ class CallbackRegistryTests(unittest.TestCase):
         self.raw = json.dumps({"version": 1, "entries": [self.entry]}, sort_keys=True, separators=(",", ":"))
         self.status = {}
         self.catalog = {"data": {"applications.json": json.dumps({"applications": {"openclaw": {},
-            "kubeopencode": {"route": {"hostnameLabel": "oc"}}}})}}
+            "workspace": {"route": {"hostnameLabel": "work"}}}})}}
 
     def resource(self, path):
         if path == setup.APP_CATALOG_PATH:
@@ -145,17 +145,17 @@ class CallbackRegistryTests(unittest.TestCase):
         self.assertIn("https://demo.openclaw.example.local", origins)
         self.assertFalse(any("*" in item for item in redirects))
 
-    def test_catalogued_oc_host_keeps_exact_instance_uid_and_callback_path(self):
-        self.owner["spec"]["application"] = "kubeopencode"
-        self.entry.update(application="kubeopencode",
-                          local="https://openclaw-demo.oc.example.local/oauth2/callback/openclaw-demo-local",
-                          public="https://openclaw-demo.oc.example.com/oauth2/callback/openclaw-demo-public")
+    def test_catalogued_custom_host_keeps_exact_instance_uid_and_callback_path(self):
+        self.owner["spec"]["application"] = "workspace"
+        self.entry.update(application="workspace",
+                          local="https://openclaw-demo.work.example.local/oauth2/callback/openclaw-demo-local",
+                          public="https://openclaw-demo.work.example.com/oauth2/callback/openclaw-demo-public")
         raw = json.dumps({"version": 1, "entries": [self.entry]})
         with patch.object(setup, "get_resource", side_effect=self.resource):
             redirects, origins, _ = setup.callback_registration(raw)
             self.assertIn(self.entry["local"], redirects)
-            self.assertIn("https://openclaw-demo.oc.example.local", origins)
-            for host in ("openclaw-demo.kubeopencode.example.local", "foreign.oc.example.local", "openclaw-demo.oc.other.local"):
+            self.assertIn("https://openclaw-demo.work.example.local", origins)
+            for host in ("openclaw-demo.workspace.example.local", "foreign.work.example.local", "openclaw-demo.work.other.local"):
                 wrong = dict(self.entry, local="https://" + host + "/oauth2/callback/openclaw-demo-local")
                 with self.assertRaises(ValueError):
                     setup.callback_registration(json.dumps({"version": 1, "entries": [wrong]}))

@@ -76,7 +76,7 @@ describe('targeted instance sharing', () => {
       fixture('opencode-visible', 'opencode', 'Ready', 'https://visible.code.example.local/'),
       fixture('opencode-stopped', 'opencode', 'Suspended', 'https://stopped.code.example.local/'),
       fixture('opencode-invalid', 'opencode', 'Ready', 'https://visible.code.example.com/'),
-      fixture('kubeopencode-existing', 'kubeopencode', 'Ready', 'https://existing.oc.example.local/'),
+      fixture('pi-coding-existing', 'pi-coding', 'Ready', 'https://existing.pi-coding.example.local/'),
     ]});
     mount(<MyInstancesPage />);
     const links = await screen.findAllByRole('link', {name: 'Open terminal'});
