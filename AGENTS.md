@@ -14,6 +14,10 @@
 - Coordinate immutable image pins through a normal promotion PR, never a direct
   bot push to main. Publish a new immutable product tag only after the exact
   final GitOps commit, original image builds and license evidence are qualified.
+- Update CPU, NVIDIA, AMD and Intel vLLM together to one exact stable upstream
+  release. Verify all images and required CI; test on available hardware and
+  mark unavailable hardware untested, not passed. Do not promote a subset. See
+  the [coordinated vLLM version policy](docs/development/model-integration.md#coordinated-vllm-version-policy).
 - Keep `Appliance/local.spec` Git-owned. Clients use the shared API and runtime
   intent (`ModuleActivation`, `ModelActivation`, `AppInstance`, settings and
   existing host-operation APIs); controllers create the resulting workloads.

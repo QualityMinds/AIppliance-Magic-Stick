@@ -102,6 +102,31 @@ class SharingTests(unittest.TestCase):
         for name, allowed in (("alice", True), ("bob", True), ("carol", False), ("admin", False)):
             with self.subTest(name=name):
                 self.assertEqual(self.service.can_use(self.private, self.principal(name)), allowed)
+
+    def test_opencode_local_users_only_and_removal_blocks_new_access(self):
+        private = copy.deepcopy(self.private)
+        private["spec"].update(application="opencode", targetNamespace="ai")
+        access = private["spec"]["access"]
+        access.update(exposure="local", sharing={"mode": "selected", "users": ["alice"], "groups": []})
+        self.assertTrue(self.service.can_use(private, self.principal("alice")))
+        for user in ("bob", "admin"):
+            self.assertFalse(self.service.can_use(private, self.principal(user)))
+        self.assertEqual(self.service.visible([private], self.principal("admin")), [private])
+        for change in ({"mode": "all"}, {"mode": "selected", "groups": ["team"]}):
+            with self.assertRaisesRegex(ValueError, "explicitly selected users"):
+                self.service.update(self.principal("admin"), private, {"sharing": change, "expectedRevision": "4"})
+        self.assertEqual(self.writes, [])
+        self.assertTrue(self.service.describe(self.principal("admin"), private)["usersOnly"])
+        self.service.update(self.principal("admin"), private, {"sharing": {"mode": "selected", "users": []}, "expectedRevision": "4"})
+        self.assertFalse(self.service.can_use(self.writes[-1][2], self.principal("alice")))
+
+    def test_opencode_invalid_direct_policy_stays_restricted_and_denied(self):
+        for access in (None, {"authentication": "none", "exposure": "local", "sharing": {"mode": "selected", "users": ["alice"]}},
+                       {"authentication": "sso", "exposure": "localAndPublic", "sharing": {"mode": "selected", "users": ["alice"]}},
+                       {"authentication": "sso", "exposure": "local", "sharing": {"mode": "all"}}):
+            private = {"spec": {"application": "opencode", "access": access}}
+            self.assertTrue(restricted(private))
+            self.assertFalse(self.service.can_use(private, self.principal("alice")))
         self.membership["bob"] = []
         self.assertFalse(self.service.can_use(self.private, self.principal("bob")))
         self.users["alice"]["enabled"] = False

@@ -48,6 +48,18 @@ async function openEmptyForm() {
 }
 
 describe('CPU offloading model configuration', () => {
+  it('explains a denied FP8 path without disabling Auto', async () => {
+    const reason='vLLM FP8 KV cache on the managed NVIDIA path requires SM 8.9 or newer; this GPU has SM 8.6. Use Auto.';
+    const target=fixture.computeTargets.targets[0]!;
+    vi.mocked(api.models).mockResolvedValue({...fixture,computeTargets:{targets:[{...target,kvCacheTypes:{...target.kvCacheTypes,
+      VLLM:target.kvCacheTypes.VLLM.map(option=>option.value==='fp8' ? {...option, unavailableReason:reason} : option)}}]}});
+    await openEmptyForm();
+    expect(screen.getByLabelText('KV Cache')).toHaveValue('auto');
+    expect(screen.getByLabelText('KV Cache')).toHaveAccessibleDescription(reason);
+    expect(screen.getByRole('option',{name:'FP8'})).toBeDisabled();
+    expect(screen.getByRole('option',{name:'Standard - model precision'})).toBeEnabled();
+    expect(api.createLocalModel).not.toHaveBeenCalled();
+  });
   it('does not show a memory warning before a model has been selected and estimated', async () => {
     await openEmptyForm();
     expect(screen.getByText('Choose a model reference to calculate memory.')).toBeInTheDocument();

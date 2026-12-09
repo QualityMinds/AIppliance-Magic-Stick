@@ -64,6 +64,9 @@
 - Run the optional [Pi Coding Agent](../user-guide/applications.md#pi-coding-agent)
   from **Services**, with a browser terminal, model selection, SSO access controls,
   and persistent workspaces and sessions.
+- The standalone [OpenCode pilot](../user-guide/applications.md#opencode-pilot)
+  uses a selected model and an isolated terminal with local SSO, without
+  changing existing KubeOpenCode workspaces.
 - Share running local chat models through the opt-in Private Mesh module.
 - Manage local users, GPU allocation, host networking, model cache and Ubuntu updates.
 - [Plug in Ethernet after Wi-Fi setup](../administration/network.md) on a new
@@ -124,6 +127,11 @@
   separately; an old report without cleanup evidence is not labelled clean.
   Host-disconnecting drills still require an external runner.
 - Use the browser dashboard or authenticated CLI/TUI; advanced users can manage runtime resources.
+  The terminal dashboard offers every browser page, dialog and option, including
+  model editing and logs, Mesh, all Settings sections, hardware and host controls,
+  System Status tools and Computer power. At the appliance's own monitor,
+  downloads and imports such as a signed license use a USB stick that is mounted
+  only on request. [CLI and TUI](../reference/cli.md).
 - Operate the appliance at its own monitor and keyboard without logging in: the
   terminal dashboard signs in automatically, also without a network connection.
   Administrators can lower its access or switch it off, and any user can switch
@@ -150,12 +158,16 @@ A detected GPU is not proof that every engine or model will run. The dashboard
 checks engine capabilities, driver readiness, allocation slots and memory data.
 See the [compatibility matrix](../reference/compatibility.md).
 
-Ordinary vLLM runtimes use upstream 0.31.0, pinned separately for CPU, NVIDIA,
-AMD ROCm and Intel XPU. A supported architecture does not guarantee a specific
-quantization or community checkpoint works on your GPU. Experimental vLLM-Omni
-retains its separate version and acceptance boundaries.
+Ordinary vLLM uses upstream 0.34.0 for CPU and NVIDIA. On NVIDIA the VRAM
+budget includes the worker's CUDA startup footprint before sizing its cache.
+The model form checks FP8 cache support against the selected cards before
+starting a model; Auto remains available on older cards.
+AMD ROCm and Intel XPU
+retain their separate 0.31.0 pins. A supported architecture does not guarantee
+a specific quantization or community checkpoint works on your GPU. Experimental
+vLLM-Omni retains its separate version and acceptance boundaries.
 
-Ollama uses digest-pinned 0.40.3 standard and AMD ROCm images. Saved registry
+Ollama uses digest-pinned 0.40.21 standard and AMD ROCm images. Saved registry
 references and model controls are retained; upgrading an image does not certify
 every model or GPU. See [runtime upgrade checks](../development/model-integration.md#ollama-runtime-upgrades).
 

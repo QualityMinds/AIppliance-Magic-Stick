@@ -1,0 +1,169 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: magicstick-litellm-migrate-v1-112-2
+  namespace: ai
+  labels:
+    app.kubernetes.io/name: magicstick-litellm-migrator
+spec:
+  # Never included in an install/GitOps graph. An operator must explicitly
+  # create the prepared, still-suspended Job and then authorize its one start.
+  suspend: true
+  parallelism: 1
+  completions: 1
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: magicstick-litellm-migrator
+      annotations:
+        appliance.magicstick.dev/litellm-db-mode: unapproved
+        appliance.magicstick.dev/litellm-db-appliance-uid: unapproved
+        appliance.magicstick.dev/litellm-db-activation-uid: unapproved
+        appliance.magicstick.dev/litellm-db-owner-uid: unapproved
+        appliance.magicstick.dev/litellm-db-deployment-uid: unapproved
+        appliance.magicstick.dev/litellm-db-pvc-uid: unapproved
+        appliance.magicstick.dev/litellm-db-system-id: unapproved
+        appliance.magicstick.dev/litellm-db-source-schema-sha256: unapproved
+        appliance.magicstick.dev/litellm-db-source-ledger-sha256: unapproved
+        appliance.magicstick.dev/litellm-db-backup-sha256: unapproved
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: check-source
+          image: docker.io/library/postgres:16.4@sha256:e62fbf9d3e2b49816a32c400ed2dba83e3b361e6833e624024309c35d334b412
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              fail() { printf '%s\n' "litellm-db-source-rejected:$1" >&2; exit 1; }
+              is_sha() { [ "${#1}" -eq 64 ] && case "$1" in *[!0-9a-f]*) false;; *) true;; esac; }
+              is_uid() {
+                printf '%s\n' "$1" | grep -Eq '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
+              }
+              for uid in "$APPLIANCE_UID" "$ACTIVATION_UID" "$OWNER_UID" "$DEPLOYMENT_UID" "$PVC_UID"; do
+                is_uid "$uid" || fail missing-resource-identity
+              done
+              is_sha "$SOURCE_SCHEMA_SHA256" || fail missing-schema-fingerprint
+              case "$MODE" in
+                existing)
+                  is_sha "$BACKUP_SHA256" || fail missing-restore-evidence
+                  is_sha "$SOURCE_LEDGER_SHA256" || fail missing-ledger-fingerprint ;;
+                fresh)
+                  [ "$BACKUP_SHA256" = none ] && [ "$SOURCE_LEDGER_SHA256" = none ] || fail unexpected-existing-database-evidence ;;
+                *) fail missing-maintenance-mode ;;
+              esac
+              case "$DB_SYSTEM_ID" in ""|*[!0-9]*) fail missing-database-system-identity ;; esac
+              # Only fixed, read-only SQL; the tmpfs contains schema, never data.
+              export PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=15000 -c TimeZone=UTC -c DateStyle=ISO,YMD'
+              umask 077
+              trap 'rm -f /proof/source.sql /proof/ledger.csv' EXIT
+              query() { psql -X -q -A -t --no-password -v ON_ERROR_STOP=1 -c "$1" 2>/dev/null; }
+              # A newly admitted Pod can start before its network path is ready.
+              # Wait only for reachability; never retry identity checks or migrations.
+              remaining=12
+              until pg_isready --quiet --timeout=2; do
+                remaining=$((remaining - 1))
+                [ "$remaining" -gt 0 ] || fail database-unavailable
+                sleep 1
+              done
+              system_id=$(query 'SELECT system_identifier FROM pg_catalog.pg_control_system()') || fail database-unavailable
+              [ "$system_id" = "$DB_SYSTEM_ID" ] || fail unexpected-database
+              other_clients=$(query "SELECT count(*) FROM pg_catalog.pg_stat_activity WHERE datname = current_database() AND backend_type = 'client backend' AND pid <> pg_backend_pid()") || fail database-client-state-unknown
+              [ "$other_clients" = 0 ] || fail database-not-quiescent
+              if [ "$MODE" = existing ]; then
+                ledger=$(query 'SELECT count(*) FILTER (WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL) > 0 AND count(*) FILTER (WHERE finished_at IS NULL AND rolled_back_at IS NULL) = 0 FROM public."_prisma_migrations"') || fail missing-migration-ledger
+                [ "$ledger" = t ] || fail incomplete-migration-ledger
+                query 'COPY (SELECT id, migration_name, checksum, finished_at, rolled_back_at, applied_steps_count FROM public."_prisma_migrations" ORDER BY id COLLATE "C") TO STDOUT WITH (FORMAT csv)' > /proof/ledger.csv || fail ledger-fingerprint-unavailable
+                hash=$(sha256sum /proof/ledger.csv) || fail ledger-fingerprint-unavailable
+                [ "${hash%% *}" = "$SOURCE_LEDGER_SHA256" ] || fail changed-ledger
+              else
+                empty=$(query "SELECT NOT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname NOT IN ('public', 'information_schema') AND nspname !~ '^pg_') AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class WHERE relnamespace = 'public'::regnamespace) AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_proc WHERE pronamespace = 'public'::regnamespace) AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_type WHERE typnamespace = 'public'::regnamespace)") || fail cannot-prove-empty-schema
+                [ "$empty" = t ] || fail fresh-schema-not-empty
+              fi
+              pg_dump --schema-only --no-owner --no-acl --no-password --file=/proof/source.sql 2>/dev/null || fail schema-fingerprint-unavailable
+              hash=$(sha256sum /proof/source.sql) || fail schema-fingerprint-unavailable
+              [ "${hash%% *}" = "$SOURCE_SCHEMA_SHA256" ] || fail changed-schema
+              printf '%s\n' 'litellm-db-source-verified'
+          env:
+            - name: MODE
+              valueFrom: {fieldRef: {fieldPath: "metadata.annotations['appliance.magicstick.dev/litellm-db-mode']"}}
+            - name: APPLIANCE_UID
+              valueFrom: {fieldRef: {fieldPath: "metadata.annotations['appliance.magicstick.dev/litellm-db-appliance-uid']"}}
+            - name: ACTIVATION_UID
+              valueFrom: {fieldRef: {fieldPath: "metadata.annotations['appliance.magicstick.dev/litellm-db-activation-uid']"}}
+            - name: OWNER_UID
+              valueFrom: {fieldRef: {fieldPath: "metadata.annotations['appliance.magicstick.dev/litellm-db-owner-uid']"}}
+            - name: DEPLOYMENT_UID
+              valueFrom: {fieldRef: {fieldPath: "metadata.annotations['appliance.magicstick.dev/litellm-db-deployment-uid']"}}
+            - name: PVC_UID
+              valueFrom: {fieldRef: {fieldPath: "metadata.annotations['appliance.magicstick.dev/litellm-db-pvc-uid']"}}
+            - name: DB_SYSTEM_ID
+              valueFrom: {fieldRef: {fieldPath: "metadata.annotations['appliance.magicstick.dev/litellm-db-system-id']"}}
+            - name: SOURCE_SCHEMA_SHA256
+              valueFrom: {fieldRef: {fieldPath: "metadata.annotations['appliance.magicstick.dev/litellm-db-source-schema-sha256']"}}
+            - name: SOURCE_LEDGER_SHA256
+              valueFrom: {fieldRef: {fieldPath: "metadata.annotations['appliance.magicstick.dev/litellm-db-source-ledger-sha256']"}}
+            - name: BACKUP_SHA256
+              valueFrom: {fieldRef: {fieldPath: "metadata.annotations['appliance.magicstick.dev/litellm-db-backup-sha256']"}}
+            - &pg_host {name: PGHOST, value: litellm-postgresql.ai.svc.cluster.local}
+            - &pg_port {name: PGPORT, value: "5432"}
+            - &pg_db {name: PGDATABASE, valueFrom: {secretKeyRef: {name: litellm-postgresql-secret, key: POSTGRES_DB}}}
+            - &pg_user {name: PGUSER, valueFrom: {secretKeyRef: {name: litellm-postgresql-secret, key: POSTGRES_USER}}}
+            - &pg_pass {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: litellm-postgresql-secret, key: POSTGRES_PASSWORD}}}
+            - name: PGCONNECT_TIMEOUT
+              value: "5"
+          volumeMounts:
+            - name: schema-proof
+              mountPath: /proof
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+      containers:
+        - name: migrate
+          image: ghcr.io/berriai/litellm:v1.112.2@sha256:3c608333c550304e7fbfa2bcfc0cb9d6a901bba99d9b797d0ea1e3dcb268ed6f
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          command: [python3, -c]
+          args:
+            - |
+              import os
+              import subprocess
+              from urllib.parse import quote
+
+              def encoded(name):
+                  return quote(os.environ[name], safe="")
+
+              url = f"postgresql://{encoded('PGUSER')}:{encoded('PGPASSWORD')}@{os.environ['PGHOST']}:{os.environ['PGPORT']}/{encoded('PGDATABASE')}"
+              env = {**os.environ, "DATABASE_URL": url, "DISABLE_SCHEMA_UPDATE": "false"}
+              try:
+                  result = subprocess.run(["litellm", "--skip_server_startup"], env=env,
+                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+              except OSError:
+                  raise SystemExit("litellm-db-migration-not-started") from None
+              if result.returncode:
+                  raise SystemExit("litellm-db-migration-failed")
+              print("litellm-db-migration-completed")
+          env:
+            - *pg_host
+            - *pg_port
+            - *pg_db
+            - *pg_user
+            - *pg_pass
+          resources:
+            requests: {cpu: 250m, memory: 384Mi}
+            limits: {cpu: "1", memory: 2Gi}
+      volumes:
+        - name: schema-proof
+          emptyDir: {medium: Memory, sizeLimit: 32Mi}

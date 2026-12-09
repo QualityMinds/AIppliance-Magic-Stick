@@ -1,7 +1,7 @@
 import {useEffect, useState} from 'react';
 import {useMutation, useQuery} from '@tanstack/react-query';
 import {
-  initialLocalModelDraft, localModelChanges, localModelConfigurationPolicy, localModelCreatePayload,
+  initialLocalModelDraft, localModelChanges, localModelConfigurationPolicy, localModelCreatePayload, selectedKvCacheOptions,
   modelEditRevision, modelNameError, normalizeHuggingFaceReference, realtimeDefaultRam, formatMi,
 } from '@magicstick/dashboard-core';
 import type {LocalModelDraft, LocalModelSource, MemoryEstimate, ModelActivation, ModelsPayload, RealtimeConfiguration, RealtimeDevice} from '@magicstick/dashboard-contracts';
@@ -111,7 +111,7 @@ const LocalModelConfigurationEditor = ({models, activation, engine, name, source
   const engineUnavailable = !omni && !editing && !targetEngineAvailable(selectedTarget);
   const automaticGpuPool = !omni && computeTarget === 'nvidia-gpu' && sharedSlotPools(models.computeMemory?.devices ?? []).some((pool) =>
     pool.deviceIds.some((id) => models.computeMemory?.devices?.some((item) => item.id === id && item.computeTarget === computeTarget)));
-  const advertisedKvCache = selectedTarget?.kvCacheTypes?.[draft.engine] ?? fallbackKvCacheOptions(draft.engine);
+  const advertisedKvCache = selectedKvCacheOptions(selectedTarget?.kvCacheTypes?.[draft.engine] ?? fallbackKvCacheOptions(draft.engine), standard?.gpuDevices);
   const kvCacheOptions = editing && initialStandard && !advertisedKvCache.some((item) => item.value === initialStandard.kvCacheType)
     ? [{value: initialStandard.kvCacheType, label: `Current - ${initialStandard.kvCacheType}`, description: 'Currently stored value.'}, ...advertisedKvCache] : advertisedKvCache;
   const kvValues = kvCacheOptions.map((item) => item.value).join(',');
@@ -239,7 +239,8 @@ const LocalModelConfigurationEditor = ({models, activation, engine, name, source
     ...(hasHostBudget && typeof systemMemory?.minimumMi === 'number' && hostMemoryMi < systemMemory.minimumMi ? ['Host RAM is below the estimated startup minimum.'] : []),
   ] : [];
   const hasMemoryRisk = !omni && memoryRisks.length > 0;
-  const invalidBudget = !omni && ((!editing && !selectedTarget) || noSlots || engineUnavailable || exceedsPhysicalMemory || (cardRequired && gpuDeployment !== 'single' && gpuCount < 2)
+  const invalidBudget = !omni && (Boolean(advertisedKvCache.find(option => option.value === standard?.kvCacheType)?.unavailableReason) ||
+    (!editing && !selectedTarget) || noSlots || engineUnavailable || exceedsPhysicalMemory || (cardRequired && gpuDeployment !== 'single' && gpuCount < 2)
     || !Number.isInteger(selectedMi) || selectedMi < 100 || ((editing ? selectedMi !== initialStandard?.selectedMi : true) && selectedMi % 100 !== 0)
     || ((cpuOffloading || gpuCount > 1) && (!Number.isInteger(hostMemoryMi) || hostMemoryMi < (gpuCount > 1 ? 1100 : 100)
       || ((editing ? hostMemoryMi !== initialStandard?.hostMemoryMi : true) && hostMemoryMi % 100 !== 0)))
@@ -346,8 +347,14 @@ const LocalModelConfigurationEditor = ({models, activation, engine, name, source
       <Field label="Context Size"><input type="number" min="1" max="2147483647" value={draft.contextWindow} onChange={(event) => update({contextWindow: Number(event.target.value)})} /></Field>
       <Field label={omni ? 'Concurrent sessions' : 'Max Num Seqs'}><input type="number" min="1" max="2147483647" value={draft.maxNumSeqs} onChange={(event) => update({maxNumSeqs: Number(event.target.value)})} /></Field>
       {!omni && policy.maxOutputTokens && <Field label="Max Output Tokens"><input type="number" min="1" value={draft.maxOutputTokens} placeholder="Runtime default" onChange={(event) => update({maxOutputTokens: event.target.value})} /></Field>}
-      {!omni && <Field label="KV Cache"><select value={standard?.kvCacheType} onChange={(event) => updateStandard({kvCacheType: event.target.value})}>{kvCacheOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></Field>}
+      {!omni && <Field label="KV Cache"><select value={standard?.kvCacheType}
+        aria-describedby={advertisedKvCache.some(option => option.unavailableReason) ? 'kv-cache-compatibility' : undefined}
+        onChange={(event) => updateStandard({kvCacheType: event.target.value})}>{kvCacheOptions.map((option) =>
+        <option key={option.value} value={option.value} disabled={Boolean(option.unavailableReason)}>{option.label}</option>)}</select></Field>}
     </section>
+    {!omni && advertisedKvCache.some(option => option.unavailableReason) && <p id="kv-cache-compatibility" role="status">
+      {advertisedKvCache.filter(option => option.unavailableReason).map(option => option.unavailableReason).join(' ')}
+    </p>}
     {standard && <section className="stack compact" aria-label="Memory configuration">
       <p className="muted">{kvCacheOptions.find((option) => option.value === standard.kvCacheType)?.description} Attention-cache values are recalculated immediately; recurrent state and runtime reserve remain separate.</p>
       {editing && estimateQuery.isPending && <p role="status">Recalculating memory…</p>}

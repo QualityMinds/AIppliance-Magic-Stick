@@ -45,6 +45,18 @@ describe('shared create-instance payload', () => {
     });
   });
 
+  it('creates a separate local OpenCode workspace with exact model and user grants', () => {
+    const workspace = initialInstanceDraft('opencode', 'catalog/precise.model');
+    expect(instanceHost('opencode', 'opencode-team', 'device.magicstick.local')).toBe('team.code.device.magicstick.local');
+    expect(instanceCreatePayload({...workspace, sharing: {mode: 'selected', users: ['fixture']}}, 'example.com')).toEqual({
+      name: 'default', namespace: 'ai', enabled: true, model: 'catalog/precise.model', storage: {size: '5Gi'},
+      access: {authentication: 'sso', role: 'user', exposure: 'local', sharing: {mode: 'selected', users: ['fixture']}},
+    });
+    expect(() => instanceCreatePayload({...workspace, exposure: 'localAndPublic'}, '')).toThrow('local SSO');
+    expect(() => instanceCreatePayload({...workspace, sharing: {mode: 'selected', groups: ['fixture']}}, '')).toThrow('selected users');
+    expect(() => instanceCreatePayload({...workspace, model: ''}, '')).toThrow('chat model');
+  });
+
   it('rejects incomplete drafts before anything is sent', () => {
     expect(() => instanceCreatePayload({...initialInstanceDraft('hermes', 'qwen'), name: 'Bad Name'}, 'example.com')).toThrow('lowercase');
     expect(() => instanceCreatePayload({...initialInstanceDraft('hermes', 'qwen'), name: `a${'-'.repeat(100_000)}!`}, 'example.com')).toThrow('lowercase');

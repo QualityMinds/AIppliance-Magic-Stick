@@ -141,17 +141,22 @@ without inventory-capacity metadata use `totalMi` as a legacy fallback;
 different-card grouping requires the updated API and controller. Never compare
 one inventory value against another card's legacy telemetry value.
 
-For differently sized NVIDIA GPUs, the wrapper uses vLLM 0.31.0's native
-`--worker-cls` extension point to select `budget_worker.BudgetWorker`. Each CUDA
-worker converts the saved MiB budget to its own physical-memory utilization
-before native startup checks free memory after NCCL initialization and profiles
-model/runtime memory. Explicit KV-cache byte/block overrides are rejected on
-this path because they bypass the total budget. Identical capacities retain the
-standard worker. Parent processes never initialize CUDA; exact UUID/count and
+The managed NVIDIA 0.34.0 worker uses vLLM's native `--worker-cls` extension
+point. It converts the saved MiB budget to a limit on each card. Native vLLM
+takes its initial memory snapshot **after** bringing up CUDA, NCCL and cuBLAS.
+Before profiling weights and allocating the fixed KV cache, the worker charges
+its measured startup allocation plus 150 MiB of profiling headroom against
+that same budget. NVIDIA compute contexts already present before launch are
+excluded. If the new context cannot be uniquely identified, its footprint is
+unavailable, or no budget remains, startup stops. A subsequent native memory
+recalculation cannot restore the spent budget. Saved startup plans and explicit
+KV byte/block overrides bypass profiling and are refused on this path.
+The older rollback worker retains its unequal-card calculation. Parent
+processes never initialize CUDA; exact UUID/count and
 model tensor/pipeline checks remain in the child probe. Upstream contracts:
-[worker selection](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/v1/worker/worker_base.py),
-[memory request](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/v1/worker/utils.py),
-[GPU worker](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/v1/worker/gpu_worker.py).
+[worker selection](https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/v1/worker/worker_base.py),
+[memory request](https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/v1/worker/utils.py),
+[GPU worker](https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/v1/worker/gpu_worker.py).
 
 The NVIDIA wrapper accepts a one-card assignment for each independent copy.
 For a split group it first runs a bounded native NCCL all-reduce and bidirectional
@@ -169,53 +174,91 @@ paths remain private. These diagnostics do not skip qualification or extend
 the probe deadline, and missing detail in an older run is not guessed later.
 See [NVIDIA transport troubleshooting](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/troubleshooting/gpu_troubleshooting.html).
 
+### Coordinated vLLM version policy
+
+A new ordinary vLLM promotion must select one exact stable upstream version for
+all four variants: CPU (Linux amd64 and arm64), NVIDIA CUDA, AMD ROCm and Intel XPU.
+The image digest is specific to each variant; the installed vLLM version
+must match across them.
+vLLM-Omni has its own versioning and compatible source/base pair; an ordinary
+vLLM promotion does not change it.
+
+Before promoting to `main`, verify the published image digest and expected
+architectures for each variant and review its wrapper and driver contracts.
+Change the active image/source pins, runtime checksums, diagnostic images and
+matching test fixtures in one PR. Require all applicable CI checks to pass
+without weakening them. If a candidate image is missing or a required check
+fails, hold the whole update; do not promote a subset.
+
+After the coordinated update, test real inference on the available hardware.
+Record registry/CI evidence separately from results on a device. For example,
+without an Intel GPU, still include the verified XPU image in the update and
+report Intel inference as **not hardware-tested**. A registry tag, image pull,
+Ready Pod or successful CI run is not proof of inference. Report failed live
+tests as failures, not as missing hardware. The existing split is not a
+reason to downgrade running images or to split another update.
+
 ### Ordinary vLLM runtime upgrades
 
-NVIDIA, CPU, AMD ROCm and Intel XPU use the published 0.31.0 images with immutable
-digests. Keep the KubeAI image map, operator-owned AMD runtime source/checksum,
-hardware diagnostic catalog and Mesh CPU fixture in sync. A catalog update
-invalidates an old optional AMD image-validation pin; it must not retain that
-older image as the effective runtime. vLLM-Omni uses a separately pinned source
-and base image and is not changed by an ordinary vLLM upgrade.
+The existing pins predate the coordinated-version policy. NVIDIA and CPU use
+the published 0.34.0 images pinned by immutable Linux
+amd64/arm64 index digest. The hardware diagnostic catalog uses the same NVIDIA
+image; the isolated Mesh fixture uses the same CPU image. AMD ROCm and Intel XPU
+remain on 0.31.0. Their upstream 0.34.0 amd64 artifacts exist, but registry
+metadata does not establish that the drivers and kernels work. ROCm 0.34.0 also
+drops ROCm 7.2 artifacts in favor of ROCm 10.0. When aligning AMD with the other
+variants, keep the operator runtime/source pins and diagnostics in sync,
+invalidate the old optional image-validation pin, and check text and vision
+where offered on available AMD hardware. See the separate
+[vLLM-Omni source/base pair](../reference/realtime.md#pinned-runtime-and-support-boundary)
+for realtime updates.
 
 `test_vllm_wrapper.py` is selected by MGPU-01 owning contracts in both Phase 3
 and Phase 4. It checks exact groups, Tensor/Pipeline strategy, equal per-card
 budgets, guarded native model probing, revision forwarding and visible failures
 without a one-GPU fallback. The `vllm-runtime-contracts.yml` workflow also runs
-`verify_vllm_runtime.py` in the actual pinned CPU image, offline and without
-weights. It checks the native model registry/configuration, GPU adapter argument
-parser and wrapper activation through the image's `vllm serve` entrypoint.
-The CLI parser moved to `vllm.entrypoints.launchers.cli_args` in this release;
-do not keep testing a fake old import path.
+`verify_vllm_runtime.py` in the actual pinned CPU image on Linux amd64 and arm64,
+offline and without weights. It checks the native model registry/configuration,
+GPU adapter argument parser and wrapper activation through the image's
+`vllm serve` entrypoint. vLLM 0.34.0 exposes the CLI parser under
+`vllm.entrypoints.common.cli_args`; the hardware diagnostic's deprecated
+`python -m vllm.entrypoints.openai.api_server` is still checked separately.
 The native checker receives the operator manifest through `--controller-manifest`
 and extracts its actual KV-cache argument producer, testing both Auto and FP8
 against the installed parser rather than a manually selected flag list.
 
-The reviewed **0.31.0 CPU** wrapper defaults `VLLM_USE_V2_MODEL_RUNNER` to `0`
-before vLLM reads its configuration. The native MRV2 path exceeded the existing
-90-second first-inference deadline on an AVX2 lab host, including with model
-compilation disabled. Selecting MRV1 alone answered the same cold-cache request
-with the same model revision, BF16 weights, eight-core quota and RAM/KV budgets.
-This is a CPU execution-policy default, not a timeout increase, dtype conversion
-or internal `VLLM_CPU_CI_ENV` shortcut. Explicit runner environment policy,
-compiler arguments, other vLLM versions and all GPU targets remain unchanged.
-See the selected upstream's [runner decision](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/config/vllm.py)
-and [CPU implementations](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/v1/worker/cpu_worker.py).
-The native contract also constructs the real CPU engine configuration from the
-wrapper's arguments and checks both the default and an explicit V2 override,
-without loading weights. Phase 2's `engine-create-contract` selects the owning
-counterexamples for version/override isolation, unchanged budgets/arguments and
-GPU non-interference. Native direct probes do not replace the installed
-LIFE-02/ENG-01 routed lifecycle retest.
+vLLM 0.34.0 [removed Runner V1](https://github.com/vllm-project/vllm/releases/tag/v0.34.0).
+The managed CPU path does not inject `VLLM_USE_V2_MODEL_RUNNER`. Remove an
+explicit `VLLM_USE_V2_MODEL_RUNNER=0` from test configuration before switching;
+the new runtime rejects it. A rollback to the reviewed **0.31.0 CPU** image still
+defaults to MRV1 when no override is set. That older fallback was needed after
+the native MRV2 path on AVX2 exceeded the 90-second first-inference deadline
+under the same cold cache, BF16 weights, eight-core quota and RAM/KV budgets.
+The [CPU thread/quota and explicit policy](../reference/compute-targets.md) still
+apply. The native checker builds the real 0.34.0 CPU engine configuration and
+checks the explicit KV-byte budget without loading weights. Phase 2's
+`engine-create-contract` checks version/override isolation and GPU
+non-interference. A cold first response through LIFE-02/ENG-01 remains a
+hardware gate.
+
+On managed 0.34.0 GPU starts, the wrapper retains the fixed KV-cache mode with
+`--no-enable-extensible-kv-cache`. The new upstream default changes startup
+memory accounting, so this is not forwarded as an arbitrary model option.
+Both `--device-memory-utilization` and the older
+`--gpu-memory-utilization` spellings are replaced by the saved per-device budget.
+Native block-size selection and explicit precision remain unchanged by this
+override (0.34 has a higher native default for some backends). A budget is still
+not physical memory isolation; qualify the extensible cache separately with
+co-resident inference and, where available, unequal-card NVIDIA groups.
 
 vLLM 0.28 removed `--calculate-kv-scales`. The controller no longer generates
-that switch for the current 0.31.0 pins. The wrapper still checks package
+that switch for current pins. The wrapper still checks package
 metadata without initializing CUDA and removes legacy saved switches on 0.28+.
 The requested FP8 cache type
 is retained, with checkpoint scales or upstream defaults instead of runtime
 calibration. Unknown runtime versions fail explicitly rather than guessing.
 See [upstream removal](https://github.com/vllm-project/vllm/releases/tag/v0.28.0)
-and [0.31.0 cache configuration](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/config/cache.py).
+and [0.34.0 cache configuration](https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/config/cache.py).
 
 The wrapper has a **disabled-by-default qualification backport** for the FP8
 PLE pinned-host lookup in the reviewed NVIDIA 0.31.0 image. Upstream
@@ -229,9 +272,11 @@ Only an administrator-managed test activation explicitly setting
 version, NVIDIA target and both original/result file checksums must match;
 otherwise startup fails closed. The atomic changes affect only files in the
 model container's writable layer and disappear when its Pod is removed.
-Ordinary runtimes, Ollama and other providers do not apply the patch. Keep
-rollback state for any temporary wrapper ConfigMap override and remove the
-opt-in after moving to a separately qualified upstream image containing the fix.
+The 0.34.0 NVIDIA image contains the [native byte-copy implementation](https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/models/qwen4_exp/common/ngram_embedding.py#L624-L650).
+Remove the old opt-in for new trials. If a reviewed opt-in persists during
+transition, the wrapper checks that native file's reviewed hash and does not
+write either patch target. Only the exact reviewed 0.31.0 files can be patched
+on rollback. Ordinary starts and other engines do not apply the patch.
 The normal dashboard API still rejects arbitrary runtime environment injection.
 
 The existing MGPU-01 owning suite also checks byte-width forwarding, exact
@@ -251,6 +296,11 @@ Explicit FP8 KV still failed in QSA sparse attention. This finite trial is not
 full Phase 3/4 acceptance, a LiteLLM public HTTPS/key test, an upstream image
 publication, long-context qualification or validation of other GPU providers.
 
+vLLM 0.34.0 has a separate [pre-SM89 QSA path](https://github.com/vllm-project/vllm/blob/v0.34.0/vllm/models/qwen4_exp/nvidia/qsa.py#L243-L252)
+for FP8 KV storage. Run the same compatible Flash-Next fixture with Auto and
+explicit FP8 separately before claiming that QSA works on Ampere. A different
+small chat model in FP8 mode cannot prove this model-specific path.
+
 This native CPU contract is not GPU, model-loading or inference acceptance.
 Run compatible small models through the existing installed workflows after an
 authorized rollout, covering single-card, split and replicated NVIDIA modes
@@ -261,8 +311,8 @@ NVFP4-packed PLE tables in every community Flash-Next checkpoint; see
 
 ### Ollama runtime upgrades
 
-CPU and NVIDIA use `ollama/ollama:0.40.3` and AMD uses
-`ollama/ollama:0.40.3-rocm`, each with its published immutable index digest.
+CPU and NVIDIA use `ollama/ollama:0.40.21` and AMD uses
+`ollama/ollama:0.40.21-rocm`, each with its published immutable index digest.
 Keep the KubeAI image map, operator-owned AMD image/source/checksum and
 hardware diagnostic catalog aligned. The standard image publishes Linux AMD64
 and ARM64 variants; the ROCm image publishes Linux AMD64 only. These platform
@@ -276,7 +326,7 @@ alias repair, context/concurrency settings, KV-cache choices and
 `OLLAMA_SCHED_SPREAD` retain their existing contract. Do not copy vLLM arguments
 into Ollama or silently migrate/re-pull model data. The selected upstream still
 defines these environment settings in its
-[0.40.3 configuration](https://github.com/ollama/ollama/blob/v0.40.3/envconfig/config.go).
+[0.40.21 configuration](https://github.com/ollama/ollama/blob/v0.40.21/envconfig/config.go).
 
 There are two upgrade boundaries to review:
 
@@ -285,8 +335,9 @@ There are two upgrade boundaries to review:
   tags; this upgrade does not add an arbitrary HF/Safetensors import path.
 - [0.40.2](https://github.com/ollama/ollama/releases/tag/v0.40.2) introduced
   background upgrades of older downloaded models, retaining originals as
-  backups. [0.40.3](https://github.com/ollama/ollama/releases/tag/v0.40.3) pauses
-  that background work. Do not delete old manifests or backups during runtime
+  backups. [0.40.3](https://github.com/ollama/ollama/releases/tag/v0.40.3) paused
+  that work, and the [0.40.21 serving path](https://github.com/ollama/ollama/blob/v0.40.21/server/routes.go)
+  still leaves it disabled. Do not delete old manifests or backups during runtime
   qualification. Any explicitly converted cache and rollback to an older
   image need their own test; version selection alone is not rollback proof.
 
@@ -305,6 +356,161 @@ cache reuse. NVIDIA also needs one-, two- and four-card split/replicated checks
 before claiming those modes accepted on the new image. Leave unrelated running
 models untouched. Record native/container and hardware checks separately from
 source contracts; missing Docker or occupied GPUs are not a passing live gate.
+
+### LiteLLM gateway upgrades
+
+The LiteLLM Deployment has one serving replica and persistent PostgreSQL.
+Replacing the Pod does not roll back its database. The
+[upstream migration guide](https://docs.litellm.ai/docs/proxy/database_migrations)
+warns that a legacy resolver before 1.104.0 can remove tables or columns it
+does not recognize. A return to the shipped 1.101.0 image with schema updates
+enabled is therefore not a recovery procedure.
+
+**Prepare the old serving version first.** The
+[protected 1.101.0 component](../../magic-cluster/apps/ai/litellm/maintenance/protected-v1.101.0/kustomization.yaml)
+is an explicit maintenance overlay for a **verified initialized database** and
+the canonical single-replica configuration. It disables schema updates in
+both the environment and the assembled LiteLLM configuration, whose
+`general_settings` value takes precedence. It changes neither the image nor
+the PostgreSQL StatefulSet, PVC, credentials, routes, or Mesh callback. It
+adds no bootstrap or migration Job.
+
+The operator can select the protected profiles through the **existing** Flux
+owner `flux-system/app-litellm`, preserving its source, substitutions, routes,
+and PostgreSQL inventory. Neither the protected profile nor the migrator is in
+the default installer or runtime graph. With no per-device approval, new and
+unenrolled appliances keep the original 1.101.0 bootstrap path, even if they
+skip Git commits. Never apply a second copy of the LiteLLM base or point an
+unenrolled device directly at a maintenance profile.
+
+**Gate the separately authorized migration.** Passing the render contract
+does not grant authority to change a database. Before any target migration:
+
+1. Establish the exact device, source, application and database identity;
+   verify normal read and write behavior. Verify that every old serving
+   process and the approved rollback revision actually have schema updates
+   disabled. Reconcile and inspect the protected old revision before any
+   schema change. Keep the approved rollback ref pinned. An appliance can
+   skip an intermediate Main commit; merge order alone is not protection.
+2. Drain requests and fence writes for the backup/migration window. Keep
+   the database backup private on the authorized appliance or its approved
+   backup storage. Verify a real restore into an isolated copy and test old
+   keys and routes there. A file checksum alone is not a restore test. Run
+   the target's migration rehearsal on the copy, not on the serving
+   database, because even a rolled-back rehearsal takes database locks.
+3. Use the single, separately authorized [suspended migration Job](../../magic-cluster/apps/ai/litellm/maintenance/migrate-v1.112.2/job.yaml)
+   with the verified target image and the documented `litellm --skip_server_startup` operation. Do
+   not put a migrator on the old Pod restart path. Require success of the
+   Job and independent database evidence before the new proxy serves with
+   schema updates disabled. Interrupted, unknown, or half-initialized state
+   must stop the transition. A fresh target-install path needs its own
+   verified one-time initialization of a positively identified empty
+   database; neither this component nor a disabled-update flag performs it.
+4. Prove normal models, keys, authorization, nonstream/stream requests and
+   the Mesh priority callback. Check the relevant existing ROUTE, KEY,
+   AUTH, MESH and CHANNEL cases on the applicable layers. A real SSO,
+   provider or Mesh-peer claim requires an appropriate fixture. For
+   rollback, require proven compatibility with the upgraded schema or
+   restore the pre-upgrade backup **with its matching protected image**.
+   Account for any writes after the backup; never silently drop them by
+   selecting an earlier Git revision.
+
+On 4 December 2026 an isolated appliance test verified 1.101.0 → 1.112.1
+with synthetic models and keys, loopback-compatible inference, SSE and the
+actual Mesh priority callback. A separate restored database served again on
+1.101.0. That test did not migrate the appliance's database or qualify a
+fresh 1.112.1 installation. The tested image is affected by
+[GHSA-mr5r-2ffj-28wp](https://github.com/BerriAI/litellm/security/advisories/GHSA-mr5r-2ffj-28wp).
+
+On 7 December 2026 a separate appliance lab qualified the signed
+[1.112.2 image](https://github.com/BerriAI/litellm/releases/tag/v1.112.2), pinned
+to the `sha256:3c608333…` multi-platform index. It verified the protected
+1.101.0 baseline, backup and actual restore to the protected old image, dry
+run, forward migration, key authorization, non-streaming and SSE requests,
+the Mesh callback with a local fixture, and one-time initialization of a
+positively empty 1.112.2 database. This did not migrate the appliance's
+serving database or establish live external-provider, SSO or remote Mesh-peer
+acceptance. The digest pin supplies the identity; qualification still requires
+the [upstream signing policy](https://github.com/BerriAI/litellm/blob/main/.github/SECURITY.md).
+
+#### Per-device approval and recovery
+
+Only an authorized host/cluster maintainer may create or change the approval
+ConfigMap `flux-system/magicstick-litellm-database-maintenance`; it is not a
+dashboard feature or a managed Git object. Use strings in `data`:
+`schemaVersion: "1"`, `stage`, `applianceUID`, `activationUID`, and the full ready
+Flux `sourceRevision`. For an existing owner also use `ownerUID`,
+`initializedDeploymentUID`, and `databasePVCUID` (the bound
+`ai/data-litellm-postgresql-0` claim). Observe each profile at the current
+owner generation before proceeding. The controller records enrollment on the
+ModuleActivation and the bound, retained PVC. Missing approval after enrollment
+leaves the selected protected profile in place. If the owner or module is lost,
+the retained volume blocks automatic reconstruction of the unguarded base.
+
+| Stage | Required state and evidence | Result |
+| --- | --- | --- |
+| `protect` | Independently verified initialized 1.101.0, exact ready owner and gateway, matching bound PVC. | Same 1.101.0 serving, with both schema guards enabled. |
+| `park-old` | Protected old version verified serving. Record `databaseSystemId`, `preMigrationSchemaSHA256` and `preMigrationLedgerSHA256` before stopping it. | Gateway scaled to zero; PostgreSQL, storage and ownership preserved; ingress fenced. |
+| `prepare-fresh` | Explicit opt-in before any LiteLLM owner, Deployment, PostgreSQL StatefulSet or retained PVC exists. The fresh ModuleActivation and source must be identifiable before reconciliation. | Gateway at zero from the start; new PostgreSQL initialized without starting LiteLLM. A normal installation that already initialized 1.101.0 uses `protect` instead. |
+| `serve-target` | Valid parked profile, Flux-owned fence, zero gateway pods, bound PVC, exact separately approved `migrationJobUID` and verified target `verifiedSchemaSHA256` and `verifiedLedgerSHA256`. Carry the original `preMigrationSchemaSHA256`, `databaseSystemId`, and, for an existing DB, the original ledger and `backupSHA256`. | 1.112.2 serves with schema updates disabled. The inlet fence is pruned with the parked profile. |
+| `resume-old-unmodified` | Only parked old, no migration Job submitted or started, same DB identity, expected original schema **and** ledger rechecked as `verifiedSchemaSHA256` and `verifiedLedgerSHA256`. Deleting a Job does not make this a valid abort. | Protected 1.101.0 serves without changing the database. |
+| `park-target`, then `restore-old` | Park the running target first, or stay parked after a failed migration. Require terminal migration Job, original archive `backupSHA256`, matching `restoredBackupSHA256`, verified original schema **and** ledger on the restored database. Preserve or explicitly reconcile writes made after the backup before restoring. | Protected 1.101.0 applies only after the actual verified restore. No downgrade from an unbacked fresh target. |
+
+Use the [migration bundle](../../magic-cluster/apps/ai/litellm/maintenance/migrate-v1.112.2/kustomization.yaml)
+outside all install graphs. Create it suspended, only on the approved device,
+with the exact live UIDs and fingerprints bound as the `litellm-db-*` pod
+template annotations. Check the Flux-owned database ingress policy and the
+migrator's limited PostgreSQL/DNS egress, that NetworkPolicy enforcement is
+effective, and that no overlapping policy, alternate service or host client
+allows unrelated database writers. Kubernetes network policies are additive;
+the presence of one policy is not proof of isolation. Verify no remaining
+gateway pod (including terminating pods), then make and actually restore a
+consistent backup into an isolated copy before allowing an upgrade job to run.
+Keep backups, identifiers and credentials on approved storage; do not attach
+them to a PR or log. A fresh job sets the `litellm-db-backup-sha256` and
+`litellm-db-source-ledger-sha256` annotations to `none`, not dummy hashes.
+
+The migration container has a **2 GiB** memory limit (1 CPU); the read-only
+PostgreSQL check remains at 128 MiB. Rehearse the rendered Job against an
+isolated restore, with its own PostgreSQL identity and credentials. Check the
+admitted Pod resources **and** the running migrator's cgroup limit
+(2,147,483,648 bytes), both container exits, and the resulting migration
+ledger. A rehearsal with different limits or just a Ready gateway is not proof.
+The source checker waits briefly for PostgreSQL to accept connections. A
+wrong database, changed fingerprints or failed authentication still stop
+the operation; the migration command itself is never retried.
+
+If the earlier 1 GiB Job was OOM-killed, keep that Job, its Pod and backup.
+Only after a verified `restore-old` and a new authorization, a maintainer may
+select `migrationAttempt: "2"` for `park-old`. Supply the retained
+`previousMigrationJobUID` and `previousRestoredBackupSHA256`, and carry them
+through this attempt. Verify the protected old gateway first. The new parking
+profile admits **only** the [separately named successor](../../magic-cluster/apps/ai/litellm/maintenance/migrate-v1.112.2-r2/kustomization.yaml);
+it never creates it. Rehearse the new, fenced backup before starting the
+successor once. Use its own Job UID, backup and new ledger for `serve-target`
+or a verified restore. Neither the old job's failure nor a second failure
+starts another migration automatically.
+
+For reproducible evidence, compute the schema fingerprint using the exact
+pinned PostgreSQL 16.4 client in the Job and SHA-256 of
+`pg_dump --schema-only --no-owner --no-acl --no-password` output. Read
+`system_identifier` from `pg_catalog.pg_control_system()`. For the ledger,
+use UTC and `DateStyle=ISO,YMD`, with `psql -X -q -A -t --no-password`
+and SHA-256 of the bytes from this read-only query:
+
+```sql
+COPY (SELECT id, migration_name, checksum, finished_at, rolled_back_at, applied_steps_count
+      FROM public."_prisma_migrations" ORDER BY id COLLATE "C")
+TO STDOUT WITH (FORMAT csv);
+```
+
+Verify the old ledger is complete; capture the new ledger, schema, retained
+keys and routes independently before `serve-target`. The Job refuses an
+unmatched database, changed fingerprints, an incomplete old ledger, or a
+nonempty fresh database. Treat Job failure or ambiguity as stopped. Do not
+use a blind second Job, hand-edit the enrolled markers, or delete Job/pod
+evidence before the recovery decision. A general host/channel rollback to a
+Git revision older than these guards does **not** implement database recovery.
 
 ## Application defaults and regression checks
 

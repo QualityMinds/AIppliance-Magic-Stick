@@ -13,6 +13,47 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
   without waiting for the hourly fallback. Host and Kubernetes checks keep their
   existing intervals.
 
+- Prepare an opt-in standalone OpenCode pilot with local SSO, explicit user
+  grants, an exact LiteLLM model selection, and a retained workspace per
+  instance UID. Existing KubeOpenCode workspaces and routes are unchanged.
+  The terminal runs separately without credentials or network egress. The
+  instance is Ready only after the configured model and terminal are available.
+
+- Give the opt-in LiteLLM 1.112.2 database migrator 2 GiB. After a verified
+  restore from a 1 GiB out-of-memory failure, an administrator can authorize
+  one separately named attempt without deleting the failed Job or its evidence.
+
+- Update the digest-pinned Ollama runtime to 0.40.21 for CPU, NVIDIA and
+  AMD ROCm, keeping the model and hardware-diagnostic image references aligned.
+
+- Update the pinned ordinary vLLM CPU and NVIDIA images to 0.34.0. Keep
+  appliance memory budgets and the existing multi-GPU transport checks. Charge
+  NVIDIA worker startup memory before sizing the fixed KV cache. Explain and
+  reject unsupported explicit NVIDIA FP8 KV cache before starting a model;
+  leave Auto and the precision of the model weights unchanged.
+  The Qwen PLE fix is now native on NVIDIA; AMD ROCm, Intel XPU and
+  vLLM-Omni retain their separate pins.
+
+- Bring the terminal dashboard (TUI) to feature parity with the browser
+  dashboard: model editing, the complete local model form (search, presets,
+  hardware and NVIDIA cards, memory budgets, CPU offloading, advanced and
+  Realtime settings) and runtime logs; module parameters and the full instance
+  and sharing dialogs; Mesh; Kubernetes Access search and kubeconfig download;
+  Users search and paging; license request and software license texts; Settings
+  (Domains, Federated SSO, Network, Updates); Hardware (host preparation, GPU
+  sharing, shared GPU memory, engine validation); System Status (Flux, routes,
+  model cache, regression tests); and Computer power. All actions use the
+  existing API and the browser's confirmations, including typed computer names.
+  Downloads are saved as new local files and copies use the terminal clipboard.
+
+- Save downloads to and import files from a USB stick at the appliance's own
+  monitor. The host mounts FAT32/exFAT sticks only when a signed-in console user
+  asks, for the console only and without running programs from them; it never
+  offers a disk with mounted system filesystems, swap or the EFI partition, and
+  **Safely remove** unmounts the stick. Existing installations receive it with
+  the updated host role and console image; `dashboard_console_usb_enabled: false`
+  switches it off.
+
 - Fix network trials and rollback on systems where systemd-networkd runs
   unprivileged. Netplan's generated profiles remain readable by the network
   backend; saved network settings and credentials remain private.

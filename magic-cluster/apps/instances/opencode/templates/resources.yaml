@@ -1,0 +1,371 @@
+{{- $instance := required "instance is required" .Values.instance -}}
+{{- $name := required "instance.name is required" $instance.name -}}
+{{- $uid := required "instance.uid is required" $instance.uid -}}
+{{- $host := required "instance.localHost is required" $instance.localHost -}}
+{{- if not (and (regexMatch "^opencode-[a-z0-9]([a-z0-9-]*[a-z0-9])?$" $name) (le (len $name) 53) (regexMatch "^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$" $uid) (regexMatch "^[a-z0-9-]+[.]code[.]([a-z0-9-]+[.])+local$" $host) (eq $instance.namespace "ai")) -}}
+{{- fail "OpenCode requires its own instance UID, local .code host and ai namespace" -}}
+{{- end -}}
+{{- $values := default dict $instance.values -}}
+{{- $model := required "Select a deployed chat model" $values.model -}}
+{{- $key := required "OpenCode requires an instance LiteLLM key reference" $instance.litellmKey -}}
+{{- if or (ne $key.name (printf "%s-litellm" $name)) (ne $key.key "LITELLM_API_KEY") -}}
+{{- fail "OpenCode requires its own LiteLLM key" -}}
+{{- end -}}
+{{- $storage := dig "storage" "size" "5Gi" $values -}}
+{{- if not (regexMatch "^[1-9][0-9]{0,2}Gi$" $storage) -}}
+{{- fail "OpenCode storage must be a positive Gi quantity (maximum 999Gi)" -}}
+{{- end -}}
+{{- $lock := .Files.Get "files/images.json" | fromJson -}}
+{{- $claim := printf "%s-%s-data" ($name | trunc 25 | trimSuffix "-") ($uid | replace "-" "") -}}
+{{- $configName := printf "%s-config" $name -}}
+{{- $terminalName := printf "%s-terminal" $name -}}
+{{- $labels := dict "app.kubernetes.io/name" "opencode" "app.kubernetes.io/instance" $name "appliance.magicstick.dev/owner-uid" $uid -}}
+{{- $serverLabels := merge (dict "appliance.magicstick.dev/opencode-role" "server") $labels -}}
+{{- $terminalLabels := merge (dict "appliance.magicstick.dev/opencode-role" "terminal") $labels -}}
+{{- $selected := dict "modelID" $model "name" $model -}}
+{{- $providerId := "magicstick-litellm" -}}
+{{- $provider := dict "name" "Magic Stick LiteLLM" "env" (list "LITELLM_API_KEY") "package" "@opencode/ai/providers/openai-compatible" "settings" (dict "baseURL" "http://litellm.ai.svc.cluster.local:4000/v1") "models" (dict "coding" $selected) -}}
+{{- $policies := list (dict "action" "provider.use" "resource" "*" "effect" "deny") (dict "action" "provider.use" "resource" $providerId "effect" "allow") -}}
+{{- range (list "integration.connect" "integration.use" "plugin.use" "mcp.use" "websearch.use" "experimental.server.pair") -}}
+{{- $policies = append $policies (dict "action" . "resource" "*" "effect" "deny") -}}
+{{- end -}}
+{{- $policies = append $policies (dict "action" "integration.use" "resource" $providerId "effect" "allow") -}}
+{{- range (list "shell:*" "external_directory:*" "webfetch:*" "code:*") -}}
+{{- $policies = append $policies (dict "action" "tool.use" "resource" . "effect" "deny") -}}
+{{- end -}}
+{{- $config := dict "providers" (dict $providerId $provider) "model" (printf "%s/coding" $providerId) "update" "disable" "share" "disabled" "automations" false "policies" $policies -}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $claim }}
+  namespace: ai
+  annotations:
+    helm.sh/resource-policy: keep
+  labels: {{ $labels | toJson }}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: {{ $storage | quote }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $configName }}
+  namespace: ai
+  labels: {{ $labels | toJson }}
+data:
+  opencode.json: {{ $config | toJson | quote }}
+  nginx.conf: |-
+{{ .Files.Get "files/nginx.conf" | replace "@@HOST_REGEX@@" ($host | replace "." "[.]") | replace "@@HOST@@" $host | replace "@@TERMINAL@@" $terminalName | nindent 4 }}
+  prepare.sh: |-
+{{ .Files.Get "files/prepare.sh" | nindent 4 }}
+  start.sh: |-
+{{ .Files.Get "files/start.sh" | nindent 4 }}
+  ready.sh: |-
+{{ .Files.Get "files/ready.sh" | nindent 4 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  namespace: ai
+  labels: {{ $labels | toJson }}
+spec:
+  podSelector:
+    matchLabels: {{ $serverLabels | toJson }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-namespace: identity-system
+              gateway.envoyproxy.io/owning-gateway-name: identity-pilot
+      ports:
+        - {protocol: TCP, port: 8080}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+          podSelector:
+            matchLabels: {k8s-app: kube-dns}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - podSelector:
+            matchLabels: {app: litellm}
+      ports:
+        - {protocol: TCP, port: 4000}
+    - to:
+        - podSelector:
+            matchLabels: {{ $terminalLabels | toJson }}
+      ports:
+        - {protocol: TCP, port: 7681}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $terminalName }}
+  namespace: ai
+  labels: {{ $labels | toJson }}
+spec:
+  podSelector:
+    matchLabels: {{ $terminalLabels | toJson }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {{ $serverLabels | toJson }}
+      ports:
+        - {protocol: TCP, port: 7681}
+  egress: []
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: ai
+  labels: {{ $labels | toJson }}
+spec:
+  type: ClusterIP
+  selector: {{ $serverLabels | toJson }}
+  ports:
+    - {name: http, port: 4096, targetPort: proxy}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: ai
+  labels: {{ $labels | toJson }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {{ $serverLabels | toJson }}
+  template:
+    metadata:
+      labels: {{ $serverLabels | toJson }}
+      annotations:
+        appliance.magicstick.dev/litellm-key-revision: {{ $key.revision | quote }}
+        checksum/config: {{ list $config $host ((.Files.Glob "files/*").AsConfig) | toJson | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector: {kubernetes.io/os: linux}
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - {key: kubernetes.io/arch, operator: In, values: [amd64, arm64]}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: prepare
+          image: {{ $lock.opencode.image | quote }}
+          command: [/bin/sh, /bootstrap/prepare.sh]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          resources:
+            requests: {cpu: 20m, memory: 16Mi}
+            limits: {cpu: 200m, memory: 64Mi}
+          volumeMounts:
+            - {name: data, mountPath: /state}
+            - {name: scripts, mountPath: /bootstrap, readOnly: true}
+            - {name: native-auth, mountPath: /run/opencode-native}
+            - {name: proxy-auth, mountPath: /run/opencode-proxy}
+      containers:
+        - name: opencode
+          image: {{ $lock.opencode.image | quote }}
+          command: [/bin/sh, /bootstrap/start.sh]
+          env:
+            - {name: HOME, value: /state/home}
+            - {name: XDG_CONFIG_HOME, value: /state/config}
+            - {name: XDG_DATA_HOME, value: /state/data}
+            - {name: XDG_STATE_HOME, value: /state/data/state}
+            - {name: XDG_CACHE_HOME, value: /tmp/cache}
+            - {name: OPENCODE_CONFIG, value: /etc/opencode/opencode.json}
+            - {name: OPENCODE_CONFIG_PROJECT_DISABLE, value: "true"}
+            - {name: OPENCODE_DISABLE_MODELS_FETCH, value: "true"}
+            - {name: OPENCODE_DISABLE_CLAUDE_CODE, value: "true"}
+            - name: LITELLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $key.name | quote }}
+                  key: LITELLM_API_KEY
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          resources:
+            requests: {cpu: 250m, memory: 384Mi}
+            limits: {cpu: "2", memory: 2Gi}
+          volumeMounts:
+            - {name: data, mountPath: /state}
+            - {name: scripts, mountPath: /bootstrap, readOnly: true}
+            - {name: opencode-config, mountPath: /etc/opencode, readOnly: true}
+            - {name: native-auth, mountPath: /run/opencode-native, readOnly: true}
+            - {name: app-tmp, mountPath: /tmp}
+        - name: proxy
+          image: {{ $lock.proxy.image | quote }}
+          command: [nginx, -c, /etc/magicstick-opencode/nginx.conf, -g, "daemon off;"]
+          env:
+            - {name: OPENCODE_LOCAL_HOST, value: {{ $host | quote }}}
+            - {name: OPENCODE_MODEL, value: {{ $model | quote }}}
+          ports:
+            - {name: proxy, containerPort: 8080}
+          securityContext:
+            runAsUser: 101
+            runAsGroup: 101
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          readinessProbe:
+            exec:
+              command: [/bin/sh, /etc/magicstick-opencode/ready.sh]
+            timeoutSeconds: 9
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 25m, memory: 32Mi}
+            limits: {cpu: 500m, memory: 128Mi}
+          volumeMounts:
+            - {name: proxy-config, mountPath: /etc/magicstick-opencode, readOnly: true}
+            - {name: proxy-auth, mountPath: /run/opencode-proxy, readOnly: true}
+            - {name: proxy-tmp, mountPath: /tmp}
+      volumes:
+        - {name: data, persistentVolumeClaim: {claimName: {{ $claim }}}}
+        - {name: native-auth, emptyDir: {medium: Memory, sizeLimit: 1Mi}}
+        - {name: proxy-auth, emptyDir: {medium: Memory, sizeLimit: 1Mi}}
+        - {name: app-tmp, emptyDir: {sizeLimit: 1Gi}}
+        - {name: proxy-tmp, emptyDir: {sizeLimit: 128Mi}}
+        - name: scripts
+          configMap:
+            name: {{ $configName }}
+            items:
+              - {key: start.sh, path: start.sh}
+              - {key: prepare.sh, path: prepare.sh}
+        - name: opencode-config
+          configMap:
+            name: {{ $configName }}
+            items:
+              - {key: opencode.json, path: opencode.json}
+        - name: proxy-config
+          configMap:
+            name: {{ $configName }}
+            items:
+              - {key: nginx.conf, path: nginx.conf}
+              - {key: ready.sh, path: ready.sh}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $terminalName }}
+  namespace: ai
+  labels: {{ $labels | toJson }}
+spec:
+  type: ClusterIP
+  selector: {{ $terminalLabels | toJson }}
+  ports:
+    - {name: terminal, port: 7681, targetPort: terminal}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $terminalName }}
+  namespace: ai
+  labels: {{ $labels | toJson }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {{ $terminalLabels | toJson }}
+  template:
+    metadata:
+      labels: {{ $terminalLabels | toJson }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      nodeSelector: {kubernetes.io/os: linux}
+      affinity:
+        # A local / ReadWriteOnce claim can be mounted in several Pods on the
+        # same node. The server initializes the workspace before this mount.
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels: {{ $serverLabels | toJson }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1000
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        # A subPath mounted too early would be created by the kubelet as root.
+        # This fixed, read-only init step waits for the server-owned workspace.
+        # The running terminal never mounts the PVC root.
+        - name: workspace-ready
+          image: {{ $lock.terminal.image | quote }}
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              i=0
+              until [ "$(stat -c '%a:%g' /state/workspace 2>/dev/null || true)" = 2770:1000 ]; do
+                i=$((i + 1))
+                [ "$i" -lt 120 ] || exit 1
+                sleep 1
+              done
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 32Mi}
+          volumeMounts:
+            - {name: workspace, mountPath: /state, readOnly: true}
+      containers:
+        - name: terminal
+          image: {{ $lock.terminal.image | quote }}
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              # Check effective groups as not every CRI supports Strict.
+              [ "$(id -u)" = 1001 ]
+              [ "$(id -G)" = 1000 ]
+              test -w /workspace
+              umask 007
+              # ttyd 1.7.7's static ARM64 build can crash on a trailing
+              # shell flag. The PTY already makes /bin/sh interactive.
+              exec /usr/bin/ttyd --port 7681 --debug 3 --base-path /terminal \
+                --writable --check-origin --max-clients 4 -- /bin/sh
+          workingDir: /workspace
+          env:
+            - {name: HOME, value: /tmp}
+          ports:
+            - {name: terminal, containerPort: 7681}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            readOnlyRootFilesystem: true
+          readinessProbe:
+            httpGet: {path: /terminal/, port: terminal}
+          resources:
+            requests: {cpu: 25m, memory: 32Mi}
+            limits: {cpu: 500m, memory: 128Mi}
+          volumeMounts:
+            - {name: workspace, mountPath: /workspace, subPath: workspace}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: workspace, persistentVolumeClaim: {claimName: {{ $claim }}}}
+        - {name: tmp, emptyDir: {sizeLimit: 128Mi}}

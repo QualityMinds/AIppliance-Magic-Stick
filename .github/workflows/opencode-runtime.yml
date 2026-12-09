@@ -1,0 +1,109 @@
+name: OpenCode isolated runtime
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/opencode-runtime.yml
+      - magic-cluster/apps/instances/opencode/**
+      - tests/fixtures/opencode_provider.cjs
+      - tests/test_opencode_native.py
+      - tests/test_opencode_service.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stock-images:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            architecture: amd64
+            k3d_sha256: 06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0
+          - runner: ubuntu-24.04-arm
+            architecture: arm64
+            k3d_sha256: 03cde5cf23e6e8e67de5a039ecf26e5b85aca82fba3e5d13dadf904cd218a250
+    runs-on: ${{ matrix.runner }}
+    name: OpenCode stock images (${{ matrix.architecture }})
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
+      - name: Verify the upstream index and native image for every component
+        env:
+          TEST_ARCH: ${{ matrix.architecture }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess
+          from pathlib import Path
+          arch = os.environ["TEST_ARCH"]
+          for name, spec in json.loads(Path("magic-cluster/apps/instances/opencode/files/images.json").read_text()).items():
+              raw = subprocess.check_output(["docker", "buildx", "imagetools", "inspect", "--raw", spec["image"]])
+              assert "sha256:" + hashlib.sha256(raw.rstrip(b"\n")).hexdigest() == spec["image"].split("@")[1], name
+              linux = [item["digest"] for item in json.loads(raw)["manifests"]
+                       if item.get("platform", {}).get("os") == "linux"
+                       and item["platform"].get("architecture") == arch]
+              assert linux == [spec[f"linux/{arch}"]], name
+          PY
+      # This short-lived artifact is the unmodified public upstream OCI image,
+      # for the same local tests when the developer network cannot pull GHCR.
+      - name: Export the stock OpenCode OCI for ARM64 Rancher reproduction
+        if: matrix.architecture == 'arm64' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        run: |
+          image=$(jq -er '.opencode.image' magic-cluster/apps/instances/opencode/files/images.json)
+          curl --fail --silent --show-error --location \
+            https://github.com/regclient/regclient/releases/download/v0.12.0/regctl-linux-arm64 \
+            --output "$RUNNER_TEMP/regctl"
+          printf '%s  %s\n' e9fff169d2e659241f04d385306d1c2bf057d2e0de607367c9f7506c9787014d "$RUNNER_TEMP/regctl" | sha256sum --check
+          chmod 0755 "$RUNNER_TEMP/regctl"
+          # Do not let a single-platform Docker image store flatten the
+          # upstream index. Keep the public original and every descriptor.
+          "$RUNNER_TEMP/regctl" image export --name "${image%@*}" "$image" "$RUNNER_TEMP/opencode-official-arm64.tar"
+          digest=${image##*@}
+          tar -xOf "$RUNNER_TEMP/opencode-official-arm64.tar" index.json | jq -e --arg digest "$digest" 'any(.manifests[]; .digest == $digest)'
+          tar -xOf "$RUNNER_TEMP/opencode-official-arm64.tar" "blobs/sha256/${digest#sha256:}" | sha256sum | grep -q "^${digest#sha256:} "
+          sha256sum "$RUNNER_TEMP/opencode-official-arm64.tar" | cut -d' ' -f1 > "$RUNNER_TEMP/opencode-official-arm64.sha256"
+      - uses: actions/upload-artifact@v4
+        if: matrix.architecture == 'arm64' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          name: opencode-official-arm64
+          path: ${{ runner.temp }}/opencode-official-arm64.*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+      - name: Start a disposable local K3s with NetworkPolicy and PVC support
+        env:
+          TEST_ARCH: ${{ matrix.architecture }}
+          K3D_SHA256: ${{ matrix.k3d_sha256 }}
+        run: |
+          curl --fail --silent --show-error --location \
+            "https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-$TEST_ARCH" \
+            --output "$RUNNER_TEMP/k3d"
+          printf '%s  %s\n' "$K3D_SHA256" "$RUNNER_TEMP/k3d" | sha256sum --check
+          chmod 0755 "$RUNNER_TEMP/k3d"
+          "$RUNNER_TEMP/k3d" cluster create magicstick-opencode --image rancher/k3s:v1.36.4-k3s1 \
+            --api-port 127.0.0.1:6558 --k3s-arg="--disable=traefik@server:*" \
+            --kubeconfig-update-default=false --kubeconfig-switch-context=false --wait
+          "$RUNNER_TEMP/k3d" kubeconfig get magicstick-opencode > "$RUNNER_TEMP/opencode-kubeconfig.yaml"
+          chmod 0600 "$RUNNER_TEMP/opencode-kubeconfig.yaml"
+          printf 'KUBECONFIG=%s\n' "$RUNNER_TEMP/opencode-kubeconfig.yaml" >> "$GITHUB_ENV"
+      - name: Verify the selected model stream, separate terminal, lifecycle and storage with stock images
+        env:
+          MAGICSTICK_TEST_OPENCODE_IMAGES: "1"
+          MAGICSTICK_OPENCODE_TEST_CONTEXT: k3d-magicstick-opencode
+          MAGICSTICK_TEST_ARCH: ${{ matrix.architecture }}
+        run: |
+          python3 -m pip install pyyaml websocket-client==1.9.0
+          python3 -m unittest -v tests.test_opencode_native
+      - name: Remove the disposable cluster
+        if: always()
+        run: |
+          if test -x "$RUNNER_TEMP/k3d"; then
+            "$RUNNER_TEMP/k3d" cluster delete magicstick-opencode
+          fi

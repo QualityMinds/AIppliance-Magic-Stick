@@ -54,11 +54,12 @@ For vLLM it writes `--max-model-len=<contextWindow>` into the generated KubeAI
 not change the server context size. `spec.local.maxNumSeqs` becomes
 `--max-num-seqs=<maxNumSeqs>` for vLLM and `OLLAMA_NUM_PARALLEL` for Ollama.
 
-For the reviewed vLLM 0.31.0 CPU image, the wrapper defaults the native
-`VLLM_USE_V2_MODEL_RUNNER` environment policy to `0` (MRV1). An explicitly set
-policy is preserved. Other versions, GPU execution, compiler arguments, dtype
-and RAM/KV budgets are unchanged. This changes the runtime default, not saved
-model intent or a readiness/inference deadline; see the
+The vLLM 0.34.0 CPU image uses the upstream runner; the wrapper does not inject
+the removed Runner V1 option. If an administrator explicitly set
+`VLLM_USE_V2_MODEL_RUNNER=0` for a test activation, remove that setting before
+switching images. A rollback to the reviewed 0.31.0 CPU image still defaults to
+MRV1 and preserves explicit policy. CPU-thread, RAM and KV budgets remain
+separate from the runner choice; see the
 [native CPU contract](../development/model-integration.md#ordinary-vllm-runtime-upgrades).
 
 For Ollama, the registry source tag and the Kubernetes model name are separate

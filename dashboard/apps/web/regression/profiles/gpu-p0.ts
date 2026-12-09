@@ -32,7 +32,7 @@ export const phase3Variants = {
   'p3-slot-ring':row('SLOT-01',['U','C','A','E']),
   'p3-pending-slot':row('SLOT-02',['U','C','A']),
   'p3-nvidia-multicard-slots':row('SLOT-01',['U','C','B']),
-  'p3-kv-controls':row('ENG-03',['U','C']),
+  'p3-kv-controls':row('ENG-03',['U','C','B']),
   'p3-amd-ollama':row('ENG-01',['C','A','E']),
   'p3-amd-vllm':row('ENG-01',['C','A','E']),
   'p3-nvidia-ollama':row('ENG-01',['C','A','E']),

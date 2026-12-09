@@ -287,6 +287,7 @@ export interface InstanceAccessState {
   sharing: InstanceSharing;
   authentication: string;
   guardReady: boolean;
+  usersOnly?: boolean;
   principals?: {users: SharingPrincipal[]; groups: SharingPrincipal[]};
 }
 
@@ -325,6 +326,10 @@ export interface KvCacheOption {
   label: string;
   description?: string;
   relativeSize?: number;
+  /** Verdict for automatic placement, or the exact selected cards below. An empty reason is not an inference guarantee. */
+  unavailableReason?: string;
+  unknownSelectionReason?: string;
+  deviceChecks?: Array<NvidiaGpuSelection & {unavailableReason: string}>;
 }
 
 /** Corroborated driver capacity, not proof of an engine allocation or RAM protection. */

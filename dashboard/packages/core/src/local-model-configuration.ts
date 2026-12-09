@@ -1,8 +1,18 @@
 import type {
-  CpuResources, LocalModelConfigurationPolicy, LocalModelDraft, ModelActivation,
+  CpuResources, KvCacheOption, LocalModelConfigurationPolicy, LocalModelDraft, ModelActivation,
   ModelsPayload, NvidiaGpuSelection, RealtimeDevice, RealtimeProfile, VllmConfiguration,
 } from '@magicstick/dashboard-contracts';
 import {safeModelName} from './index.ts';
+
+/** Present API decisions; the client never infers compute capability from a GPU name. */
+export function selectedKvCacheOptions(options: readonly KvCacheOption[], cards: readonly NvidiaGpuSelection[] = []): KvCacheOption[] {
+  return options.map(option => {
+    if (!option.deviceChecks || !cards.length) return option;
+    const reasons = cards.map(card => option.deviceChecks!.find(d => d.uuid === card.uuid &&
+      d.nodeUid === card.nodeUid && d.nodeName === card.nodeName)?.unavailableReason ?? option.unknownSelectionReason ?? 'GPU capability is unknown. Use Auto.');
+    return {...option, unavailableReason: reasons.find(Boolean) ?? ''};
+  });
+}
 
 const record = (value: unknown): Record<string, unknown> => value && typeof value === 'object' && !Array.isArray(value)
   ? value as Record<string, unknown> : {};
