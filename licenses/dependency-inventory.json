@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "b05955fb6880770903b6ada6e0ab922239ce01814f4c7978122adae839fcf0e9",
+  "deploymentReferencesSha256": "7d8c3b2eef400d51496b56a8f772f7e73de04d740b63e48b1e5e4531f3e8fa40",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2618,7 +2618,7 @@
     {
       "file": "magic-cluster/apps/dashboard/api-deployment.yaml",
       "line": 35,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-ffb077a166a4c5f024f9f952c96412f31bb2eb32@sha256:40b5100a5b94400a9943342a42bdefc8698e035780a1a09f9578c82f9cd30a2c"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-76614a1e3b6e834a6d4c808e7db30985c2afce01@sha256:8bcc31d5b38c8324f9be3239b2b3177d3a0e5ff8fae800eb0969e962f1b91d37"
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
@@ -2638,7 +2638,7 @@
     {
       "file": "magic-cluster/apps/dashboard/deployment.yaml",
       "line": 32,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-ffb077a166a4c5f024f9f952c96412f31bb2eb32@sha256:4e1ff20e94fa992e945bb3d903fd54efa0bdcd7245dd2716264631fd2f996508"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-76614a1e3b6e834a6d4c808e7db30985c2afce01@sha256:b725a6e5f9d1c657045844a9696cfe66a89c0e62341c326e96a294e1606cdcde"
     },
     {
       "file": "magic-cluster/apps/dashboard/test_regression_api.py",
@@ -2888,7 +2888,7 @@
     {
       "file": "magic-cluster/apps/regression/runtime.yaml",
       "line": 9,
-      "reference": "image: \"ghcr.io/qualityminds/magicstick-regression:sha-ffb077a166a4c5f024f9f952c96412f31bb2eb32@sha256:51f656da227a5dbca8ba9d95875412aceacec2d18384e02d5e208c7220acf77a\""
+      "reference": "image: \"ghcr.io/qualityminds/magicstick-regression:sha-76614a1e3b6e834a6d4c808e7db30985c2afce01@sha256:255a3d40545e0aa9ee1a8dcd6ca29380be0eb7475087bf49c37a2953de86f2c0\""
     },
     {
       "file": "magic-cluster/platform/ai/agent-sandbox/gitrepository.yaml",
@@ -3322,7 +3322,7 @@
     },
     {
       "file": "magic-cluster/platform/identity/tests/gateway_policy_contract.py",
-      "line": 455,
+      "line": 457,
       "reference": "'pip install --disable-pip-version-check grpcio==1.76.0 protobuf==6.33.6 xds-protos==1.76.0 >/dev/null 2>&1; exec python /code/server.py'],"
     },
     {
