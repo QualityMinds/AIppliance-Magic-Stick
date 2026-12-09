@@ -63,7 +63,6 @@ class CallbackGateTests(unittest.TestCase):
         paths = ["magic-cluster/platform/identity/callback-gate-policy.yaml",
                  "magic-cluster/apps/dashboard/callback-gate-policy.yaml",
                  "magic-cluster/apps/ai/anything-llm/base/callback-gate-policy.yaml",
-                 "magic-cluster/apps/ai/kubeopencode/base/callback-gate-policy.yaml",
                  "magic-cluster/apps/ai/litellm/base/callback-gate-policy.yaml"]
         for path in paths:
             with self.subTest(path=path):

@@ -36,9 +36,7 @@ OPENCLAW_SMALL_CONTEXT_KEEP_RECENT_MAX_TOKENS = 4096
 OPENCLAW_DEFAULT_KEEP_RECENT_TOKENS = 20000
 OPENCLAW_TOOLS_PROFILE = "coding"
 RESTART_CONSUMERS = os.environ.get("CONSUMER_RESTART_ENABLED", "true").lower() == "true"
-SYNC_AGENT_TEMPLATES = os.environ.get("AGENT_TEMPLATE_SYNC_ENABLED", "true").lower() == "true"
-AGENT_TEMPLATE_NAMES = [name.strip() for name in os.environ.get("AGENT_TEMPLATE_NAMES", "litellm-default").split(",") if name.strip()]
-AGENT_TEMPLATE_APPINSTANCE_LABEL = "appliance.magicstick.dev/appinstance"
+APPINSTANCE_LABEL = "appliance.magicstick.dev/appinstance"
 PREFERRED_MODEL_ANNOTATION = "ai-appliance.io/preferred-model"
 CONSUMER_ANNOTATION = "ai-appliance.io/model-catalog-consumer"
 CATALOG_HASH_ANNOTATION = "ai-appliance.io/catalog-hash"
@@ -65,16 +63,6 @@ def utc_now():
 
 def json_dumps(value):
     return json.dumps(value, indent=2, sort_keys=True) + "\n"
-
-
-def deep_merge(base, overlay):
-    result = dict(base)
-    for key, value in overlay.items():
-        if isinstance(value, dict) and isinstance(result.get(key), dict):
-            result[key] = deep_merge(result[key], value)
-        else:
-            result[key] = value
-    return result
 
 
 def k8s_token():
@@ -1005,98 +993,11 @@ def write_catalog(data, catalog_hash):
     return True
 
 
-def agent_template_model(model):
-    return opencode_model(model)
-
-
-def managed_agent_template_names():
-    path = path_with_query(
-        f"/apis/kubeopencode.io/v1alpha1/namespaces/{NAMESPACE}/agenttemplates",
-        {"labelSelector": AGENT_TEMPLATE_APPINSTANCE_LABEL},
-    )
-    try:
-        templates = k8s_request("GET", path).get("items") or []
-    except RuntimeError as error:
-        if " returned 404:" not in str(error):
-            log("managed AgentTemplate discovery failed: " + str(error))
-        return []
-    return [
-        (template.get("metadata") or {}).get("name")
-        for template in templates
-        if (template.get("metadata") or {}).get("name")
-    ]
-
-
-def sync_agent_templates(data):
-    if not SYNC_AGENT_TEMPLATES or not AGENT_TEMPLATE_NAMES:
-        return
-    chat_catalog = json.loads(data.get("chat-models.json") or "{}")
-    chat_models = chat_catalog.get("models") or []
-    default_chat = chat_catalog.get("defaultModel") or ""
-    if not chat_models or not default_chat:
-        log("skipping AgentTemplate sync because the chat catalog is empty")
-        return
-
-    template_models = {model["id"]: agent_template_model(model) for model in chat_models}
-    patch = {
-        "spec": {
-            "config": {
-                "provider": {
-                    "litellm": {
-                        "models": template_models,
-                    },
-                },
-            },
-        },
-    }
-    managed_names = set(managed_agent_template_names())
-    template_names = list(dict.fromkeys(AGENT_TEMPLATE_NAMES + sorted(managed_names)))
-    for name in template_names:
-        path = f"/apis/kubeopencode.io/v1alpha1/namespaces/{NAMESPACE}/agenttemplates/{name}"
-        try:
-            existing = k8s_request("GET", path)
-        except RuntimeError as error:
-            if " returned 404:" in str(error):
-                log("AgentTemplate " + name + " is not available yet")
-                continue
-            log("AgentTemplate sync failed for " + name + ": " + str(error))
-            continue
-        updated = deep_merge(copy.deepcopy(existing), patch)
-        config = updated["spec"]["config"]
-        # Replace the model list so withdrawn routes disappear. Preserve the
-        # provider's URL/authentication and the AppInstance's selected models.
-        config["provider"]["litellm"]["models"] = template_models
-        instance_managed = name in managed_names or AGENT_TEMPLATE_APPINSTANCE_LABEL in (
-            (existing.get("metadata") or {}).get("labels") or {}
-        )
-        if not instance_managed:
-            config["model"] = "litellm/" + default_chat
-            config["small_model"] = "litellm/" + default_chat
-        else:
-            if not config.get("model") or config["model"] == "litellm/CHANGEME_MODEL":
-                config["model"] = "litellm/" + default_chat
-            if not config.get("small_model") or config["small_model"] == "litellm/CHANGEME_MODEL":
-                config["small_model"] = config["model"]
-        annotations = updated["spec"].setdefault("podSpec", {}).setdefault("annotations", {})
-        annotations[CATALOG_HASH_ANNOTATION] = hashlib.sha256(
-            json.dumps(config, sort_keys=True).encode("utf-8")
-        ).hexdigest()[:16]
-        if updated["spec"] == existing.get("spec"):
-            continue
-        updated.pop("status", None)
-        (updated.get("metadata") or {}).pop("managedFields", None)
-        try:
-            k8s_request("PUT", path, updated)
-            log("synced AgentTemplate " + name + " with " + str(len(template_models)) + " chat models")
-        except RuntimeError as error:
-            log("AgentTemplate update failed for " + name + ": " + str(error))
-
-
 def sync_openclaw_instances(data):
     """Publish per-instance defaults without giving the catalog CR write access."""
     path = path_with_query(
         f"/apis/openclaw.rocks/v1alpha1/namespaces/{NAMESPACE}/openclawinstances",
-        {"labelSelector": AGENT_TEMPLATE_APPINSTANCE_LABEL},
+        {"labelSelector": APPINSTANCE_LABEL},
     )
     try:
         instances = k8s_request("GET", path).get("items") or []
@@ -1142,7 +1043,7 @@ def sync_openclaw_instances(data):
             continue
         labels = dict(existing_meta.get("labels") or {})
         labels.update({"app.kubernetes.io/managed-by": "ai-model-catalog-controller",
-                       AGENT_TEMPLATE_APPINSTANCE_LABEL: name})
+                       APPINSTANCE_LABEL: name})
         desired = {"apiVersion": "v1", "kind": "ConfigMap", "metadata": {
             "name": config_name, "namespace": NAMESPACE,
             "labels": labels,
@@ -1198,7 +1099,6 @@ def reconcile_once():
     data, catalog_hash = build_catalog(litellm_models)
     changed = write_catalog(data, catalog_hash)
     sync_openclaw_instances(data)
-    sync_agent_templates(data)
     if changed:
         log("published model catalog hash " + catalog_hash)
         restart_consumers()

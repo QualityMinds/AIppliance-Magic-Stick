@@ -11,8 +11,6 @@ The controller reads these deployment variables:
 | `CATALOG_POLL_SECONDS` | `30` | Retry delay after reconciliation errors. |
 | `CATALOG_WATCH_SECONDS` | `15` | Watch timeout for model and external model changes. |
 | `CONSUMER_RESTART_ENABLED` | `true` | Delete known consumer pods after catalog changes. |
-| `AGENT_TEMPLATE_SYNC_ENABLED` | `true` | Patch configured KubeOpenCode AgentTemplates. |
-| `AGENT_TEMPLATE_NAMES` | `litellm-default` | Comma-separated AgentTemplate names to update. |
 | `OPENCODE_DEFAULT_CONTEXT_TOKENS` | `8192` | Conservative planning context when a model exposes no positive limit. |
 | `OPENCODE_DEFAULT_OUTPUT_TOKENS` | `2048` | Unknown output budget, capped at one quarter of context. |
 | `PAPERCLIP_OPENCODE_MAX_OUTPUT_TOKENS` | `4096` | Maximum Paperclip OpenCode output budget; at least three quarters of each model context remains available for agent instructions, tool results, and conversation state. |
@@ -113,7 +111,7 @@ and consumer refresh path. Context and output budgets retain their existing rule
 | Consumer | Native capability fields |
 |---|---|
 | OpenClaw | `reasoning`, `input`, and `compat.supportsTools` per model. |
-| KubeOpenCode / Paperclip OpenCode | `tool_call`, `reasoning`, and `modalities.input/output` per model. |
+| Paperclip OpenCode | `tool_call`, `reasoning`, and `modalities.input/output` per model. |
 | Hermes | `model_overrides` for the runtime `custom` provider and named `custom:litellm` profile; `supports_vision` also reaches provider-model image routing. The instance chart receives its selected model's metadata through the generic application catalog. |
 | Pi | Native `reasoning` and `input`; the selected model's explicit tool denial uses the native `--no-tools` launch flag. Unknown image/reasoning support uses conservative Pi defaults because its schema requires concrete values. |
 
@@ -239,20 +237,6 @@ Current consumers include:
   not establish a model's physical capacity or tool-calling support. Per-model
   compaction budgets remain within the same context. The API key is resolved from
   `LITELLM_API_KEY`, and catalog changes use the existing consumer-restart path.
-- Dashboard-created KubeOpenCode `AppInstance` resources are reconciled as Flux
-  HelmReleases; the instance chart renders `AgentTemplate` and `Agent`
-  resources.
-- KubeOpenCode `AgentTemplate/litellm-default` and every Magic Stick-managed
-  AppInstance template are patched with generated LiteLLM chat models and their
-  OpenCode context/output limits. Withdrawn routes are removed from the provider
-  list. The shared `litellm-default` template follows the global default; instance
-  `model` and `small_model` choices are retained, including unavailable choices.
-  Empty or initial placeholder selections are filled once. Provider connection
-  settings and unrelated Pod settings are preserved. A hash in
-  `podSpec.annotations["ai-appliance.io/catalog-hash"]` triggers a native rolling
-  update when the effective configuration changes. KubeOpenCode 0.1.9 and its
-  updated CRDs are required for this annotation field. Unmanaged templates are
-  left unchanged.
 
 The OpenCode fallback budgets also apply to Paperclip's generated provider map,
 before its additional context headroom is applied. These defaults do not prove

@@ -80,8 +80,8 @@ class KeycloakReadinessLoadTests(unittest.TestCase):
                 entries, owners = [], {}
                 for number in range(65):
                     short = f"x{number:02d}"
-                    application = "kubeopencode" if number == 64 else "a"
-                    host_label = "oc" if application == "kubeopencode" else application
+                    application = "workspace" if number == 64 else "a"
+                    host_label = "work" if application == "workspace" else application
                     owner_name = application + "-" + short
                     uid = str(uuid.uuid5(uuid.NAMESPACE_DNS, owner_name))
                     owners[owner_name] = {"metadata": {"name": owner_name, "uid": uid},
@@ -104,7 +104,7 @@ class KeycloakReadinessLoadTests(unittest.TestCase):
                 def resource(path):
                     if path == setup.APP_CATALOG_PATH:
                         return {"data": {"applications.json": json.dumps({"applications": {
-                            "a": {}, "kubeopencode": {"route": {"hostnameLabel": "oc"}}}})}}
+                            "a": {}, "workspace": {"route": {"hostnameLabel": "work"}}}})}}
                     if path.endswith('/httproutes'):
                         return {'items': routes}
                     if path.endswith('/securitypolicies'):
@@ -149,8 +149,8 @@ class KeycloakReadinessLoadTests(unittest.TestCase):
                       patch.object(setup, "kube_request", side_effect=patch_status)):
                     setup.sync_oidc_callbacks()
                     self.assertEqual(probe("x00.a.fixture.local"), 204)
-                    self.assertEqual(probe("x64.oc.fixture.local"), 204)
-                    self.assertEqual(probe("x64.kubeopencode.fixture.local"), 503)
+                    self.assertEqual(probe("x64.work.fixture.local"), 204)
+                    self.assertEqual(probe("x64.workspace.fixture.local"), 503)
 
                     # Exercise the whole production gRPC -> HTTP -> Gateway
                     # observation -> real Keycloak path. The older lower-layer
@@ -288,12 +288,12 @@ class KeycloakReadinessLoadTests(unittest.TestCase):
                             futures = [pool.submit(probe, f"x{i:02d}.a.fixture.local") for i in range(64)]
                             try:
                                 self.assertTrue(ready64.wait(25), "64 distinct live Keycloak checks did not overlap")
-                                self.assertEqual(probe("x64.oc.fixture.local"), 503)
+                                self.assertEqual(probe("x64.work.fixture.local"), 503)
                             finally:
                                 release.set()
                             results = [f.result() for f in futures]
                         self.assertEqual(results, [204] * 64)
-                    self.assertEqual(probe("x64.oc.fixture.local"), 204)
+                    self.assertEqual(probe("x64.work.fixture.local"), 204)
                     print("Real Keycloak readiness: 64 same-host coalesced; 64 distinct allowed; 65th 503 then 204")
             finally:
                 if http:

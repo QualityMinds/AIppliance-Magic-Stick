@@ -51,7 +51,7 @@ for their type because their provider metadata may not be available.
 
 This task describes what the deployed model serves. Choose which of the ready
 models an application uses in that application's configuration; see
-[AnythingLLM model selection](../applications.md#openclaw-kubeopencode-and-anythingllm).
+[AnythingLLM model selection](../applications.md#openclaw-and-anythingllm).
 
 Choose a model artifact that fits the selected engine, then review context length
 and concurrency. Long contexts and simultaneous requests increase runtime memory.

@@ -44,11 +44,8 @@
   [shared model catalog](../reference/model-catalog.md#model-capabilities) and
   native agent configurations, including explicit unsupported capabilities.
 - Create applications from the service catalog and grant access to specific users or groups.
-- Keep separate OpenClaw and KubeOpenCode model choices while sharing the common
-  model catalog. Catalog updates preserve each instance's selection.
-- Open unmodified upstream OpenCode instances through `<name>.oc.<domain>`;
-  their HTTPS address, SSO callback and local certificate stay aligned without
-  a custom OpenCode image or a per-browser server setting.
+- Keep each application's chosen model while using the shared model catalog.
+  Catalog updates do not select a replacement for an unavailable model.
 - Choose separate initial chat and embedding models for AnythingLLM in
   **Services → Configure**, or use the catalog defaults. Retain its own model
   preferences across restarts. Existing installations need the
@@ -65,8 +62,8 @@
   from **Services**, with a browser terminal, model selection, SSO access controls,
   and persistent workspaces and sessions.
 - The standalone [OpenCode pilot](../user-guide/applications.md#opencode-pilot)
-  uses a selected model and an isolated terminal with local SSO, without
-  changing existing KubeOpenCode workspaces.
+  uses a selected model and an isolated terminal with local SSO at
+  `<name>.code.<local-domain>`.
 - Share running local chat models through the opt-in Private Mesh module.
 - Manage local users, GPU allocation, host networking, model cache and Ubuntu updates.
 - [Plug in Ethernet after Wi-Fi setup](../administration/network.md) on a new

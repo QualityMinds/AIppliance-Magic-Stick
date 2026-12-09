@@ -57,7 +57,7 @@ configured `AppInstance` resources.
    Native Authorization must remain valid for its own application, and invalid
    native credentials must never be removed to obtain trusted access. Use
    `route.hostnameLabel` only when the application needs a different single
-   DNS label in its instance URLs (KubeOpenCode uses `oc`). This changes access
+   DNS label in its instance URLs (OpenCode uses `code`). This changes access
    addresses, not resource names or workload identity. Keep certificate names
    and the setup reconciler's catalog-derived callback validation aligned.
    Set `requestTimeout: "0s"` for routes that require unbounded streaming or

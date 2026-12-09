@@ -101,6 +101,27 @@ request for every engine you depend on. A disconnected server can reconcile when
 it returns only if its configured source includes the change; no offline rollout
 is claimed until live state is checked.
 
+## Retire KubeOpenCode before upgrading
+
+Standalone [OpenCode](../user-guide/applications.md#opencode-pilot) replaces
+KubeOpenCode, but it does not migrate its jobs, configuration, workspaces or
+sessions. Before changing to a revision that removes the old integration:
+
+1. Stay on the current revision. Export anything you need from the legacy
+   console and take a recoverable backup of its workspace data.
+2. In **Services**, remove each old KubeOpenCode instance through its normal
+   removal action. Stopping an instance is not enough. Wait until its release,
+   routes and instance keys have been removed.
+3. Disable KubeOpenCode and wait for its Flux resources and operator release
+   to be removed. Remove any saved KubeOpenCode instance or enabled module
+   declarations in separately managed GitOps sources before upgrading.
+4. Retry the normal managed software update. Its preflight checks that the
+   old service is gone; it never deletes a workload, PVC or CRD.
+
+New OpenCode workspaces use the `<name>.code.<local-domain>` address, selected-user
+SSO access and a new volume. Old `.oc` URLs are not redirected, and reusing a name
+does not attach old storage. Keep the backup until you no longer need it.
+
 ## AnythingLLM persistent settings migration
 
 The update to AnythingLLM 1.17.0 persists its native `/app/server/.env` file as

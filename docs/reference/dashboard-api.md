@@ -112,7 +112,7 @@ The dashboard may:
   administrator and the `federated-sso` entitlement permit it
 
 The dashboard must not replace the Magic Stick Operator, Flux, OpenClaw, Hermes,
-Paperclip, KubeOpenCode, KubeAI, LiteLLM, or direct app instance reconcilers.
+Paperclip, KubeAI, LiteLLM, or direct app instance reconcilers.
 
 ## Backend API
 

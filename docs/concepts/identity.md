@@ -6,8 +6,8 @@ login before a protected HTTP route reaches an application. The appliance can
 therefore authenticate users while fully disconnected from cloud services.
 
 Envoy Gateway is the only installed application gateway. The dashboard, all
-operator-managed AppInstances, LiteLLM, AnythingLLM, and the KubeOpenCode
-server use authenticated Gateway API resources. The bundled installation
+operator-managed AppInstances, LiteLLM and AnythingLLM use Gateway API
+resources and their configured access controls. The bundled installation
 contains no application `Ingress` resources.
 
 ## Target Architecture
@@ -222,7 +222,7 @@ The current implementation provides:
   mDNS-published `api.<mDNS-domain>` route used by the CLI and TUI
 - a confidential `magicstick-console` service-account client for automatic
   sign-in of the attached monitor, with an administrator-controlled access level
-- protected local and public routes for LiteLLM, AnythingLLM, and KubeOpenCode
+- protected local and public routes for LiteLLM and AnythingLLM
   with a minimum `magicstick-user` role
 - LiteLLM-specific OIDC token forwarding disabled after edge authorization, so
   its UI and API retain their own virtual-key `Authorization` header

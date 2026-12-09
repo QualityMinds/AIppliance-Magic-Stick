@@ -20,7 +20,6 @@ class StreamingGatewayTimeoutTests(unittest.TestCase):
     def test_static_ai_application_routes_disable_request_timeout(self):
         cases = {
             "anything-llm": "static-anything-llm",
-            "kubeopencode": "static-kubeopencode",
             "litellm": "static-litellm",
         }
 
@@ -37,7 +36,6 @@ class StreamingGatewayTimeoutTests(unittest.TestCase):
     def test_static_ai_callback_routes_keep_default_timeout(self):
         cases = {
             "anything-llm": "static-anything-llm",
-            "kubeopencode": "static-kubeopencode",
             "litellm": "static-litellm",
         }
 

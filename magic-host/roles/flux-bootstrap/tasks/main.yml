@@ -59,6 +59,18 @@
   delay: "{{ flux_k8s_ready_delay_seconds | int }}"
   until: k8s_apiserver_apis.rc == 0
 
+- name: Check that the retired service has been removed on the running revision
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - "{{ role_path }}/files/retired_service_preflight.py"
+      - --kubectl
+      - "{{ flux_kubectl_binary }}"
+      - "--subcommand={{ flux_kubectl_subcommand }}"
+      - --kubeconfig
+      - "{{ flux_kubeconfig_path }}"
+  changed_when: false
+
 - name: Migrate legacy setup rollout strategy before Flux server-side apply
   ansible.builtin.command:
     argv:

@@ -488,7 +488,7 @@ capacity gap between the 2B and 9B presets. `qwen3827b` retains its validated
 single-NVIDIA-GPU AWQ default and adds official FP8 and BF16 alternatives.
 Selecting a preset and artifact fills its target-specific context, output-token,
 concurrency, memory, and runtime values before the activation is submitted. The
-model catalog propagates consumer limits into managed KubeOpenCode templates.
+model catalog propagates known context and output limits to supported consumers.
 
 The default dashboard is GPU-neutral. External models do not require or activate
 GPU or KubeAI modules. CPU model creation remains available without any GPU

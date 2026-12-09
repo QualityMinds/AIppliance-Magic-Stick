@@ -175,7 +175,7 @@ class EdgeNavigationPolicyTests(unittest.TestCase):
     def test_all_static_session_guards_forward_only_the_bounded_navigation_hints(self):
         root = Path(__file__).resolve().parents[3]
         paths = ["magic-cluster/platform/identity/security-policy.yaml", "magic-cluster/apps/dashboard/gateway.yaml"]
-        paths += ["magic-cluster/apps/ai/" + app + "/base/gateway.yaml" for app in ("anything-llm", "kubeopencode", "litellm")]
+        paths += ["magic-cluster/apps/ai/" + app + "/base/gateway.yaml" for app in ("anything-llm", "litellm")]
         checked = 0
         for path in paths:
             for item in yaml.safe_load_all((root / path).read_text()):
@@ -186,7 +186,7 @@ class EdgeNavigationPolicyTests(unittest.TestCase):
                     self.assertIs(guard.get("failOpen"), False)
                     self.assertEqual(guard["headersToExtAuth"], ["Cookie", "Authorization", "Accept", "Sec-Fetch-Mode", "Sec-Fetch-Dest"])
                     checked += 1
-        self.assertEqual(checked, 9)
+        self.assertEqual(checked, 7)
 
 
 if __name__ == "__main__":

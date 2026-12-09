@@ -425,7 +425,6 @@ const openCreateInstance = (ctx: TuiContext, initialType?: string) => {
         choices: [{value: '', label: 'No deployed chat model selected', disabled: 'Select a deployed chat model.'}, ...deployedChatModels(ctx.snapshot()).map((model) => ({value: model, label: model}))],
         onChange: (value) => { draft.model = value; }});
       if (type === 'paperclip') items.push({kind: 'text', id: 'admin-email', label: 'Admin Email', value: draft.adminEmail, required: true, onChange: (value) => { draft.adminEmail = value; }});
-      if (type === 'kubeopencode') items.push({kind: 'text', id: 'template', label: 'Template', value: draft.template, required: true, onChange: (value) => { draft.template = value; }});
       items.push(
         {kind: 'choice', id: 'authentication', label: 'Access', value: draft.authentication, choices: [{value: 'sso', label: 'SSO protected'}, {value: 'none', label: 'Public without login'}],
           disabled: type === 'opencode' ? 'OpenCode requires SSO.' : undefined,
@@ -446,20 +445,18 @@ const openCreateInstance = (ctx: TuiContext, initialType?: string) => {
         ...runtimeItems('openclaw', 'OpenClaw'),
         ...runtimeItems('hermes', 'Hermes'),
       );
-      if (type !== 'kubeopencode') {
-        items.push({kind: 'toggle', id: 'configure', label: 'Configure', meta: 'Storage and runtime limits', open: state.configure, onChange: (open) => { state.configure = open; }});
-        if (state.configure) {
-          items.push({kind: 'text', id: 'storage', label: 'Storage', value: draft.storage, onChange: (value) => { draft.storage = value; }});
-          if (type === 'paperclip') items.push(
-            {kind: 'text', id: 'postgres', label: 'Postgres', value: draft.postgresStorage, onChange: (value) => { draft.postgresStorage = value; }},
-            {kind: 'number', id: 'agents', label: 'Parallel Agents', value: draft.maxAgents, min: 1, max: 10, step: 1, onChange: (value) => { draft.maxAgents = value; }},
-          );
-          if (type === 'odysseus') items.push(
-            {kind: 'text', id: 'chroma', label: 'Chroma', value: draft.chromaStorage, onChange: (value) => { draft.chromaStorage = value; }},
-            {kind: 'text', id: 'searxng', label: 'SearXNG', value: draft.searxngStorage, onChange: (value) => { draft.searxngStorage = value; }},
-            {kind: 'text', id: 'ntfy', label: 'ntfy', value: draft.ntfyStorage, onChange: (value) => { draft.ntfyStorage = value; }},
-          );
-        }
+      items.push({kind: 'toggle', id: 'configure', label: 'Configure', meta: 'Storage and runtime limits', open: state.configure, onChange: (open) => { state.configure = open; }});
+      if (state.configure) {
+        items.push({kind: 'text', id: 'storage', label: 'Storage', value: draft.storage, onChange: (value) => { draft.storage = value; }});
+        if (type === 'paperclip') items.push(
+          {kind: 'text', id: 'postgres', label: 'Postgres', value: draft.postgresStorage, onChange: (value) => { draft.postgresStorage = value; }},
+          {kind: 'number', id: 'agents', label: 'Parallel Agents', value: draft.maxAgents, min: 1, max: 10, step: 1, onChange: (value) => { draft.maxAgents = value; }},
+        );
+        if (type === 'odysseus') items.push(
+          {kind: 'text', id: 'chroma', label: 'Chroma', value: draft.chromaStorage, onChange: (value) => { draft.chromaStorage = value; }},
+          {kind: 'text', id: 'searxng', label: 'SearXNG', value: draft.searxngStorage, onChange: (value) => { draft.searxngStorage = value; }},
+          {kind: 'text', id: 'ntfy', label: 'ntfy', value: draft.ntfyStorage, onChange: (value) => { draft.ntfyStorage = value; }},
+        );
       }
       return items;
     },

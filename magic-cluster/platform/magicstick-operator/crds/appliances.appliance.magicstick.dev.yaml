@@ -187,50 +187,6 @@ spec:
                                 default: false
                               host:
                                 type: string
-                    kubeopencode:
-                      type: array
-                      items:
-                        type: object
-                        required:
-                          - name
-                        properties:
-                          name:
-                            type: string
-                            pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
-                          enabled:
-                            type: boolean
-                            default: true
-                          namespace:
-                            type: string
-                            default: ai
-                          model:
-                            type: string
-                          server:
-                            type: object
-                            properties:
-                              enabled:
-                                type: boolean
-                                default: true
-                              ingress:
-                                type: object
-                                properties:
-                                  enabled:
-                                    type: boolean
-                                    default: false
-                                  host:
-                                    type: string
-                          agentTemplates:
-                            type: array
-                            items:
-                              type: object
-                              required:
-                                - name
-                              properties:
-                                name:
-                                  type: string
-                                  pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
-                                description:
-                                  type: string
             status:
               type: object
               properties:

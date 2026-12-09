@@ -28,7 +28,6 @@ metadata; Mesh fallbacks carry order 1. Aliases do not create new KubeAI models.
   namespace `ai-system`.
 - Create, update, and remove AI Appliance managed models in LiteLLM.
 - Publish generated catalog files in `ConfigMap/ai-model-catalog`.
-- Update KubeOpenCode `AgentTemplate` resources when available.
 - Restart known model-catalog consumer pods after catalog changes.
 
 The base lives at `magic-cluster/apps/ai/model-catalog` and is included by the
@@ -42,7 +41,7 @@ public `magic-cluster/apps/ai` base.
 | `ConfigMap/ai-external-models` | Optional user-provided model definitions. The public base is empty. |
 | `ConfigMap/ai-model-catalog` | Generated catalog consumed by apps. Starts as a bootstrap placeholder. |
 | `ServiceAccount/ai-model-catalog-controller` | Runtime identity for the controller. |
-| `Role/ai-model-catalog-controller` | Allows reading models, configmaps, secrets, pods, and AgentTemplates. |
+| `Role/ai-model-catalog-controller` | Allows reading models, configmaps, secrets, and pods. |
 
 ## Reconciliation Flow
 
@@ -58,7 +57,5 @@ public `magic-cluster/apps/ai` base.
 6. It deletes stale LiteLLM models only when they were previously marked as AI
    Appliance managed.
 7. It writes generated catalog data to `ConfigMap/ai-model-catalog`.
-8. It updates configured KubeOpenCode AgentTemplates with the generated chat
-   model list.
-9. If the catalog hash changed, it deletes known consumer pods so their owning
+8. If the catalog hash changed, it deletes known consumer pods so their owning
    controllers recreate them with the new catalog.

@@ -10,12 +10,11 @@ import {readPrivate} from './private-files.ts';
 import {ownedJournalName,type JournalEntry} from './journal.ts';
 import {poll,currentReady} from './poll.ts';
 import type {ApplicationAdapter} from './application-adapters.ts';
-import {waitOpenCodeBackend} from './opencode-backend.ts';
 import {AppRuntimeProof,appRuntimeAssociated} from './app-lifecycle.ts';
 import {modulePodTemplateMatches} from './module-lifecycle.ts';
 import {advanceNativeBinding,type NativeBinding,type NativeSchema} from './native-defaults.ts';
 
-export const appTypes=['openclaw','hermes','paperclip','kubeopencode','pi-coding','odysseus'] as const;
+export const appTypes=['openclaw','hermes','paperclip','pi-coding','odysseus'] as const;
 export type AppType=typeof appTypes[number];
 export interface AppFixture {type:AppType; originTemplate:string; adapter?:ApplicationAdapter; promptLabel?:string; sendButton?:string; responseSelector?:string; responseMarker:string}
 const resource='appinstances.appliance.magicstick.dev';
@@ -318,8 +317,6 @@ export class OwnedAppClient {
     // Helm has a 15 minute cold-install budget; allow chart reconciliation
     // and status propagation beyond that without treating acceptance as Ready.
     {timeoutMs:1_200_000,intervalMs:1500,stage:'app-ready'}));
-    if(ready.item.spec?.application==='kubeopencode')await atStage('app-ready',()=>
-      waitOpenCodeBackend(this.live,name,String(ready.item.spec?.targetNamespace)));
     if(['pi-coding','odysseus'].includes(String(ready.item.spec?.application)))await atStage('app-ready',()=>
       waitDirectAppBackend(this.live,name,String(ready.item.spec?.targetNamespace)));
     if(ready.item.spec?.application==='openclaw'||ready.item.spec?.application==='paperclip')await atStage('app-ready',()=>

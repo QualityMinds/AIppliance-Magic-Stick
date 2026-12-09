@@ -46,10 +46,6 @@ spec:
               value: "15"
             - name: CONSUMER_RESTART_ENABLED
               value: "true"
-            - name: AGENT_TEMPLATE_SYNC_ENABLED
-              value: "true"
-            - name: AGENT_TEMPLATE_NAMES
-              value: litellm-default
             - name: AI_APPLIANCE_DEFAULT_CHAT_MODEL
               value: "${AI_APPLIANCE_DEFAULT_CHAT_MODEL:=auto}"
             - name: AI_APPLIANCE_DEFAULT_EMBEDDING_MODEL

@@ -29,7 +29,6 @@ kubectl kustomize magic-cluster/apps/dashboard
 kubectl kustomize magic-cluster/apps/ai/litellm/base
 kubectl kustomize magic-cluster/apps/ai/model-catalog
 kubectl kustomize magic-cluster/apps/ai/anything-llm/base
-kubectl kustomize magic-cluster/apps/ai/kubeopencode
 kubectl kustomize examples/demo/infra-cluster/flux-bootstrap
 ```
 
