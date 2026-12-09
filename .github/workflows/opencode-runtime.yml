@@ -57,10 +57,17 @@ jobs:
         if: matrix.architecture == 'arm64' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         run: |
           image=$(jq -er '.opencode.image' magic-cluster/apps/instances/opencode/files/images.json)
-          docker pull --platform linux/arm64 "$image"
-          docker image save --output "$RUNNER_TEMP/opencode-official-arm64.tar" "$image"
+          curl --fail --silent --show-error --location \
+            https://github.com/regclient/regclient/releases/download/v0.12.0/regctl-linux-arm64 \
+            --output "$RUNNER_TEMP/regctl"
+          printf '%s  %s\n' e9fff169d2e659241f04d385306d1c2bf057d2e0de607367c9f7506c9787014d "$RUNNER_TEMP/regctl" | sha256sum --check
+          chmod 0755 "$RUNNER_TEMP/regctl"
+          # Do not let a single-platform Docker image store flatten the
+          # upstream index. Keep the public original and every descriptor.
+          "$RUNNER_TEMP/regctl" image export --name "${image%@*}" "$image" "$RUNNER_TEMP/opencode-official-arm64.tar"
           digest=${image##*@}
           tar -xOf "$RUNNER_TEMP/opencode-official-arm64.tar" index.json | jq -e --arg digest "$digest" 'any(.manifests[]; .digest == $digest)'
+          tar -xOf "$RUNNER_TEMP/opencode-official-arm64.tar" "blobs/sha256/${digest#sha256:}" | sha256sum | grep -q "^${digest#sha256:} "
           sha256sum "$RUNNER_TEMP/opencode-official-arm64.tar" | cut -d' ' -f1 > "$RUNNER_TEMP/opencode-official-arm64.sha256"
       - uses: actions/upload-artifact@v4
         if: matrix.architecture == 'arm64' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository

@@ -125,6 +125,16 @@ class OpenCodeNativeTests(unittest.TestCase):
         self.rollout(name)
         self.rollout(f"{name}-terminal")
 
+    def wait_for_removal(self, uid):
+        labels = f"{OWNER_LABEL}={uid}"
+        pods = self.kube("get", "pods", "-l", labels, "-o", "name").stdout.splitlines()
+        if pods:
+            # Helm can return when the Deployments are gone while their
+            # dependent Pods are still in their normal termination grace period.
+            self.kube("wait", "--for=delete", "pods", "-l", labels, "--timeout=80s", timeout=85)
+        remaining = self.kube("get", "pods", "-l", labels, "-o", "name").stdout.splitlines()
+        self.assertEqual(len(remaining), 0, "One or more owned Pods remain after uninstall.")
+
     def pod(self, uid, role):
         [pod] = [pod for pod in self.kube_json("get", "pods", "-l", f"{OWNER_LABEL}={uid},{ROLE_LABEL}={role}")["items"]
                  if not pod["metadata"].get("deletionTimestamp")]
@@ -189,6 +199,7 @@ class OpenCodeNativeTests(unittest.TestCase):
             with_connection.send_binary(json.dumps({"AuthToken": "", "columns": 80, "rows": 24}).encode())
             command = (
                 "test \"$(id -u)\" = 1001 && "
+                "test \"$(id -G)\" = 1000 && "
                 "test -z \"${OPENCODE_PASSWORD:-}${LITELLM_API_KEY:-}\" && "
                 "test ! -e /run/opencode-native/password && "
                 "test ! -e /run/secrets/kubernetes.io/serviceaccount/token && "
@@ -260,6 +271,9 @@ class OpenCodeNativeTests(unittest.TestCase):
             self.assertEqual(json.loads(info)["version"], "2.4.6")
             self.assertNotIn("www-authenticate", headers)
             self.assertNotIn("set-cookie", headers)
+            status, config, _ = self.http(port, host, "/api/config")
+            self.assertEqual(status, 200)
+            self.assertTrue(FIXTURE_KEY.encode() not in config, "The model key must not reach the browser.")
             status, html, _ = self.http(port, host, "/")
             self.assertEqual(status, 200)
             scripts = re.findall(rb'<script\b[^>]*\bsrc="(/_assets/[^"]+)"', html)
@@ -301,8 +315,8 @@ class OpenCodeNativeTests(unittest.TestCase):
             self.assertEqual(self.http(port, host, "/api/fs/read/terminal-proof.txt")[:2],
                              (200, b"isolated-shared-workspace"))
         self.helm("uninstall", name, "--wait", "--timeout", "60s", timeout=65)
+        self.wait_for_removal(uid)
         self.kube("delete", "secret", f"{name}-litellm")
-        self.assertFalse(self.kube_json("get", "pods", "-l", f"{OWNER_LABEL}={uid}")["items"])
         self.assertEqual(self.kube_json("get", "pvc", claim)["metadata"]["uid"], claim_uid)
         # Re-using the display name must not reattach the retained workspace.
         fresh_uid = str(uuid.uuid4())
@@ -312,6 +326,7 @@ class OpenCodeNativeTests(unittest.TestCase):
             self.assertEqual(self.http(port, host, "/api/fs/read/terminal-proof.txt")[0], 404)
             self.assertEqual(self.http(port, host, f"/api/session/{session}")[0], 404)
         self.helm("uninstall", name, "--wait", "--timeout", "60s", timeout=65)
+        self.wait_for_removal(fresh_uid)
 
 
 if __name__ == "__main__":

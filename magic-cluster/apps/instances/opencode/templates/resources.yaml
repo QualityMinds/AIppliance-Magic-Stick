@@ -309,7 +309,6 @@ spec:
         runAsNonRoot: true
         runAsUser: 1001
         runAsGroup: 1000
-        supplementalGroupsPolicy: Strict
         seccompProfile: {type: RuntimeDefault}
       initContainers:
         # A subPath mounted too early would be created by the kubelet as root.
@@ -338,21 +337,16 @@ spec:
       containers:
         - name: terminal
           image: {{ $lock.terminal.image | quote }}
-          command: [/usr/bin/ttyd]
+          command: [/bin/sh, -ec]
           args:
-            - --port
-            - "7681"
-            - --debug
-            - "3"
-            - --base-path
-            - /terminal
-            - --writable
-            - --check-origin
-            - --max-clients
-            - "4"
-            - /bin/sh
-            - -c
-            - test -w /workspace && umask 007 && exec /bin/sh -i
+            - |
+              # Check effective groups as not every CRI supports Strict.
+              [ "$(id -u)" = 1001 ]
+              [ "$(id -G)" = 1000 ]
+              test -w /workspace
+              umask 007
+              exec /usr/bin/ttyd --port 7681 --debug 3 --base-path /terminal \
+                --writable --check-origin --max-clients 4 /bin/sh -i
           workingDir: /workspace
           env:
             - {name: HOME, value: /tmp}

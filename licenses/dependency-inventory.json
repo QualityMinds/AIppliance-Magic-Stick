@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "8c4fb598c861ebea8e24379eb1efc5f95a9090fad336969355a569c0045b5228",
+  "deploymentReferencesSha256": "02203d61c0dda55b24ef3c64f8b714d9e1424442bae65d1d796f5e5972b2f7be",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2212,12 +2212,17 @@
     },
     {
       "file": ".github/workflows/opencode-runtime.yml",
-      "line": 79,
+      "line": 61,
+      "reference": "https://github.com/regclient/regclient/releases/download/v0.12.0/regctl-linux-arm64 \\"
+    },
+    {
+      "file": ".github/workflows/opencode-runtime.yml",
+      "line": 86,
       "reference": "\"https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-$TEST_ARCH\" \\"
     },
     {
       "file": ".github/workflows/opencode-runtime.yml",
-      "line": 95,
+      "line": 102,
       "reference": "python3 -m pip install pyyaml websocket-client==1.9.0"
     },
     {
@@ -2802,12 +2807,12 @@
     },
     {
       "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
-      "line": 319,
+      "line": 318,
       "reference": "image: {{ $lock.terminal.image | quote }}"
     },
     {
       "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
-      "line": 340,
+      "line": 339,
       "reference": "image: {{ $lock.terminal.image | quote }}"
     },
     {
