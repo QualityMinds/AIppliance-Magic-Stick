@@ -8,6 +8,11 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 
 ## Unreleased
 
+- Reduce Git polling on managed, commit-pinned installations to once an hour.
+  Reuse a ready Flux artifact for the same commit; apply approved new commits
+  without waiting for the hourly fallback. Host and Kubernetes checks keep their
+  existing intervals.
+
 - Prepare an opt-in standalone OpenCode pilot with local SSO, explicit user
   grants, an exact LiteLLM model selection, and a retained workspace per
   instance UID. Existing KubeOpenCode workspaces and routes are unchanged.
