@@ -215,6 +215,7 @@ class OpenCodeContractTests(unittest.TestCase):
         self.assertEqual(policy["egress"][2]["ports"], [{"protocol": "TCP", "port": 7681}])
         self.assertEqual(terminal_container["image"], lock["terminal"]["image"])
         self.assertEqual(terminal_container["workingDir"], "/workspace")
+        self.assertTrue(terminal_container["args"][0].strip().endswith("-- /bin/sh"))
         self.assertEqual(terminal_container["volumeMounts"], [
             {"name": "workspace", "mountPath": "/workspace", "subPath": "workspace"},
             {"name": "tmp", "mountPath": "/tmp"},

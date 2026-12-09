@@ -345,8 +345,10 @@ spec:
               [ "$(id -G)" = 1000 ]
               test -w /workspace
               umask 007
+              # ttyd 1.7.7's static ARM64 build can crash on a trailing
+              # shell flag. The PTY already makes /bin/sh interactive.
               exec /usr/bin/ttyd --port 7681 --debug 3 --base-path /terminal \
-                --writable --check-origin --max-clients 4 /bin/sh -i
+                --writable --check-origin --max-clients 4 -- /bin/sh
           workingDir: /workspace
           env:
             - {name: HOME, value: /tmp}
