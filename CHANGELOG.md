@@ -11,7 +11,8 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 - Prepare an opt-in standalone OpenCode pilot with local SSO, explicit user
   grants, an exact LiteLLM model selection, and a retained workspace per
   instance UID. Existing KubeOpenCode workspaces and routes are unchanged.
-  Rollout requires passing the exact-image credential-isolation checks.
+  The terminal runs separately without credentials or network egress. The
+  instance is Ready only after the configured model and terminal are available.
 
 - Give the opt-in LiteLLM 1.112.2 database migrator 2 GiB. After a verified
   restore from a 1 GiB out-of-memory failure, an administrator can authorize

@@ -2,6 +2,10 @@
 set -eu
 umask 077
 mkdir -p /state/workspace /state/home /state/data /state/config
+# The terminal receives only the workspace subPath, never the PVC root.
+# Keep new files writable for both distinct Linux identities.
+[ ! -L /state/workspace ]
+chmod 2770 /state/workspace
 
 # Only the init container writes these files. Regenerate on every new Pod;
 # retain neither the password nor rendered proxy credentials on the PVC.

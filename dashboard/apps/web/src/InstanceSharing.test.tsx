@@ -70,4 +70,17 @@ describe('targeted instance sharing', () => {
     vi.spyOn(api, 'myInstances').mockResolvedValue({items: []}); mount(<MyInstancesPage />);
     await screen.findByText('No instances are currently available to your account.');
   });
+  it('only links the local terminal of a ready standalone OpenCode workspace', async () => {
+    const fixture = (name: string, application: string, phase: string, url: string) => ({name, application, phase, urls: [url]});
+    vi.spyOn(api, 'myInstances').mockResolvedValue({items: [
+      fixture('opencode-visible', 'opencode', 'Ready', 'https://visible.code.example.local/'),
+      fixture('opencode-stopped', 'opencode', 'Suspended', 'https://stopped.code.example.local/'),
+      fixture('opencode-invalid', 'opencode', 'Ready', 'https://visible.code.example.com/'),
+      fixture('kubeopencode-existing', 'kubeopencode', 'Ready', 'https://existing.oc.example.local/'),
+    ]});
+    mount(<MyInstancesPage />);
+    const links = await screen.findAllByRole('link', {name: 'Open terminal'});
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', 'https://visible.code.example.local/terminal/');
+  });
 });

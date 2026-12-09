@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-umask 077
+umask 007
 OPENCODE_PASSWORD="$(cat /run/opencode-native/password)"
 [ "${#OPENCODE_PASSWORD}" -eq 64 ]
 case "$OPENCODE_PASSWORD" in *[!0-9a-f]*) exit 1 ;; esac

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "4d4387aa4e3f0489b8738b23063fe0b036c8e6d981489515f04678abc7bd7e07",
+  "deploymentReferencesSha256": "8c4fb598c861ebea8e24379eb1efc5f95a9090fad336969355a569c0045b5228",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2207,13 +2207,18 @@
     },
     {
       "file": ".github/workflows/opencode-runtime.yml",
-      "line": 32,
+      "line": 37,
       "reference": "version: v3.19.0"
     },
     {
       "file": ".github/workflows/opencode-runtime.yml",
-      "line": 37,
-      "reference": "python3 -m pip install pyyaml"
+      "line": 79,
+      "reference": "\"https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-$TEST_ARCH\" \\"
+    },
+    {
+      "file": ".github/workflows/opencode-runtime.yml",
+      "line": 95,
+      "reference": "python3 -m pip install pyyaml websocket-client==1.9.0"
     },
     {
       "file": ".github/workflows/pages-redirect.yml",
@@ -2773,22 +2778,37 @@
     {
       "file": "magic-cluster/apps/instances/opencode/files/images.json",
       "line": 1,
-      "reference": "image: ghcr.io/nginx/nginx-unprivileged:1.30.8-alpine-slim@sha256:b0e2380aaf8e6e64528e8e3bd2ca580c358b510388395d65aead739a0eb56b7b"
+      "reference": "image: quay.io/nginx/nginx-unprivileged:1.30.8-alpine-slim@sha256:b0e2380aaf8e6e64528e8e3bd2ca580c358b510388395d65aead739a0eb56b7b"
+    },
+    {
+      "file": "magic-cluster/apps/instances/opencode/files/images.json",
+      "line": 1,
+      "reference": "image: docker.io/tsl0922/ttyd:1.7.7@sha256:9a058c087bca6df456cb728514eafe778ea384369a622b3604c8b5256b67237d"
     },
     {
       "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
-      "line": 145,
+      "line": 174,
       "reference": "image: {{ $lock.opencode.image | quote }}"
     },
     {
       "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
-      "line": 161,
+      "line": 190,
       "reference": "image: {{ $lock.opencode.image | quote }}"
     },
     {
       "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
-      "line": 192,
+      "line": 221,
       "reference": "image: {{ $lock.proxy.image | quote }}"
+    },
+    {
+      "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
+      "line": 319,
+      "reference": "image: {{ $lock.terminal.image | quote }}"
+    },
+    {
+      "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
+      "line": 340,
+      "reference": "image: {{ $lock.terminal.image | quote }}"
     },
     {
       "file": "magic-cluster/apps/instances/paperclip/Chart.yaml",

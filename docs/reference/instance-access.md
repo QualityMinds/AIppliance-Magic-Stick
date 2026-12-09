@@ -34,7 +34,8 @@ IDs only** (no groups). An empty list denies access to everyone. Kubernetes
 admission, the dashboard API and the live gateway authorization check reject
 other modes; the gateway check uses the AppInstance UID. Administrator access
 to management does not grant application access. Revocation applies to new
-requests; stop the instance to close connections that are already open.
+requests, including new terminal WebSockets under `/terminal/`. Stop the
+instance to close connections that are already open.
 
 Shared `/api/instances`, `/api/appliance`, `/api/modules`, `/api/status` and
 `/api/events` reads remove hidden instances and derived links/workload references.

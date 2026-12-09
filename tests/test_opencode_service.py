@@ -31,13 +31,18 @@ def load_test_file(name, filename):
     return module
 
 
-def render_chart(uid=UID, host=HOST):
-    values = {"instance": {"name": NAME, "namespace": "ai", "uid": uid, "localHost": host,
-              "litellmKey": {"name": NAME + "-litellm", "key": "LITELLM_API_KEY", "revision": "fixture"},
+def instance_values(uid=UID, host=HOST, name=NAME):
+    return {"instance": {"name": name, "namespace": "ai", "uid": uid, "localHost": host,
+              "litellmKey": {"name": name + "-litellm", "key": "LITELLM_API_KEY", "revision": "fixture"},
               "values": {"model": MODEL}}}
-    result = subprocess.run(["helm", "template", NAME, str(CHART), "-f", "-"], input=yaml.safe_dump(values),
+
+
+def render_chart(uid=UID, host=HOST, name=NAME):
+    result = subprocess.run(["helm", "template", name, str(CHART), "-f", "-"],
+                            input=yaml.safe_dump(instance_values(uid, host, name)),
                             text=True, capture_output=True, check=True)
-    return {item["kind"]: item for item in yaml.safe_load_all(result.stdout)}
+    return {item["kind"] + ("Terminal" if item["metadata"]["name"] == name + "-terminal" else ""): item
+            for item in yaml.safe_load_all(result.stdout)}
 
 
 class OpenCodeContractTests(unittest.TestCase):
@@ -164,7 +169,8 @@ class OpenCodeContractTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("helm"), "Helm is needed for the OpenCode chart")
     def test_chart_uid_retention_nonroot_runtime_and_exact_egress(self):
         objects = render_chart()
-        self.assertEqual(set(objects), {"Deployment", "Service", "PersistentVolumeClaim", "ConfigMap", "NetworkPolicy"})
+        self.assertEqual(set(objects), {"Deployment", "Service", "PersistentVolumeClaim", "ConfigMap", "NetworkPolicy",
+                                        "DeploymentTerminal", "ServiceTerminal", "NetworkPolicyTerminal"})
         claim = objects["PersistentVolumeClaim"]
         self.assertEqual(claim["metadata"]["annotations"]["helm.sh/resource-policy"], "keep")
         self.assertNotEqual(claim["metadata"]["name"], render_chart("4444aaaa-abcd-4123-a10f-123456789abd")["PersistentVolumeClaim"]["metadata"]["name"])
@@ -190,6 +196,33 @@ class OpenCodeContractTests(unittest.TestCase):
         policy = objects["NetworkPolicy"]["spec"]
         self.assertEqual(policy["podSelector"]["matchLabels"], objects["Service"]["spec"]["selector"])
         self.assertEqual(policy["ingress"][0]["ports"], [{"protocol": "TCP", "port": 8080}])
-        self.assertEqual(len(policy["egress"]), 2)
+        self.assertEqual(len(policy["egress"]), 3)
         self.assertEqual(policy["egress"][1]["to"], [{"podSelector": {"matchLabels": {"app": "litellm"}}}])
         self.assertEqual(policy["egress"][1]["ports"], [{"protocol": "TCP", "port": 4000}])
+        terminal = objects["DeploymentTerminal"]["spec"]
+        terminal_pod = terminal["template"]["spec"]
+        terminal_container, = terminal_pod["containers"]
+        server_labels = deployment["selector"]["matchLabels"]
+        terminal_labels = terminal["selector"]["matchLabels"]
+        terminal_service = objects["ServiceTerminal"]["spec"]
+        terminal_policy = objects["NetworkPolicyTerminal"]["spec"]
+        self.assertNotEqual(server_labels, terminal_labels)
+        self.assertEqual(terminal_service["selector"], terminal_labels)
+        self.assertEqual(terminal_policy["podSelector"]["matchLabels"], terminal_labels)
+        self.assertEqual(terminal_policy["ingress"][0]["from"], [{"podSelector": {"matchLabels": server_labels}}])
+        self.assertEqual(terminal_policy["egress"], [])
+        self.assertEqual(policy["egress"][2]["to"], [{"podSelector": {"matchLabels": terminal_labels}}])
+        self.assertEqual(policy["egress"][2]["ports"], [{"protocol": "TCP", "port": 7681}])
+        self.assertEqual(terminal_container["image"], lock["terminal"]["image"])
+        self.assertEqual(terminal_container["workingDir"], "/workspace")
+        self.assertEqual(terminal_container["volumeMounts"], [
+            {"name": "workspace", "mountPath": "/workspace", "subPath": "workspace"},
+            {"name": "tmp", "mountPath": "/tmp"},
+        ])
+        self.assertEqual(terminal_pod["volumes"][0]["persistentVolumeClaim"]["claimName"], claim["metadata"]["name"])
+        self.assertFalse(terminal_pod["automountServiceAccountToken"])
+        self.assertNotEqual(terminal_pod["securityContext"]["runAsUser"], pod["securityContext"]["runAsUser"])
+        self.assertTrue(terminal_container["securityContext"]["readOnlyRootFilesystem"])
+        self.assertEqual(terminal_container["securityContext"]["capabilities"]["drop"], ["ALL"])
+        self.assertNotIn("LITELLM_API_KEY", str(terminal_pod))
+        self.assertNotIn("native-auth", str(terminal_pod))

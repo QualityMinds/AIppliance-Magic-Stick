@@ -91,6 +91,10 @@ users access. It opens at `https://<name>.code.<local-domain>/` via Magic Stick
 SSO. There is no public link, cloud sign-in or Git integration. People granted
 access share the workspace files and saved sessions.
 
+Use **Open terminal** beside the workspace link. It uses the same SSO
+session and the same working directory as OpenCode, but runs separately
+without access to the model endpoint or the OpenCode server credentials.
+
 Workspaces default to 5 GiB. Stopping closes open connections, while restarting
 keeps the same files and sessions. Removing an instance retains its volume but
 does not reuse it for another instance with the same name.

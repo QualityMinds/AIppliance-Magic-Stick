@@ -1,4 +1,5 @@
 import {useQuery} from '@tanstack/react-query';
+import {openCodeTerminalLink} from '@magicstick/dashboard-core';
 import {api} from '../api';
 import {Empty, ErrorNotice, Loading, Panel, ResourceLinks, StatusBadge} from '../components';
 
@@ -10,7 +11,10 @@ export const MyInstancesPage = () => {
     {query.data?.items.map((item) => <Panel key={item.name} title={item.name} meta={item.application} actions={<StatusBadge phase={item.phase} />}>
       <ResourceLinks links={item.urls.flatMap((url) => {try {
         const parsed = new URL(url);
-        return ['https:', 'http:'].includes(parsed.protocol) ? [{url, label: parsed.host, scope: 'direct' as const}] : [];
+        if (!['https:', 'http:'].includes(parsed.protocol)) return [];
+        const terminal = item.phase === 'Ready' ? openCodeTerminalLink(item.application, url) : null;
+        const workspace = {url, label: parsed.host, scope: 'direct' as const};
+        return terminal ? [workspace, terminal] : [workspace];
       } catch {return [];}})} />
     </Panel>)}
     {!query.data?.items.length && <Empty>No instances are currently available to your account.</Empty>}

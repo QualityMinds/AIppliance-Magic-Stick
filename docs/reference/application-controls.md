@@ -167,12 +167,21 @@ companies, employee agents, gateway credentials or runtime gateway bindings.
 ## Standalone OpenCode pilot
 
 The optional `opencode` module runs the stock OpenCode Web server and an
-unprivileged loopback proxy without the KubeOpenCode operator. It does not
+unprivileged loopback proxy without the KubeOpenCode operator. The terminal runs
+in a separate, unprivileged ttyd Pod behind the same instance URL. It does not
 migrate or rename existing `.oc` workspaces. The instance URL is
 `https://<name>.code.<local-domain>/`. Only explicitly granted Magic Stick
 users can use it through local SSO. There is no public host or native pairing
 route. The selected LiteLLM alias is required; the controller does not use a
 catalog default if the alias disappears.
+
+The proxy serves **Open terminal** at `/terminal/` after the same SSO and
+instance grant as the editor. It disables OpenCode's native terminal and shell
+endpoints. The terminal mounts only the shared working directory during normal
+operation, receives no server or LiteLLM credentials, and cannot initiate network
+connections. The server waits for the exact configured LiteLLM model and the
+separate terminal before becoming Ready; an HTTP response from the web server
+alone does not mean model startup is complete.
 
 The instance's UID determines its 5 GiB default claim. Files and saved sessions
 survive Pod replacement or stopping and restarting the instance. **Stop**
@@ -182,13 +191,11 @@ name cannot adopt that claim. Git credentials, Git synchronization and
 workspace migration are not configured.
 
 Do not roll out this pilot until the exact Linux AMD64 and ARM64 images pass
-offline web and terminal checks, including that the native authentication
-password is not readable from the workspace. Statically rendering the
-isolation policy or clearing an inherited environment variable is not proof
-of credential isolation. The first implementation does not yet separate the
-terminal from the server's own user and runtime filesystem. Treat this as a
-rollout blocker, not a configurable exception. See the
-[instance access contract](instance-access.md).
+the isolated Kubernetes checks for embedded UI, model streaming, terminal
+WebSockets, NetworkPolicy and workspace persistence. The local workload test
+uses a synthetic OpenAI-compatible provider and loopback port forwarding; it
+does not replace the appliance test of the real LiteLLM key lifecycle and SSO
+grant. See the [instance access contract](instance-access.md).
 
 ## Instance inference keys
 

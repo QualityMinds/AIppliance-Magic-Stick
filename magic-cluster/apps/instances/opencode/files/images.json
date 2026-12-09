@@ -5,8 +5,13 @@
     "linux/arm64": "sha256:8680e72581009e14a1cb74e6f6fc1c56f565d47e3b449650cef8930f1501bd4e"
   },
   "proxy": {
-    "image": "ghcr.io/nginx/nginx-unprivileged:1.30.8-alpine-slim@sha256:b0e2380aaf8e6e64528e8e3bd2ca580c358b510388395d65aead739a0eb56b7b",
+    "image": "quay.io/nginx/nginx-unprivileged:1.30.8-alpine-slim@sha256:b0e2380aaf8e6e64528e8e3bd2ca580c358b510388395d65aead739a0eb56b7b",
     "linux/amd64": "sha256:72ec6b12f6457e03ff2661d4b33f191dc794eb01d7cfefcbc0739e66489a1a3e",
     "linux/arm64": "sha256:6962b3a2527f0aeb9d43a3af6d56ded9c3d33edba09a31c665d335f465e82824"
+  },
+  "terminal": {
+    "image": "docker.io/tsl0922/ttyd:1.7.7@sha256:9a058c087bca6df456cb728514eafe778ea384369a622b3604c8b5256b67237d",
+    "linux/amd64": "sha256:4751ea6428c93e591162c7c189d3055702abd59d81375416915e176196a998e9",
+    "linux/arm64": "sha256:4c2fdb3153d91cacf6fe6877e31b8ef9e71e6fe5ed175e7d399790b0a068fbe9"
   }
 }
