@@ -128,24 +128,35 @@ def verify_opencode_intent(call):
                 'spec': {'application': 'opencode', 'targetNamespace': 'ai',
                          'access': {'authentication': 'sso', 'exposure': 'local',
                                     'sharing': {'mode': 'selected', 'users': ['fixture-user']}}}}
-    call('create', '--dry-run=server', '-f', '-', data=yaml.safe_dump(instance))
-    for fields, changes in (
-            (('access',), {}),
-            (('access',), {'authentication': 'none'}),
-            (('access',), {'exposure': 'localAndPublic'}),
-            (('access', 'sharing'), {'mode': 'all', 'users': []}),
-            (('access', 'sharing'), {'groups': ['fixture-group']}),
-            ((), {'targetNamespace': 'foreign'})):
+    for sharing in ({'mode': 'selected', 'users': ['fixture-user']},
+                    {'mode': 'selected', 'groups': ['fixture-group']},
+                    {'mode': 'all', 'users': [], 'groups': []}):
+        desired = copy.deepcopy(instance)
+        desired['spec']['access']['sharing'] = sharing
+        admitted = json.loads(call('create', '--dry-run=server', '-o', 'json', '-f', '-',
+                                   data=yaml.safe_dump(desired)).stdout)['spec']['access']
+        assert admitted['authentication'] == 'sso' and admitted['exposure'] == 'local'
+        assert admitted['sharing'] == sharing, 'The API did not preserve the local OpenCode sharing policy.'
+    local_sso = 'OpenCode requires local SSO'
+    for fields, value, reason in (
+            (('access',), None, local_sso),
+            (('access', 'sharing'), None, local_sso),
+            (('access', 'authentication'), 'none', local_sso),
+            (('access', 'exposure'), 'localAndPublic', local_sso),
+            (('targetNamespace',), 'foreign', local_sso),
+            (('access', 'sharing'), {'mode': 'all', 'groups': ['fixture-group']},
+             'All-users mode must not contain selected principals')):
         denied = copy.deepcopy(instance)
         node = denied['spec']
-        for field in fields:
+        for field in fields[:-1]:
             node = node[field]
-        if not changes:
-            denied['spec'].pop('access')
-        node.update(changes)
+        if value is None:
+            node.pop(fields[-1])
+        else:
+            node[fields[-1]] = value
         rejected = call('create', '--dry-run=server', '-f', '-', data=yaml.safe_dump(denied), ok=False)
-        assert rejected.returncode != 0 and 'OpenCode requires local SSO' in rejected.stderr, (
-            'The API did not reject invalid standalone OpenCode access with its admission rule.'
+        assert rejected.returncode != 0 and reason in rejected.stderr, (
+            'The API did not reject invalid standalone OpenCode ' + '.'.join(fields) + ' with its admission rule.'
         )
 
 

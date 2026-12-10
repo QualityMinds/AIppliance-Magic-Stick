@@ -249,6 +249,9 @@ without workspace use, grant/revoke and removal from sharing. ACL-01/02's
 owning gateway tests also check OpenCode group membership, removal, role-based
 access, minimum roles, login and stale instance UIDs without claiming installed
 appliance evidence.
+Both native Gateway profiles check that the real Kubernetes API preserves
+individual, group and role-based OpenCode policies and rejects missing SSO,
+public exposure, foreign namespaces and invalid combinations of grants.
 [OpenCode render contracts](../../tests/test_opencode_service.py) verify that
 the operator passes only the rules to the chart, that the pinned engine
 disables saved approvals for managed tools and that the server revision
