@@ -10,6 +10,8 @@ import urllib.parse
 from licensing import LicenseError
 
 ID = re.compile(r"[A-Za-z0-9._:-]{1,160}")
+OPENCODE_TOOL_DEFAULTS = {"inspect": "ask", "edit": "ask"}
+OPENCODE_TOOL_MODES = {"allow", "ask", "deny"}
 
 
 def valid_opencode_access(spec):
@@ -196,6 +198,8 @@ class InstanceAccess:
         resource.pop("status", None)
         resource["metadata"].pop("managedFields", None)
         resource["spec"]["access"] = access
+        if spec.get("application") == "opencode":
+            retain_opencode_permission_managers(resource["spec"], policy)
         try:
             result = self.request("PUT", path, resource)
         except urllib.error.HTTPError as error:
@@ -206,6 +210,98 @@ class InstanceAccess:
         print(json.dumps({"event": "magicstick.instance-sharing", "actor": principal.get("subject"),
                           "instance": metadata.get("name"), "mode": policy["mode"], "result": "updated"}), flush=True)
         return self.describe(principal, result)
+
+    def opencode_tools(self, principal, instance, payload=None):
+        metadata = instance.get("metadata") or {}
+        spec = instance.get("spec") or {}
+        if spec.get("application") != "opencode" or metadata.get("deletionTimestamp"):
+            raise LicenseError("instance_unavailable", "OpenCode instance not available.", 404)
+        if not valid_opencode_access(spec):
+            raise LicenseError("invalid_access", "OpenCode requires its local instance access guard.", 409)
+
+        values = spec.get("values") or {}
+        allowed = self.policy(instance)["users"]
+        managers = [user for user in valid_opencode_managers(values.get("toolPermissionManagers", []))
+                    if user in allowed]
+        subject = principal.get("subject")
+        # License state is unrelated. Management requires current workspace membership
+        # and a delegated identity; a device admin may bootstrap delegation without
+        # granting themselves permission to use the workspace or change its rules.
+        admin = "magicstick-admin" in principal.get("roles", [])
+        if admin:
+            self.require_admin(principal)
+        can_use = subject in allowed and self.can_use(instance, principal)
+        can_edit = can_use and subject in managers
+        if not can_use and not admin:
+            raise LicenseError("instance_unavailable", "OpenCode instance not available.", 404)
+        can_delegate = can_edit or admin
+        managed = "toolPermissions" in values
+        permissions = (valid_opencode_tool_permissions(values["toolPermissions"]) if managed
+                       else dict(OPENCODE_TOOL_DEFAULTS))
+        revision, uid = metadata.get("resourceVersion"), metadata.get("uid")
+        if payload is not None:
+            if (not isinstance(payload, dict) or set(payload) not in (
+                    {"uid", "expectedRevision", "permissions"}, {"uid", "expectedRevision", "managers"})):
+                raise ValueError("Specify the instance UID, revision and either tool permissions or managers.")
+            if not (uid and revision and payload["uid"] == uid and payload["expectedRevision"] == revision):
+                raise LicenseError("conflict", "Instance changed. Reload and review its permissions.", 409)
+            if "permissions" in payload:
+                if not can_edit:
+                    raise LicenseError("permission_denied", "Only a delegated workspace manager can change tool permissions.", 403)
+                updated = valid_opencode_tool_permissions(payload["permissions"])
+                if not managed or updated != permissions:
+                    self._save_opencode_tools(instance, principal, "toolPermissions", updated)
+                    permissions = updated
+                    managed = True
+            else:
+                if not can_delegate:
+                    raise LicenseError("permission_denied", "Only an administrator or workspace manager can delegate.", 403)
+                updated = valid_opencode_managers(payload["managers"])
+                if not set(updated).issubset(allowed):
+                    raise ValueError("Managers must already have individual access to this workspace.")
+                for user in set(updated) - set(managers):
+                    if not self.can_use(instance, {"subject": user}):
+                        raise ValueError("Managers must be enabled users who meet this workspace's minimum role.")
+                if updated != managers:
+                    self._save_opencode_tools(instance, principal, "toolPermissionManagers", updated)
+                    managers = updated
+            # A change can revoke the current caller's management grant.
+            can_edit = can_use and subject in managers
+            can_delegate = can_edit or admin
+
+        principals = []
+        if can_delegate:
+            for user in allowed:
+                try:
+                    label = self.user(user).get("username") or user
+                except Exception:
+                    label = user
+                principals.append({"id": user, "name": label})
+        return {"name": metadata["name"], "uid": uid, "revision": metadata.get("resourceVersion"),
+                "managed": managed, "permissions": permissions, "canEdit": can_edit,
+                "canDelegate": can_delegate, "managers": managers if can_delegate else [],
+                "eligibleManagers": principals}
+
+    def _save_opencode_tools(self, instance, principal, field, value):
+        metadata = instance["metadata"]
+        path = f"/apis/appliance.magicstick.dev/v1alpha1/namespaces/{self.namespace}/appinstances/{metadata['name']}"
+        resource = copy.deepcopy(instance)
+        resource.pop("status", None)
+        resource["metadata"].pop("managedFields", None)
+        resource["spec"].setdefault("values", {})[field] = value
+        try:
+            saved = self.request("PUT", path, resource)
+        except urllib.error.HTTPError as error:
+            if error.code == 409:
+                raise LicenseError("conflict", "Instance changed. Reload and review its permissions.", 409) from error
+            raise LicenseError("storage_unavailable", "OpenCode permissions were not confirmed. Reload the instance.", 503) from error
+        if ((saved.get("metadata") or {}).get("uid") != metadata["uid"]
+                or not (saved.get("metadata") or {}).get("resourceVersion")
+                or ((saved.get("spec") or {}).get("values") or {}).get(field) != value):
+            raise LicenseError("storage_unavailable", "OpenCode permissions were not confirmed. Reload the instance.", 503)
+        metadata["resourceVersion"] = saved["metadata"]["resourceVersion"]
+        print(json.dumps({"event": "magicstick.opencode-tool-permissions", "actor": principal.get("subject"),
+                          "instance": metadata["name"], "field": field, "result": "updated"}), flush=True)
 
     def principals(self, principal, query):
         self.require_admin(principal)
@@ -231,3 +327,27 @@ class InstanceAccess:
                 continue
             entries.append({"id": identifier, "name": item.get("username") if kind == "users" else item.get("path") or item.get("name")})
         return {"kind": kind, "items": entries, "next": first + 50 if len(items) > 50 else None}
+
+
+def valid_opencode_tool_permissions(value):
+    if (not isinstance(value, dict) or set(value) != set(OPENCODE_TOOL_DEFAULTS)
+            or any(not isinstance(mode, str) or mode not in OPENCODE_TOOL_MODES for mode in value.values())):
+        raise ValueError("Set inspect and edit permissions to allow, ask or deny.")
+    return {action: value[action] for action in OPENCODE_TOOL_DEFAULTS}
+
+
+def valid_opencode_managers(value):
+    if (not isinstance(value, list) or len(value) > 100
+            or any(not isinstance(item, str) or not ID.fullmatch(item) for item in value)
+            or len(set(value)) != len(value)):
+        raise ValueError("Select distinct, individually shared workspace users as managers.")
+    return sorted(value)
+
+
+def retain_opencode_permission_managers(spec, sharing, previous=None):
+    values = spec.get("values") or {}
+    old_values = values if previous is None else previous
+    if "toolPermissionManagers" in old_values:
+        values["toolPermissionManagers"] = [user for user in valid_opencode_managers(old_values["toolPermissionManagers"])
+                                            if user in sharing["users"]]
+        spec["values"] = values

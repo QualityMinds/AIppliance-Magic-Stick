@@ -63,12 +63,11 @@ Instances are runtime requests stored as `AppInstance` resources in namespace
 required modules are installed or installable according to the module
 catalog and current module status.
 
-`Create Instance` opens a two-step dialog. The first step lists every instance
-type in the application catalog, such as OpenClaw, Hermes, or Paperclip. Types
-whose required modules are not Ready remain visible but disabled and identify
-the missing modules. After selecting an available type, the second step renders
-only that application's fields. `Cancel` closes the dialog if a different type
-should be selected.
+**Create Instance** and a service card's **New Instance** use the same dialog.
+The card preselects its application. The application list keeps unavailable
+types visible and disabled; the Services page identifies their missing modules.
+The selected type determines its model, sharing and app-specific fields.
+**Configure** starts collapsed, and **Cancel** does not create an instance.
 
 Instance hostnames are derived, not user-entered:
 
@@ -88,11 +87,13 @@ For example, an OpenClaw instance named `default` uses:
 - `default.openclaw.magicstick.example.com`
 - `default.openclaw.magicstick.local`
 
-Every create form selects an access mode and exposure. The safe default is
-shared SSO for any authenticated `magicstick-user`, with optional minimum roles
-of viewer, operator, or administrator. An unauthenticated route is available
-only through the explicit `Public without login` choice. Exposure can be local
-only or both local and public; hostnames remain derived and are not user-entered.
+Every create form shows access mode, minimum role and exposure in the same
+place. For applications that support the choice, the default is shared SSO
+with local and public hosts; `Public without login` and local-only exposure
+remain explicit choices. OpenCode shows fixed SSO, local-only exposure and
+selected-user sharing in those same controls. Unsupported public, anonymous
+and group options are disabled. The minimum role still applies to every grant.
+Hostnames remain derived and cannot be entered in the form.
 
 SSO uses host-only token cookies and a callback on the instance's own hostname.
 Sibling services do not receive these cookies. Explicitly public instances keep
@@ -180,6 +181,18 @@ operation, receives no server or LiteLLM credentials, and cannot initiate networ
 connections. The server waits for the exact configured LiteLLM model and the
 separate terminal before becoming Ready; an HTTP response from the web server
 alone does not mean model startup is complete.
+
+Workspace tool permissions are separate from instance sharing. The
+`tool-permissions` endpoint stores managed read/search and create/edit decisions
+on the existing `AppInstance`. A manager must be explicitly delegated, have an
+individual sharing grant and satisfy the instance's live minimum role.
+Administrators can delegate management without gaining workspace use or the right
+to edit rules automatically. Old instances retain their native defaults until the
+first managed rules are saved. The chart applies those rules to the agent in the
+existing workspace and prevents recorded approvals from bypassing a revocation
+or a mandatory one-time prompt. The instance configuration checksum triggers a
+server replacement; the workspace claim and terminal are retained. The API
+acknowledges saved intent, not completed reconciliation.
 
 The instance's UID determines its 5 GiB default claim. Files and saved sessions
 survive Pod replacement or stopping and restarting the instance. **Stop**

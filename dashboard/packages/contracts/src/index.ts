@@ -291,6 +291,27 @@ export interface InstanceAccessState {
   principals?: {users: SharingPrincipal[]; groups: SharingPrincipal[]};
 }
 
+export const OPEN_CODE_PERMISSION_MODES = ['allow', 'ask', 'deny'] as const;
+export type OpenCodePermissionMode = typeof OPEN_CODE_PERMISSION_MODES[number];
+export interface OpenCodeToolPermissions {
+  inspect: OpenCodePermissionMode;
+  edit: OpenCodePermissionMode;
+}
+export interface OpenCodeToolPermissionState {
+  name: string;
+  uid: string;
+  revision: string;
+  /** Old workspaces keep their native defaults until a manager saves rules. */
+  managed: boolean;
+  permissions: OpenCodeToolPermissions;
+  canEdit: boolean;
+  canDelegate: boolean;
+  managers: string[];
+  eligibleManagers: SharingPrincipal[];
+}
+export type OpenCodeToolPermissionUpdate = {uid: string; expectedRevision: string} &
+  ({permissions: OpenCodeToolPermissions} | {managers: string[]});
+
 export interface AppInstance {
   metadata?: KubernetesObjectMeta;
   spec?: Record<string, unknown> & {

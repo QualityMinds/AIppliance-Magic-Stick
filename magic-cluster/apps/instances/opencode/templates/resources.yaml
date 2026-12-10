@@ -34,6 +34,40 @@
 {{- $policies = append $policies (dict "action" "tool.use" "resource" . "effect" "deny") -}}
 {{- end -}}
 {{- $config := dict "providers" (dict $providerId $provider) "model" (printf "%s/coding" $providerId) "update" "disable" "share" "disabled" "automations" false "policies" $policies -}}
+{{- if hasKey $values "toolPermissions" -}}
+{{- $rules := $values.toolPermissions -}}
+{{- if or (not (kindIs "map" $rules)) (ne (len $rules) 2) -}}
+{{- fail "Specify the OpenCode inspect and edit permissions" -}}
+{{- end -}}
+{{- $permissions := list -}}
+{{- range $group, $actions := dict "inspect" (list "read" "glob" "grep") "edit" (list "edit") -}}
+{{- $mode := get $rules $group -}}
+{{- if not (has $mode (list "allow" "ask" "deny")) -}}
+{{- fail "OpenCode permissions must be allow, ask or deny" -}}
+{{- end -}}
+{{- range $action := $actions -}}
+{{- $scope := printf "%s:*" $action -}}
+{{/* OpenCode 2.4.6 can ignore previously saved project approvals and disallow
+     new native "Always" grants, so persisted decisions have a single owner. */}}
+{{- $policies = append $policies (dict "action" "experimental.permission.save" "resource" $scope "effect" "deny") -}}
+{{- if eq $mode "deny" -}}
+{{- $policies = append $policies (dict "action" "tool.use" "resource" $scope "effect" "deny") -}}
+{{- else if eq $mode "ask" -}}
+{{- $policies = append $policies (dict "action" "experimental.tool.auto" "resource" $scope "effect" "deny") -}}
+{{- end -}}
+{{- $permissions = append $permissions (dict "action" $action "resource" "*" "effect" $mode) -}}
+{{- end -}}
+{{- end -}}
+{{/* Preserve OpenCode's default one-time prompts for workspace dotenv files. */}}
+{{- if ne $rules.inspect "deny" -}}
+{{- range $path := list "*.env" "*.env.*" -}}
+{{- $permissions = append $permissions (dict "action" "read" "resource" $path "effect" "ask") -}}
+{{- end -}}
+{{- $permissions = append $permissions (dict "action" "read" "resource" "*.env.example" "effect" "allow") -}}
+{{- end -}}
+{{- $_ := set $config "permissions" $permissions -}}
+{{- $_ := set $config "policies" $policies -}}
+{{- end -}}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

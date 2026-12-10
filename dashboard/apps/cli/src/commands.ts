@@ -1,5 +1,5 @@
 import {promises as fs} from 'node:fs';
-import {canAdminister, consoleAccessLabel, flattenInstances, formatBytes, formatMi, gpuCompatibilityParameters, gpuValidationSummary, titleFromKey} from '@magicstick/dashboard-core';
+import {canAdminister, consoleAccessLabel, flattenInstances, formatBytes, formatMi, gpuCompatibilityParameters, gpuValidationSummary, openCodeToolFields, openCodeToolModeLabels, titleFromKey} from '@magicstick/dashboard-core';
 import {ApiError, type MagicStickApi} from '@magicstick/dashboard-api-client';
 import {parseArguments, option, optionValues, type ParsedArguments} from './args';
 import {phase, stringify, table, truncate} from './output';
@@ -9,7 +9,7 @@ import {loadSnapshot} from './snapshot';
 import {runTui} from './tui';
 import {createDemoRuntime} from './demo';
 import {licenseLines, previewLines, readLicenseFile, saveLicenseFile} from './license';
-import {CONSOLE_ACCESS_LEVELS, type ConsoleAccessLevel, type InstanceSharing} from '@magicstick/dashboard-contracts';
+import {CONSOLE_ACCESS_LEVELS, OPEN_CODE_PERMISSION_MODES, type ConsoleAccessLevel, type InstanceSharing, type OpenCodePermissionMode} from '@magicstick/dashboard-contracts';
 
 export const VERSION = '0.1.0';
 
@@ -88,6 +88,7 @@ Read commands:
   hardware list                        GPU profiles, nodes and optional engine validation
   instance list                        List application instances
   instance access <name>                Show instance sharing policy (admin)
+  instance permissions <name>           Show OpenCode workspace tool permissions
   instance principals [--kind users|groups] [--search text]
   model list                           List models and compute targets
   model search <query> [--provider huggingface|ollama]
@@ -113,6 +114,8 @@ Mutation commands:
   instance remove <name>
   instance credentials <name>
   instance share <name> --file policy.json --yes
+  instance permissions <name> [--inspect allow|ask|deny] [--edit allow|ask|deny] --yes
+  instance permission-managers <name> --file managers.json --yes
   model estimate --file payload.json
   model create-local --file payload.json
   model create-external --file payload.json
@@ -409,6 +412,39 @@ const instanceCommand = async (runtime: Runtime, parsed: ParsedArguments, io: Cl
   } else if (action === 'access') {
     const result = await runtime.api.instanceAccess(id);
     output(io, parsed, result, () => stringify(result));
+  } else if (action === 'permissions') {
+    const state = await runtime.api.openCodeToolPermissions(id);
+    const permissions = {...state.permissions};
+    let update = false;
+    for (const {id: tool} of openCodeToolFields) {
+      const mode = option(parsed, tool);
+      if (mode === undefined) continue;
+      if (!OPEN_CODE_PERMISSION_MODES.includes(mode as OpenCodePermissionMode)) throw new Error(`Use --${tool} allow, ask or deny.`);
+      permissions[tool] = mode as OpenCodePermissionMode;
+      update = true;
+    }
+    if (!update) {
+      output(io, parsed, state, () => [
+        state.managed ? 'Managed OpenCode tool permissions' : 'Native OpenCode defaults are active. Proposed initial rules:',
+        ...openCodeToolFields.map(({id: tool, label}) => `${label}: ${openCodeToolModeLabels[permissions[tool]]}`),
+        state.canEdit ? 'Your account can change these rules.' : 'Only a delegated workspace manager can change these rules.',
+        ...(state.canDelegate ? [`Workspace managers: ${state.eligibleManagers.filter((user) => state.managers.includes(user.id)).map((user) => user.name).join(', ') || 'none'}`] : []),
+      ].join('\n'));
+      return;
+    }
+    if (option(parsed, 'yes') !== true) throw new Error('Review the workspace tool rules and use --yes to save the change.');
+    const result = await runtime.api.updateOpenCodeToolPermissions(id, {uid: state.uid, expectedRevision: state.revision, permissions});
+    output(io, parsed, result, () => `Tool permissions saved for ${id}. A running OpenCode instance applies them when it restarts.`);
+  } else if (action === 'permission-managers') {
+    if (option(parsed, 'yes') !== true) throw new Error('Review the workspace managers and use --yes to save the change.');
+    const raw = await readJsonPayload(parsed, io);
+    const payload = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
+    if (Object.keys(payload).length !== 1 || !Array.isArray(payload.managers) || payload.managers.some((id: unknown) => typeof id !== 'string')) {
+      throw new Error('Provide a managers array containing shared-user IDs.');
+    }
+    const state = await runtime.api.openCodeToolPermissions(id);
+    const result = await runtime.api.updateOpenCodeToolPermissions(id, {uid: state.uid, expectedRevision: state.revision, managers: payload.managers as string[]});
+    output(io, parsed, result, () => `Updated the workspace managers for ${id}.`);
   } else if (action === 'share') {
     if (option(parsed, 'yes') !== true) throw new Error('Review the instance access policy and use --yes to confirm the change.');
     const policy = await readJsonPayload(parsed, io) as unknown as InstanceSharing;

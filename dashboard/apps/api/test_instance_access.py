@@ -132,6 +132,61 @@ class SharingTests(unittest.TestCase):
         self.users["alice"]["enabled"] = False
         self.assertFalse(self.service.can_use(self.private, self.principal("alice")))
 
+    def test_opencode_tool_permission_delegation_and_revision_bound_revocation(self):
+        resource = instance("opencode-fixture", {"mode": "selected", "users": ["alice", "bob"], "groups": []})
+        resource["spec"].update(application="opencode", targetNamespace="ai", values={"model": "chosen-model"})
+        resource["spec"]["access"]["exposure"] = "local"
+        self.roles["alice"] = ["magicstick-user"]
+        binding = {"uid": "test-uid", "expectedRevision": "4"}
+        permission = {"inspect": "ask", "edit": "allow"}
+        anonymous_to_workspace = self.principal("carol")
+        alice, bob, admin = map(self.principal, ("alice", "bob", "admin"))
+        with self.assertRaises(LicenseError) as forbidden:
+            self.service.opencode_tools(anonymous_to_workspace, resource)
+        self.assertEqual(forbidden.exception.status, 404)
+        self.assertFalse(self.service.opencode_tools(alice, resource)["canEdit"])
+        for principal in (alice, admin):
+            with self.assertRaises(LicenseError) as forbidden:
+                self.service.opencode_tools(principal, resource, {**binding, "permissions": permission})
+            self.assertEqual(forbidden.exception.status, 403)
+        with self.assertRaises(ValueError):
+            self.service.opencode_tools(admin, resource, {**binding, "managers": ["carol"]})
+        self.assertFalse(self.writes)
+
+        self.service.opencode_tools(admin, resource, {**binding, "managers": ["alice"]})
+        method, path, delegated = self.writes[-1]
+        self.assertEqual((method, path), ("PUT", "/apis/appliance.magicstick.dev/v1alpha1/namespaces/test/appinstances/opencode-fixture"))
+        self.assertEqual(delegated["spec"]["values"], {"model": "chosen-model", "toolPermissionManagers": ["alice"]})
+        self.assertEqual(delegated["spec"]["access"], resource["spec"]["access"])
+        delegated["metadata"]["resourceVersion"] = "5"
+        binding["expectedRevision"] = "5"
+        for wrong in ({"uid": "another-instance"}, {"expectedRevision": "4"}):
+            with self.assertRaises(LicenseError) as conflict:
+                self.service.opencode_tools(alice, delegated, {**binding, "permissions": permission, **wrong})
+            self.assertEqual(conflict.exception.status, 409)
+        for wrong in ({"inspect": "allow", "edit": "allow", "shell": "allow"}, {"inspect": [], "edit": "deny"}):
+            with self.assertRaises(ValueError):
+                self.service.opencode_tools(alice, delegated, {**binding, "permissions": wrong})
+        self.assertFalse(self.service.opencode_tools(bob, delegated)["eligibleManagers"])
+        self.assertEqual(len(self.writes), 1)
+
+        result = self.service.opencode_tools(alice, delegated, {**binding, "permissions": permission})
+        self.assertTrue(result["managed"])
+        self.assertEqual(result["permissions"], permission)
+        permitted = self.writes[-1][2]
+        result = self.service.opencode_tools(alice, permitted, {**binding, "permissions": {**permission, "edit": "deny"}})
+        self.assertEqual(result["permissions"]["edit"], "deny")
+        denied = self.writes[-1][2]
+        self.assertEqual(self.service.opencode_tools(bob, denied)["permissions"]["edit"], "deny")
+        self.service.opencode_tools(alice, denied, {**binding, "managers": ["bob"]})
+        transferred = self.writes[-1][2]
+        self.assertFalse(self.service.opencode_tools(alice, transferred)["canEdit"])
+        self.assertTrue(self.service.opencode_tools(bob, transferred)["canEdit"])
+        transferred["status"] = {"accessGuardReady": True}
+        self.service.update(admin, transferred, {"sharing": {"mode": "selected", "users": ["alice"], "groups": []}, "expectedRevision": "5"})
+        self.assertEqual(self.writes[-1][2]["spec"]["values"]["toolPermissionManagers"], [])
+        self.assertEqual(self.writes[-1][2]["spec"]["values"]["toolPermissions"]["edit"], "deny")
+
     def test_minimum_role_is_checked_live_and_cannot_be_bypassed_with_stale_token(self):
         principal = self.principal("alice")
         self.private["spec"]["access"]["role"] = "viewer"
@@ -305,6 +360,44 @@ class SharingTests(unittest.TestCase):
         self.roles["bob"] = ["magicstick-operator"]
         self.assertEqual(request("/api/instances/hermes", "bob", "POST", {"name": "private"}, mutation_headers)[0], 403)
         self.assertEqual(len(stored), 2)
+
+        # Exercise the actual router with an ordinary Magic Stick user, a stale
+        # concurrent client, and a user who cannot access this workspace.
+        workspace = instance("opencode-fixture", {"mode": "selected", "users": ["alice"], "groups": []})
+        workspace["spec"].update(application="opencode", values={"model": "chosen-model"})
+        workspace["spec"]["access"]["exposure"] = "local"
+        previous_lookup = server["app_instance"]
+        server["app_instance"] = lambda name: copy.deepcopy(workspace) if name == "opencode-fixture" else previous_lookup(name)
+        endpoint = "/api/instances/opencode-fixture/tool-permissions"
+
+        def persist_workspace(method, path, body):
+            self.assertEqual(method, "PUT")
+            self.assertTrue(path.endswith("/appinstances/opencode-fixture"))
+            self.assertEqual(body["metadata"]["resourceVersion"], workspace["metadata"]["resourceVersion"])
+            next_revision = str(int(body["metadata"]["resourceVersion"]) + 1)
+            workspace.update(copy.deepcopy(body))
+            workspace["metadata"]["resourceVersion"] = next_revision
+            return copy.deepcopy(workspace)
+
+        self.service.request = persist_workspace
+        self.assertEqual(request(endpoint, "bob")[0], 404)
+        snapshot_status, snapshot_body = request(endpoint, "alice")
+        self.assertEqual(snapshot_status, 200)
+        snapshot = json.loads(snapshot_body)
+        self.assertFalse(snapshot["canEdit"])
+        start = {"uid": snapshot["uid"], "expectedRevision": snapshot["revision"]}
+        self.assertEqual(request(endpoint, "admin", "PUT", {**start, "managers": ["alice"]})[0], 403)
+        self.assertEqual(request(endpoint, "admin", "PUT", {**start, "managers": ["alice"]}, mutation_headers)[0], 200)
+        rules = {"inspect": "ask", "edit": "allow"}
+        self.assertEqual(request(endpoint, "alice", "PUT", {**start, "permissions": rules}, mutation_headers)[0], 409)
+        start["expectedRevision"] = json.loads(request(endpoint, "alice")[1])["revision"]
+        status, response = request(endpoint, "alice", "PUT", {**start, "permissions": rules}, mutation_headers)
+        self.assertEqual(status, 200)
+        allowed = json.loads(response)
+        self.assertEqual(allowed["permissions"], rules)
+        start["expectedRevision"] = allowed["revision"]
+        self.assertEqual(request(endpoint, "alice", "PUT", {**start, "permissions": {**rules, "edit": "deny"}}, mutation_headers)[0], 200)
+        self.assertEqual(json.loads(request(endpoint, "alice")[1])["permissions"]["edit"], "deny")
 
 
 if __name__ == "__main__":

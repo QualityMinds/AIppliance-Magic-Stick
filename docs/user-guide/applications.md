@@ -10,9 +10,10 @@ model when the selected application needs inference.
 
 1. Open **Services**. **Applications**, **AI Runtime** and **Platform** describe
    different kinds of components, not separate installation products.
-2. Choose the application and create an instance. Fill only the fields offered by
-   its catalog-backed form; required modules are reconciled by the platform.
-3. Review model selection, storage, access requirements and generated local/public URLs.
+2. Select the application in **Create Instance**, or choose **New Instance** on
+   its service card. Both open the same form; the card preselects the application.
+3. Review the model, **Access**, **Minimum Role**, **Exposure**, and sharing.
+   **Configure** contains storage and any additional settings for that application.
 4. Wait for the instance to be ready, then open its discovered URL.
 
 [![Create Instance dialog with a ready model selected, SSO protection, minimum role, exposure and instance sharing controls.](../assets/screenshots/application-create.webp)](../assets/screenshots/application-create.webp)
@@ -80,13 +81,33 @@ workspace persistence and upgrade limits.
 
 After pilot qualification, an administrator can enable **OpenCode** under **Services**,
 choose **New Instance**, select a deployed chat model and grant specific
-users access. It opens at `https://<name>.code.<local-domain>/` via Magic Stick
-SSO. There is no public link, cloud sign-in or Git integration. People granted
-access share the workspace files and saved sessions.
+users access. The same dialog shows fixed **Access**, **Exposure**, and sharing
+choices: Magic Stick SSO, local host only, and selected users only. The minimum
+role and storage size can still be set. OpenCode opens at
+`https://<name>.code.<local-domain>/`. There is no public link, cloud sign-in
+or Git integration. People granted access share workspace files and sessions.
 
 Use **Open terminal** beside the workspace link. It uses the same SSO
 session and the same working directory as OpenCode, but runs separately
 without access to the model endpoint or the OpenCode server credentials.
+
+Use **Tool permissions** on the instance in **Services** or **My applications**.
+An administrator first assigns a workspace manager from the users who already
+have access. Workspace managers can delegate management to other shared users
+and change the agent's read/search and create/edit rules to **Allow**,
+**Ask every time**, or **Deny**. Removing someone from sharing also removes their
+management grant. This does not give a manager control of other workspaces or
+device administration.
+
+The same dialog is available in the Magic Stick terminal UI. In the CLI, run
+`magicstick instance permissions opencode-example` to read the rules or
+`magicstick instance permissions opencode-example --edit deny --yes` to revoke
+agent edits; use `--inspect` for reading and searching. Applying a rule replaces
+the running OpenCode server Pod; wait for the instance to return to **Ready**.
+Previously saved native approvals do not override managed rules. **Ask every
+time** offers a one-time decision in OpenCode. These are agent permissions, not
+access restrictions on the manual terminal. They do not enable agent shell or
+external integrations.
 
 Workspaces default to 5 GiB. Stopping closes open connections, while restarting
 keeps the same files and sessions. Removing an instance retains its volume but

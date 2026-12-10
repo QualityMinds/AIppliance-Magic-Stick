@@ -8972,6 +8972,8 @@ data:
         # Ordinary users need to know the access mode, not who else was granted access.
         def scrub(value):
             if isinstance(value, dict):
+                if isinstance(value.get("values"), dict):
+                    value["values"].pop("toolPermissionManagers", None)
                 if isinstance(value.get("sharing"), dict):
                     value["sharing"] = {"mode": value["sharing"].get("mode", "selected")}
                 for child in value.values():
@@ -8995,6 +8997,9 @@ data:
         try:
             service.require_admin(principal)
             access["sharing"] = service.prepare(principal, access.get("sharing", {"mode": "all"}), access["authentication"])
+            if resource["spec"].get("application") == "opencode" and existing:
+                from instance_access import retain_opencode_permission_managers
+                retain_opencode_permission_managers(resource["spec"], access["sharing"], (existing.get("spec") or {}).get("values") or {})
         except Exception as error:
             from licensing import LicenseError
             if isinstance(error, LicenseError):
@@ -9638,6 +9643,31 @@ data:
                 else:
                     self.send_error_json(503, "Instance sharing is unavailable; no change was confirmed.")
 
+        def handle_opencode_tool_permissions(self, name, update=False):
+            from licensing import LicenseError
+            try:
+                principal = self.require_access("user")
+                if not DNS_LABEL.fullmatch(name):
+                    raise RequestError(400, "Invalid instance name.")
+                instance = app_instance(name)
+                if not instance:
+                    raise RequestError(404, "OpenCode instance not available.")
+                payload = None
+                if update:
+                    validate_dashboard_mutation_request(self)
+                    payload = read_body(self, max_bytes=16 * 1024)
+                    if not isinstance(payload, dict):
+                        raise ValueError("An OpenCode permissions object is required.")
+                self.send_json(instance_access_service().opencode_tools(principal, instance, payload))
+            except AuthError as error:
+                self.send_auth_error(error)
+            except LicenseError as error:
+                self.send_json({"error": str(error), "code": error.code}, error.status)
+            except (RequestError, ValueError) as error:
+                self.send_error_json(getattr(error, "status", 400), str(error))
+            except Exception:
+                self.send_error_json(503, "OpenCode permissions are unavailable; no change was confirmed.")
+
         def do_HEAD(self):
             if not self.handle_edge_guard():
                 self.send_error(405)
@@ -9831,6 +9861,9 @@ data:
                 return
             if len(parts) == 4 and parts[:2] == ["api", "instances"] and parts[3] == "access":
                 self.handle_instance_sharing("describe", parts[2])
+                return
+            if len(parts) == 4 and parts[:2] == ["api", "instances"] and parts[3] == "tool-permissions":
+                self.handle_opencode_tool_permissions(parts[2])
                 return
             if self.route() in {"/api/license", "/api/license/export"}:
                 self.handle_license("export" if self.route().endswith("/export") else "status")
@@ -10232,6 +10265,9 @@ data:
                 return
             if len(parts) == 4 and parts[:2] == ["api", "instances"] and parts[3] == "access":
                 self.handle_instance_sharing("update", parts[2])
+                return
+            if len(parts) == 4 and parts[:2] == ["api", "instances"] and parts[3] == "tool-permissions":
+                self.handle_opencode_tool_permissions(parts[2], update=True)
                 return
             if self.route() == "/api/license":
                 self.handle_license("activate")

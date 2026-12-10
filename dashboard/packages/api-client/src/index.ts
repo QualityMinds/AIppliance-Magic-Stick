@@ -17,6 +17,8 @@ import {
   type GpuSharingRequest,
   type InstanceAccessState,
   type InstanceSharing,
+  type OpenCodeToolPermissionState,
+  type OpenCodeToolPermissionUpdate,
   type SharingPrincipal,
   type KubernetesAccessPayload,
   type ConsoleAccess,
@@ -185,6 +187,14 @@ export class MagicStickApi {
   updateInstanceAccess(name: string, sharing: InstanceSharing, expectedRevision: string) {
     return this.request<InstanceAccessState>(`/api/instances/${encodeURIComponent(name)}/access`, {
       method: 'PUT', body: JSON.stringify({sharing, expectedRevision}),
+    });
+  }
+  openCodeToolPermissions(name: string) {
+    return this.request<OpenCodeToolPermissionState>(`/api/instances/${encodeURIComponent(name)}/tool-permissions`);
+  }
+  updateOpenCodeToolPermissions(name: string, update: OpenCodeToolPermissionUpdate) {
+    return this.request<OpenCodeToolPermissionState>(`/api/instances/${encodeURIComponent(name)}/tool-permissions`, {
+      method: 'PUT', body: JSON.stringify(update),
     });
   }
   instancePrincipals(kind: 'users' | 'groups', search = '', first = 0) {

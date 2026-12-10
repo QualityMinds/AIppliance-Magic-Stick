@@ -8,6 +8,13 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 
 ## Unreleased
 
+- Show the same access, exposure, sharing and storage controls when creating
+  OpenCode and other services. OpenCode retains local SSO and selected-user access.
+
+- Let delegated OpenCode workspace managers grant, require one-time approval for,
+  or revoke project file tools using the same browser and terminal settings.
+  Keep instance sharing, external access and the native server shell separate.
+
 - Reduce Git polling on managed, commit-pinned installations to once an hour.
   Reuse a ready Flux artifact for the same commit; apply approved new commits
   without waiting for the hourly fallback. Host and Kubernetes checks keep their

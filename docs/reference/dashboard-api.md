@@ -378,6 +378,26 @@ use the application's catalog default. AnythingLLM's `chatModel` and
 `embeddingModel` parameters seed missing native preferences; they do not change
 global model defaults or overwrite saved application settings and indexes.
 
+### OpenCode tool permissions
+
+`GET /api/instances/<name>/tool-permissions` returns the OpenCode rule state
+and the caller's management capabilities. The endpoint accepts ordinary
+Magic Stick user sessions for individually shared instances. Administrators
+can inspect and bootstrap management separately from workspace access.
+
+`PUT` to the same endpoint takes the returned `uid` and `expectedRevision`
+(the returned `revision`), plus exactly one of:
+
+- `permissions`: both `inspect` and `edit`, each `allow`, `ask`, or `deny`.
+  Only a current workspace manager may change these rules.
+- `managers`: a list of existing eligible shared user IDs. An administrator
+  or current workspace manager may change it. This does not grant app access
+  to a new user.
+
+A stale revision or replacement instance returns HTTP 409. A successful write
+saves runtime intent; it does not promise that the server replacement has
+finished. See [application configuration](application-controls.md#standalone-opencode-pilot).
+
 ### NVIDIA multi-GPU models
 
 For ordinary NVIDIA vLLM, the FP8 entry under `kvCacheTypes.VLLM` reports
