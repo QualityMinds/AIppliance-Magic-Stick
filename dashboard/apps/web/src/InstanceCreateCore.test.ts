@@ -57,7 +57,7 @@ describe('shared create-instance payload', () => {
     });
   });
 
-  it('creates a separate local OpenCode workspace with exact model and user grants', () => {
+  it('creates a local SSO OpenCode workspace with the exact model and standard sharing modes', () => {
     const workspace = initialInstanceDraft('opencode', 'catalog/precise.model');
     expect(instanceHost('opencode', 'opencode-team', 'device.magicstick.local')).toBe('team.code.device.magicstick.local');
     expect(instanceCreatePayload({...workspace, sharing: {mode: 'selected', users: ['fixture']}}, 'example.com')).toEqual({
@@ -65,7 +65,12 @@ describe('shared create-instance payload', () => {
       access: {authentication: 'sso', role: 'user', exposure: 'local', sharing: {mode: 'selected', users: ['fixture']}},
     });
     expect(() => instanceCreatePayload({...workspace, exposure: 'localAndPublic'}, '')).toThrow('local SSO');
-    expect(() => instanceCreatePayload({...workspace, sharing: {mode: 'selected', groups: ['fixture']}}, '')).toThrow('selected users');
+    expect(() => instanceCreatePayload({...workspace, authentication: 'none'}, '')).toThrow('local SSO');
+    for (const sharing of [{mode: 'all'}, {mode: 'selected', groups: ['fixture']}] as const) {
+      expect(instanceCreatePayload({...workspace, role: 'operator', sharing: {...sharing, groups: [...(sharing.groups ?? [])]}}, '')).toMatchObject({
+        access: {authentication: 'sso', role: 'operator', exposure: 'local', sharing},
+      });
+    }
     expect(() => instanceCreatePayload({...workspace, model: ''}, '')).toThrow('chat model');
   });
 

@@ -5762,11 +5762,21 @@ data:
 
     def opencode_access_valid(instance):
         spec = instance.get("spec") or {}
-        access = spec.get("access") or {}
-        sharing = access.get("sharing") or {}
-        return (spec.get("targetNamespace", "ai") == "ai"
-                and access.get("authentication") == "sso" and access.get("exposure") == "local"
-                and sharing.get("mode") == "selected" and sharing.get("groups", []) == [])
+        access = spec.get("access")
+        if (spec.get("targetNamespace", "ai") != "ai" or not isinstance(access, dict)
+                or access.get("authentication") != "sso" or access.get("exposure") != "local"):
+            return False
+        sharing = access.get("sharing")
+        if (not isinstance(sharing, dict) or set(sharing) - {"mode", "users", "groups"}
+                or sharing.get("mode") not in ("all", "selected")):
+            return False
+        for key in ("users", "groups"):
+            ids = sharing.get(key, [])
+            if (not isinstance(ids, list) or len(ids) > 100 or (sharing["mode"] == "all" and ids)
+                    or any(not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,160}", value) for value in ids)
+                    or len(ids) != len(set(ids))):
+                return False
+        return True
 
 
     def app_instance_backend(instance, definition):
@@ -5991,7 +6001,7 @@ data:
         target_namespace = spec.get("targetNamespace") or "ai"
         application = spec.get("application") or ""
         if application == "opencode" and not opencode_access_valid(instance):
-            raise ValueError("OpenCode requires local SSO and explicitly selected users.")
+            raise ValueError("OpenCode requires local SSO and a valid sharing policy.")
         authentication, required_role, exposure = app_instance_access_config(instance)
         service_name, service_port = app_instance_backend(instance, definition)
         local_host = app_instance_local_host(instance, application, definition)
@@ -6777,7 +6787,7 @@ data:
         if application == "opencode" and not opencode_access_valid(instance):
             target = {"kind": "HelmRelease", "name": metadata.get("name"), "namespace": APPLIANCE_NAMESPACE}
             patch_instance_status(instance, "Degraded", target, "InvalidAccess",
-                                  "OpenCode requires local SSO and explicitly selected users.", generation=generation)
+                                  "OpenCode requires local SSO and a valid sharing policy.", generation=generation)
             return "Degraded", target
 
         required_modules = definition.get("requiredModules") or []

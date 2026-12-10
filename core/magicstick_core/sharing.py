@@ -12,7 +12,7 @@ def validate_policy(policy):
     if not isinstance(policy, dict) or set(policy) - {"mode", "users", "groups"}:
         raise ValueError("Sharing must contain only mode, users and groups.")
     mode = policy.get("mode")
-    if mode not in {"all", "selected"}:
+    if not isinstance(mode, str) or mode not in {"all", "selected"}:
         raise ValueError("Sharing mode must be all or selected.")
     result = {"mode": mode}
     for kind in ("users", "groups"):

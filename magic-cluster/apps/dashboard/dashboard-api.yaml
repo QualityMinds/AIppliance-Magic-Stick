@@ -3782,7 +3782,7 @@ data:
             if len(name) > 53:
                 raise ValueError("OpenCode instance names may contain up to 44 characters without the opencode- prefix.")
             if not valid_opencode_access(resource["spec"]):
-                raise ValueError("OpenCode requires local SSO and explicitly selected users in the ai namespace.")
+                raise ValueError("OpenCode requires local SSO and a valid sharing policy in the ai namespace.")
             if set(payload) - {"name", "access", "enabled", "namespace", "targetNamespace", "model", "storage"}:
                 raise ValueError("Unsupported OpenCode instance settings.")
             storage = payload.get("storage", {})
@@ -8998,8 +8998,7 @@ data:
             service.require_admin(principal)
             access["sharing"] = service.prepare(principal, access.get("sharing", {"mode": "all"}), access["authentication"])
             if resource["spec"].get("application") == "opencode" and existing:
-                from instance_access import retain_opencode_permission_managers
-                retain_opencode_permission_managers(resource["spec"], access["sharing"], (existing.get("spec") or {}).get("values") or {})
+                service.retain_opencode_permission_managers(resource["spec"], access["sharing"], (existing.get("spec") or {}).get("values") or {})
         except Exception as error:
             from licensing import LicenseError
             if isinstance(error, LicenseError):

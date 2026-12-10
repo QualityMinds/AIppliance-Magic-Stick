@@ -57,6 +57,8 @@ class OpenCodeContractTests(unittest.TestCase):
         cls.definition = cls.catalog["applications"]["opencode"]
         sys.path.insert(0, str(ROOT / "dashboard/apps/api"))
         cls.addClassCleanup(sys.path.remove, str(ROOT / "dashboard/apps/api"))
+        sys.path.insert(0, str(ROOT / "core"))
+        cls.addClassCleanup(sys.path.remove, str(ROOT / "core"))
         cls.api = load_test_file("opencode_dashboard", ROOT / "magic-cluster/apps/dashboard/test_dashboard_api.py").load_server()
 
     def setUp(self):
@@ -80,6 +82,12 @@ class OpenCodeContractTests(unittest.TestCase):
             self.assertFalse(any(path.is_file() for path in (directory / "kubeopencode").rglob("*")))
 
     def test_routes_local_to_uid_bound_sso_without_token_forwarding(self):
+        for policy in (ACCESS["sharing"], {"mode": "selected", "groups": ["team"]}, {"mode": "all"}):
+            with self.subTest(policy=policy):
+                self.instance["spec"]["access"]["sharing"] = policy
+                self.assert_routes_local_and_guarded()
+
+    def assert_routes_local_and_guarded(self):
         resources, access = self.controller["app_instance_access_resources"](self.instance, self.definition)
         routes = [item["spec"] for item in resources if item["kind"] == "HTTPRoute"]
         self.assertEqual(len(routes), 2)  # app and its exact OAuth callback, never a public copy
@@ -94,11 +102,12 @@ class OpenCodeContractTests(unittest.TestCase):
         self.assertEqual(policy["extAuth"]["http"]["path"], "/internal/instance-access/" + NAME + "/" + UID)
 
     def test_invalid_access_neither_registers_a_callback_nor_creates_a_route(self):
-        for field, value in (("authentication", "none"), ("exposure", "localAndPublic"), ("sharing", {"mode": "all"}),
-                             ("sharing", {"mode": "selected", "groups": ["one-group"]})):
+        for field, value in (("authentication", "none"), ("exposure", "localAndPublic"), ("sharing", None),
+                             ("sharing", {"mode": "all", "groups": ["one-group"]}),
+                             ("sharing", {"mode": "selected", "groups": ["invalid group"]})):
             instance = copy.deepcopy(self.instance)
             instance["spec"]["access"][field] = value
-            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "selected users"):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "local SSO"):
                 self.controller["app_instance_access_resources"](instance, self.definition)
             ensured, status = Mock(), Mock()
             with patch.dict(self.controller, {"ensure_module_activation": ensured, "patch_instance_status": status}):
@@ -122,14 +131,17 @@ class OpenCodeContractTests(unittest.TestCase):
                 with self.subTest(bad=bad), self.assertRaises(self.controller["InvalidAppModelContext"]):
                     self.controller["app_instance_helmrelease"](self.instance, self.definition, SOURCE)
 
-    def test_api_denies_public_anonymous_groups_and_unavailable_models(self):
+    def test_api_accepts_standard_local_sharing_but_denies_public_anonymous_and_invalid_settings(self):
         payload = {"name": "fixture", "model": MODEL, "access": copy.deepcopy(ACCESS)}
         with patch.dict(self.api, {"generated_model_catalog": lambda: {"models": self.models}}):
             self.assertEqual(self.api["app_instance_payload"]("opencode", payload)["spec"]["access"], ACCESS)
+            for sharing in ({"mode": "all"}, {"mode": "selected", "groups": ["team"]}):
+                access = {**ACCESS, "sharing": sharing}
+                self.assertEqual(self.api["app_instance_payload"]("opencode", {**payload, "access": access})["spec"]["access"], access)
             for field, value in (("model", "display-only"), ("model", "embedding-only"), ("namespace", "foreign"),
                                  ("access", {**ACCESS, "authentication": "none"}), ("access", {**ACCESS, "exposure": "localAndPublic"}),
-                                 ("access", {**ACCESS, "sharing": {"mode": "all"}}),
-                                 ("access", {**ACCESS, "sharing": {"mode": "selected", "groups": ["team"]}}),
+                                 ("access", {**ACCESS, "sharing": {"mode": "all", "groups": ["team"]}}),
+                                 ("access", {**ACCESS, "sharing": {"mode": "selected", "groups": ["bad group"]}}),
                                  ("storage", {"existingClaim": "somebody-elses-data"}), ("ingress", {"enabled": True})):
                 with self.subTest(field=field), self.assertRaises(ValueError):
                     self.api["app_instance_payload"]("opencode", {**payload, field: value})

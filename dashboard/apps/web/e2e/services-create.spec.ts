@@ -1,8 +1,16 @@
 import {expect, test} from '@playwright/test';
 
-test('uses the same create controls for OpenCode and other services without extending access', async ({page}) => {
+test('creates and edits OpenCode using common sharing choices while keeping local SSO', async ({page}) => {
   const writes: Array<{path: string; body: unknown}> = [];
   const directoryReads: string[] = [];
+  const instance = 'opencode-shared-layout';
+  const groupPolicy = {mode: 'selected', users: ['fixture-user'], groups: ['fixture-group']};
+  const rolePolicy = {mode: 'all', users: [], groups: []};
+  let created = false;
+  let savedSharing = groupPolicy;
+  const toolPermissions = {name: instance, uid: 'workspace-uid', revision: '8', managed: true,
+    permissions: {inspect: 'ask', edit: 'deny'}, canEdit: false, canDelegate: true, canSearchManagers: true,
+    managers: [], eligibleManagers: []};
   const ready = {enabled: true, activationMode: 'moduleactivation', status: {phase: 'Ready'}};
   const modules = {
     modules: {'pi-coding': ready, opencode: ready, litellm: ready, 'model-catalog': ready,
@@ -27,22 +35,40 @@ test('uses the same create controls for OpenCode and other services without exte
     const url = new URL(request.url());
     const path = url.pathname;
     let response: unknown = {};
+    if (path === `/api/instances/${instance}/tool-permissions`) {
+      if (request.method() === 'GET') return route.fulfill({json: toolPermissions});
+      expect(request.method()).toBe('PUT');
+      const body = request.postDataJSON();
+      writes.push({path, body});
+      return route.fulfill({json: {...toolPermissions, revision: '9', managers: body.managers,
+        eligibleManagers: [{id: 'fixture-user', name: 'Workspace User'}]}});
+    }
     if (request.method() !== 'GET') {
       writes.push({path, body: request.postDataJSON()});
-      expect(path).toBe('/api/instances/opencode');
+      if (path === '/api/instances/opencode') created = true;
+      else if (path === `/api/instances/${instance}/access`) savedSharing = request.postDataJSON().sharing;
+      else throw new Error('Unexpected request: ' + path);
     } else if (path === '/api/session') response = {
       authenticated: true, subject: 'fixture-admin', username: 'example-admin', roles: ['magicstick-admin'],
       identityManagementAvailable: true, identityManagementMode: 'keycloak', csrfToken: 'synthetic-csrf',
     };
     else if (path === '/api/modules') response = modules;
     else if (path === '/api/models') response = {models: [{id: 'catalog/coding.v1', type: 'chat'}, {id: 'fixture-embedding', type: 'embedding'}]};
-    else if (path === '/api/instances') response = {instances: {}};
+    else if (path === '/api/instances') response = {instances: created ? {opencode: [{
+      metadata: {name: instance, resourceVersion: '7'},
+      spec: {application: 'opencode', targetNamespace: 'ai', access: {authentication: 'sso', role: 'viewer', exposure: 'local', sharing: savedSharing}},
+      status: {phase: 'Ready'},
+    }]} : {}};
+    else if (path === `/api/instances/${instance}/access`) response = {
+      name: instance, revision: '7', sharing: savedSharing, authentication: 'sso', guardReady: true, sharedWorkspace: true,
+    };
     else if (path === '/api/settings') response = {publicDomain: 'example.com', mdnsDomain: 'example.local'};
     else if (path === '/api/status') response = {httpRoutes: [], hardwareOperators: {}};
     else if (path === '/api/instance-principals') {
       const kind = url.searchParams.get('kind') ?? '';
       directoryReads.push(kind);
-      response = {kind, items: [{id: 'fixture-user', name: 'Workspace User'}], next: null};
+      response = {kind, items: kind === 'groups' ? [{id: 'fixture-group', name: '/Workspace Team'}]
+        : [{id: 'fixture-user', name: 'Workspace User'}], next: null};
     }
     await route.fulfill({status: 200, json: response});
   });
@@ -74,21 +100,23 @@ test('uses the same create controls for OpenCode and other services without exte
   await expect(exposure).toBeDisabled();
   await expect(exposure).toHaveValue('local');
   await expect(exposure).toHaveAccessibleDescription(/only available on the local network/);
-  await expect(sharing).toBeDisabled();
+  await expect(sharing).toBeEnabled();
   await expect(sharing).toHaveValue('selected');
-  await expect(directory).toBeDisabled();
+  await expect(directory).toBeEnabled();
   await expect(directory).toHaveValue('users');
-  await expect(directory).toHaveAccessibleDescription(/Groups are not supported/);
+  await expect(dialog.getByText(/Everyone with access shares this workspace/)).toBeVisible();
+  await sharing.selectOption('all');
+  await expect(directory).toHaveCount(0);
   await expect(dialog.getByRole('button', {name: 'Create OpenCode'})).toBeDisabled();
   await dialog.getByRole('button', {name: 'Cancel', exact: true}).click();
   await expect(dialog).toHaveCount(0);
   expect(writes).toEqual([]);
 
-  const card = page.locator('.service-application').filter({has: page.getByRole('heading', {name: 'OpenCode', exact: true})});
+  const card = page.locator('.service-application').filter({has: page.getByRole('heading', {name: /^OpenCode\b/})});
   await card.getByRole('button', {name: 'New Instance'}).click();
   await expect(field('Application')).toHaveValue('opencode');
   await expect(access).toBeDisabled();
-  await expect(directory).toBeDisabled();
+  await expect(directory).toBeEnabled();
   await expect(dialog.locator('details')).not.toHaveAttribute('open', '');
   await field('Name').fill('shared-layout');
   await field('Name').press('Tab');
@@ -96,6 +124,8 @@ test('uses the same create controls for OpenCode and other services without exte
   await field('Model').selectOption('catalog/coding.v1');
   await field('Minimum Role').selectOption('viewer');
   await dialog.getByRole('button', {name: '+ Workspace User', exact: true}).click();
+  await directory.selectOption('groups');
+  await dialog.getByRole('button', {name: '+ /Workspace Team', exact: true}).click();
   await dialog.getByText('Configure', {exact: true}).click();
   await field('Storage').fill('12Gi');
   expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
@@ -104,10 +134,31 @@ test('uses the same create controls for OpenCode and other services without exte
   await dialog.getByRole('button', {name: 'Create OpenCode'}).click();
   await expect(dialog).toHaveCount(0);
   expect(directoryReads.length).toBeGreaterThan(0);
-  expect(directoryReads.every((kind) => kind === 'users')).toBe(true);
+  expect(new Set(directoryReads)).toEqual(new Set(['users', 'groups']));
+  await card.getByRole('button', {name: /Show/}).click();
+  await card.getByRole('button', {name: 'Sharing', exact: true}).click();
+  const editor = page.getByRole('dialog', {name: `Sharing · ${instance}`});
+  await expect(editor.getByText(/Everyone with access shares this workspace/)).toBeVisible();
+  await editor.getByRole('combobox', {name: 'Visible and accessible to'}).selectOption('all');
+  await expect(editor.getByRole('button', {name: 'Save sharing'})).toBeDisabled();
+  await editor.getByRole('checkbox', {name: /I confirm who/}).check();
+  await editor.getByRole('button', {name: 'Save sharing'}).click();
+  await expect(editor).toHaveCount(0);
   expect(writes).toEqual([{path: '/api/instances/opencode', body: {
     name: 'shared-layout', enabled: true, namespace: 'ai', model: 'catalog/coding.v1', storage: {size: '12Gi'},
     access: {authentication: 'sso', role: 'viewer', exposure: 'local',
-      sharing: {mode: 'selected', users: ['fixture-user'], groups: []}},
-  }}]);
+      sharing: groupPolicy},
+  }}, {path: `/api/instances/${instance}/access`, body: {sharing: rolePolicy, expectedRevision: '7'}}]);
+
+  await card.getByRole('button', {name: 'Tool permissions', exact: true}).click();
+  const tools = page.getByRole('dialog', {name: 'Tool permissions'});
+  await expect(tools.getByRole('combobox', {name: 'Create and edit project files'})).toBeDisabled();
+  await tools.getByRole('textbox', {name: 'Find a workspace user'}).fill('Workspace User');
+  await tools.getByRole('button', {name: 'Search users', exact: true}).click();
+  await tools.getByRole('button', {name: '+ Workspace User', exact: true}).click();
+  await tools.getByRole('button', {name: 'Save managers', exact: true}).click();
+  await expect(tools.getByRole('status')).toHaveText('Workspace managers saved.');
+  expect(writes[2]).toEqual({path: `/api/instances/${instance}/tool-permissions`, body: {
+    uid: 'workspace-uid', expectedRevision: '8', managers: ['fixture-user'],
+  }});
 });

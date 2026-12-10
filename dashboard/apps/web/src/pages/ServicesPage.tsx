@@ -101,7 +101,7 @@ const CreateInstanceDialog = ({open, initialType, applications, models, instance
         </div>
         {localWorkspace && <p className="muted" id={accessPolicyId}>OpenCode requires Magic Stick SSO and is only available on the local network.</p>}
         {admin && authentication === 'sso' && <SharingFields key={localWorkspace ? 'opencode' : 'default'} value={sharing}
-          onChange={(sharing) => edit({sharing})} disabled={mutation.isPending} usersOnly={localWorkspace} showLockedChoices />}
+          onChange={(sharing) => edit({sharing})} disabled={mutation.isPending} sharedWorkspace={localWorkspace} />}
         {type === 'paperclip' && <fieldset className="runtime-options"><legend>Agent runtimes</legend>
           <label className="check-field"><input type="checkbox" checked={openCodeEnabled} onChange={(event) => edit({openCodeEnabled: event.target.checked})} /> OpenCode</label>
           <label className="check-field"><input type="checkbox" checked={openClawEnabled} disabled={!openClawInstances.length} onChange={(event) => edit({openClawEnabled: event.target.checked})} /> OpenClaw Gateway</label>
@@ -247,7 +247,7 @@ export const ServicesPage = ({session}: {session: Session}) => {
         : <Button variant="primary" disabled={powerMutation.isPending || phase !== 'Suspended'} onClick={() => powerMutation.mutate({name: item.name, revision, enabled: true})}>Start</Button>)}
       {mutable && (!restricted || admin) && String(phase).toLowerCase() !== 'removing' && <Button variant="danger" onClick={() => setRemoveTarget(item.name)}>Remove</Button>}
     </div></div>
-      {restricted && <p className="muted">{workspace ? 'Selected users only · shared workspace' : 'Selected users and groups'}</p>}
+      {restricted && <p className="muted">{workspace ? 'Selected users and groups · shared workspace' : 'Selected users and groups'}</p>}
       {(phaseInProgress(phase) || phaseNeedsAttention(phase)) && <ProgressBar phase={phase} enabled={enabled} message={item.value.status?.message} />}
       {item.value.status?.message && String(phase).toLowerCase() !== 'ready' && <p className="muted">{item.value.status.message}</p>}
       <ResourceLinks links={instanceResourceLinks(item.value, statusQuery.data)} />

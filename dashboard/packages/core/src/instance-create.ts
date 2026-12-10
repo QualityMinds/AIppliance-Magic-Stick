@@ -39,6 +39,7 @@ const isValidInstanceName = (name: string) => {
 };
 
 export const instanceStorageDefault = (type: string) => storageDefaults[type] ?? '5Gi';
+export const openCodeWorkspaceSharingNotice = 'Everyone with access shares this workspace\u2019s files and sessions. The minimum role still applies.';
 export const instanceModelRequired = (type: string) => ['openclaw', 'hermes', 'paperclip', 'odysseus', 'pi-coding', 'opencode'].includes(type);
 /** Applications whose stored credentials can be shown on request. */
 export const instanceHasCredentials = (type: string) => ['openclaw', 'odysseus', 'paperclip'].includes(type);
@@ -90,7 +91,7 @@ export const instanceCreatePayload = (draft: InstanceDraft, publicDomain: string
   if (type === 'opencode') {
     if ((draft.name.startsWith('opencode-') ? draft.name.length - 'opencode-'.length : draft.name.length) > 44) throw new Error('Use an instance name of up to 44 characters.');
     if (!/^[1-9][0-9]{0,2}Gi$/.test(draft.storage)) throw new Error('Enter storage in Gi, for example 5Gi.');
-    if (draft.authentication !== 'sso' || draft.exposure !== 'local' || draft.sharing.mode !== 'selected' || draft.sharing.groups?.length) throw new Error('OpenCode requires local SSO and explicitly selected users.');
+    if (draft.authentication !== 'sso' || draft.exposure !== 'local') throw new Error('OpenCode requires local SSO.');
     return {name: draft.name, enabled: true, namespace: 'ai', model, storage: {size: draft.storage},
       access: {authentication: 'sso', role: draft.role, exposure: 'local', sharing: draft.sharing}};
   }
