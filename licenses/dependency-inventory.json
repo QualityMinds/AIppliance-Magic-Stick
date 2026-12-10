@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "cc1ecc68776a36fc0ed1298ec61254fdc0ec2a9150139ad502570ff35bf6151d",
+  "deploymentReferencesSha256": "c62ffbb84472e924772b8aae851315dfdd162d62391aa12496ad179c8493b74b",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2578,7 +2578,7 @@
     {
       "file": "magic-cluster/apps/dashboard/api-deployment.yaml",
       "line": 35,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-46eecbb3b73a67652b9f9e4c6932260a62b3d396@sha256:cdb455dc9b894c667c4963a941da8baaa2d06a824c46d1e0d1b1dff3409c09de"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-101c37b857cdd98572edcb36b8baa04b9e87d3e1@sha256:7b7cd9ee6ff3b388cee46f34946b95c3ccf1a9e9f728796cb72f72efa17fa52d"
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
@@ -2598,7 +2598,7 @@
     {
       "file": "magic-cluster/apps/dashboard/deployment.yaml",
       "line": 32,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-46eecbb3b73a67652b9f9e4c6932260a62b3d396@sha256:fb1e1b865bdfbe776a86c76c1d593cbb7e730289b615ad229129266926c7ca7c"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-101c37b857cdd98572edcb36b8baa04b9e87d3e1@sha256:e99625e0e58286f8bda8dc6a789b12a51f6ff7437b659788f6a8b0a713136dd4"
     },
     {
       "file": "magic-cluster/apps/dashboard/test_regression_api.py",
@@ -2732,27 +2732,27 @@
     },
     {
       "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
-      "line": 174,
+      "line": 208,
       "reference": "image: {{ $lock.opencode.image | quote }}"
     },
     {
       "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
-      "line": 190,
+      "line": 224,
       "reference": "image: {{ $lock.opencode.image | quote }}"
     },
     {
       "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
-      "line": 221,
+      "line": 255,
       "reference": "image: {{ $lock.proxy.image | quote }}"
     },
     {
       "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
-      "line": 318,
+      "line": 352,
       "reference": "image: {{ $lock.terminal.image | quote }}"
     },
     {
       "file": "magic-cluster/apps/instances/opencode/templates/resources.yaml",
-      "line": 339,
+      "line": 373,
       "reference": "image: {{ $lock.terminal.image | quote }}"
     },
     {
@@ -2828,7 +2828,7 @@
     {
       "file": "magic-cluster/apps/regression/runtime.yaml",
       "line": 9,
-      "reference": "image: \"ghcr.io/qualityminds/magicstick-regression:sha-46eecbb3b73a67652b9f9e4c6932260a62b3d396@sha256:8af47a60804938b86d8ff0a29a7b5fc676175409c2a2cf24a795c9e95a57feb1\""
+      "reference": "image: \"ghcr.io/qualityminds/magicstick-regression:sha-101c37b857cdd98572edcb36b8baa04b9e87d3e1@sha256:19e6d4f7f6216c883f3d4d68192b9239d832926d24843172be783ab18311c634\""
     },
     {
       "file": "magic-cluster/platform/ai/agent-sandbox/gitrepository.yaml",
