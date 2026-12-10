@@ -103,7 +103,7 @@ class SharingTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(self.service.can_use(self.private, self.principal(name)), allowed)
 
-    def test_opencode_local_users_only_and_removal_blocks_new_access(self):
+    def test_opencode_sharing_supports_users_groups_and_all_with_a_live_minimum_role(self):
         private = copy.deepcopy(self.private)
         private["spec"].update(application="opencode", targetNamespace="ai")
         access = private["spec"]["access"]
@@ -112,18 +112,30 @@ class SharingTests(unittest.TestCase):
         for user in ("bob", "admin"):
             self.assertFalse(self.service.can_use(private, self.principal(user)))
         self.assertEqual(self.service.visible([private], self.principal("admin")), [private])
-        for change in ({"mode": "all"}, {"mode": "selected", "groups": ["team"]}):
-            with self.assertRaisesRegex(ValueError, "explicitly selected users"):
-                self.service.update(self.principal("admin"), private, {"sharing": change, "expectedRevision": "4"})
-        self.assertEqual(self.writes, [])
-        self.assertTrue(self.service.describe(self.principal("admin"), private)["usersOnly"])
+        self.assertTrue(self.service.describe(self.principal("admin"), private)["sharedWorkspace"])
+        access["role"] = "viewer"
+        for change, expected in (({"mode": "selected", "groups": ["team"]}, {"bob"}),
+                                 ({"mode": "all"}, set(self.users))):
+            with self.subTest(change=change):
+                result = self.service.update(self.principal("admin"), private, {"sharing": change, "expectedRevision": "4"})
+                scoped = self.writes[-1][2]
+                self.assertEqual(scoped["spec"]["access"], {**access, "sharing": result["sharing"]})
+                self.assertTrue(restricted(scoped))
+                self.assertEqual({name for name in self.users if self.service.can_use(scoped, self.principal(name))}, expected)
+        principal = self.principal("alice")
+        self.roles["alice"] = ["magicstick-user"]
+        self.assertFalse(self.service.can_use(scoped, principal))
+        self.users["bob"]["enabled"] = False
+        self.assertFalse(self.service.can_use(scoped, self.principal("bob")))
         self.service.update(self.principal("admin"), private, {"sharing": {"mode": "selected", "users": []}, "expectedRevision": "4"})
-        self.assertFalse(self.service.can_use(self.writes[-1][2], self.principal("alice")))
+        self.assertFalse(self.service.can_use(self.writes[-1][2], self.principal("carol")))
 
     def test_opencode_invalid_direct_policy_stays_restricted_and_denied(self):
         for access in (None, {"authentication": "none", "exposure": "local", "sharing": {"mode": "selected", "users": ["alice"]}},
                        {"authentication": "sso", "exposure": "localAndPublic", "sharing": {"mode": "selected", "users": ["alice"]}},
-                       {"authentication": "sso", "exposure": "local", "sharing": {"mode": "all"}}):
+                       {"authentication": "sso", "exposure": "local"},
+                       {"authentication": "sso", "exposure": "local", "sharing": {"mode": "all", "groups": ["team"]}},
+                       {"authentication": "sso", "exposure": "local", "sharing": {"mode": ["all"]}}):
             private = {"spec": {"application": "opencode", "access": access}}
             self.assertTrue(restricted(private))
             self.assertFalse(self.service.can_use(private, self.principal("alice")))
@@ -186,6 +198,35 @@ class SharingTests(unittest.TestCase):
         self.service.update(admin, transferred, {"sharing": {"mode": "selected", "users": ["alice"], "groups": []}, "expectedRevision": "5"})
         self.assertEqual(self.writes[-1][2]["spec"]["values"]["toolPermissionManagers"], [])
         self.assertEqual(self.writes[-1][2]["spec"]["values"]["toolPermissions"]["edit"], "deny")
+
+    def test_opencode_group_or_role_access_does_not_delegate_tools_implicitly(self):
+        private = instance("opencode-fixture", {"mode": "selected", "groups": ["team"]})
+        private["spec"].update(application="opencode", targetNamespace="ai", values={"model": "chosen-model"})
+        private["spec"]["access"].update(exposure="local", role="viewer")
+        admin, bob, carol = map(self.principal, ("admin", "bob", "carol"))
+        changes = {"uid": "test-uid", "expectedRevision": "4"}
+        self.assertTrue(self.service.opencode_tools(admin, private)["canSearchManagers"])
+        self.assertFalse(self.service.opencode_tools(bob, private)["canEdit"])
+        self.assertFalse(self.service.opencode_tools(bob, private)["canSearchManagers"])
+        with self.assertRaisesRegex(ValueError, "already have access"):
+            self.service.opencode_tools(admin, private, {**changes, "managers": ["carol"]})
+        self.assertFalse(self.writes)
+        self.service.opencode_tools(admin, private, {**changes, "managers": ["bob"]})
+        elected = copy.deepcopy(self.writes[-1][2])
+        self.assertTrue(self.service.opencode_tools(bob, elected)["canEdit"])
+        self.membership["bob"] = []
+        with self.assertRaises(LicenseError):
+            self.service.opencode_tools(bob, elected)
+        elected["status"] = {"accessGuardReady": True}
+        self.service.update(admin, elected, {"sharing": {"mode": "all"}, "expectedRevision": "4"})
+        role_based = self.writes[-1][2]
+        self.assertTrue(self.service.opencode_tools(bob, role_based)["canEdit"])
+        self.assertFalse(self.service.opencode_tools(carol, role_based)["canEdit"])
+        with self.assertRaisesRegex(ValueError, "Only an administrator"):
+            self.service.opencode_tools(bob, role_based, {**changes, "managers": ["carol"]})
+        self.roles["bob"] = ["magicstick-user"]
+        with self.assertRaises(LicenseError):
+            self.service.opencode_tools(bob, role_based)
 
     def test_minimum_role_is_checked_live_and_cannot_be_bypassed_with_stale_token(self):
         principal = self.principal("alice")
@@ -398,6 +439,32 @@ class SharingTests(unittest.TestCase):
         start["expectedRevision"] = allowed["revision"]
         self.assertEqual(request(endpoint, "alice", "PUT", {**start, "permissions": {**rules, "edit": "deny"}}, mutation_headers)[0], 200)
         self.assertEqual(json.loads(request(endpoint, "alice")[1])["permissions"]["edit"], "deny")
+
+        # Use the actual edge handler: group membership and role mode must not
+        # sidestep SSO, the role floor, updated ACLs or the UID binding.
+        open_code_guard = "/internal/instance-access/opencode-fixture/test-uid/anything"
+        sharing_endpoint = "/api/instances/opencode-fixture/access"
+        workspace["spec"]["access"]["role"] = "viewer"
+        group_change = {"sharing": {"mode": "selected", "groups": ["team"]},
+                        "expectedRevision": workspace["metadata"]["resourceVersion"]}
+        self.assertEqual(request(sharing_endpoint, "bob", "PUT", group_change, mutation_headers)[0], 403)
+        self.assertEqual(request(sharing_endpoint, "admin", "PUT", group_change, mutation_headers)[0], 200)
+        self.assertEqual(request(open_code_guard, "bob")[0], 200)
+        self.assertEqual(request(open_code_guard, "carol")[0], 403)
+        self.assertEqual(request(open_code_guard, "admin")[0], 403)
+        self.assertEqual(request(open_code_guard.replace("test-uid", "old-uid"), "bob")[0], 403)
+        self.assertEqual(request(open_code_guard, "unknown")[0], 401)
+        self.membership["bob"] = []
+        self.assertEqual(request(open_code_guard, "bob")[0], 403)
+        self.assertEqual(request(sharing_endpoint, "admin", "PUT", {
+            "sharing": {"mode": "all"}, "expectedRevision": group_change["expectedRevision"]}, mutation_headers)[0], 409)
+        self.assertEqual(request(sharing_endpoint, "admin", "PUT", {
+            "sharing": {"mode": "all"}, "expectedRevision": workspace["metadata"]["resourceVersion"]}, mutation_headers)[0], 200)
+        self.assertEqual(request(open_code_guard, "bob")[0], 200)
+        self.assertEqual(request(open_code_guard, "alice")[0], 403)
+        self.assertEqual(request(open_code_guard, "unknown")[0], 401)
+        self.users["bob"]["enabled"] = False
+        self.assertEqual(request(open_code_guard, "bob")[0], 403)
 
 
 if __name__ == "__main__":

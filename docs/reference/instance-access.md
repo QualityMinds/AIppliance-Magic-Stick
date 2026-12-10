@@ -28,12 +28,12 @@ erase its policy. Restricted-instance updates, deletion and sharing-policy chang
 | `PUT /api/instances/{name}/access` | Live admin + CSRF; `{sharing, expectedRevision}`; atomic Kubernetes `resourceVersion` update |
 | `POST /api/instances/{name}/power` | OpenCode only; live admin + CSRF; `{enabled, expectedRevision}`; stop or restart the existing workspace |
 
-Standalone OpenCode is stricter than the generic example above: it requires
-`authentication: sso`, `exposure: local`, `sharing.mode: selected` and **user
-IDs only** (no groups). An empty list denies access to everyone. Kubernetes
-admission, the dashboard API and the live gateway authorization check reject
-other modes; the gateway check uses the AppInstance UID. Administrator access
-to management does not grant application access. Revocation applies to new
+Standalone OpenCode requires `authentication: sso`, `exposure: local`, and an
+explicit sharing policy. Both `all` and `selected` are supported; users and group
+members still have to meet the live minimum role. New OpenCode drafts default to
+empty selected lists, and updates do not broaden existing grants. The gateway
+check is bound to the AppInstance UID and runs even in `all` mode.
+Administrators do not bypass the app's access policy. Revocation applies to new
 requests, including new terminal WebSockets under `/terminal/`. Stop the
 instance to close connections that are already open.
 

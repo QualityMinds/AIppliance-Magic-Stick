@@ -90,9 +90,9 @@ For example, an OpenClaw instance named `default` uses:
 Every create form shows access mode, minimum role and exposure in the same
 place. For applications that support the choice, the default is shared SSO
 with local and public hosts; `Public without login` and local-only exposure
-remain explicit choices. OpenCode shows fixed SSO, local-only exposure and
-selected-user sharing in those same controls. Unsupported public, anonymous
-and group options are disabled. The minimum role still applies to every grant.
+remain explicit choices. OpenCode shows fixed SSO and local-only exposure but
+offers the same user, group and all-users sharing controls. The minimum role
+still applies to every grant, and everyone granted access shares its workspace.
 Hostnames remain derived and cannot be entered in the form.
 
 SSO uses host-only token cookies and a callback on the instance's own hostname.
@@ -169,8 +169,8 @@ companies, employee agents, gateway credentials or runtime gateway bindings.
 The optional `opencode` module runs the stock OpenCode Web server and an
 unprivileged loopback proxy without an application-specific operator. The terminal
 runs in a separate, unprivileged ttyd Pod behind the same instance URL. That URL is
-`https://<name>.code.<local-domain>/`. Only explicitly granted Magic Stick
-users can use it through local SSO. There is no public host or native pairing
+`https://<name>.code.<local-domain>/`. Local SSO checks the configured sharing
+policy and minimum role. There is no public host or native pairing
 route. The selected LiteLLM alias is required; the controller does not use a
 catalog default if the alias disappears.
 
@@ -184,10 +184,12 @@ alone does not mean model startup is complete.
 
 Workspace tool permissions are separate from instance sharing. The
 `tool-permissions` endpoint stores managed read/search and create/edit decisions
-on the existing `AppInstance`. A manager must be explicitly delegated, have an
-individual sharing grant and satisfy the instance's live minimum role.
-Administrators can delegate management without gaining workspace use or the right
-to edit rules automatically. Old instances retain their native defaults until the
+on the existing `AppInstance`. A manager must be explicitly delegated as an
+individual and retain current workspace access, including the live minimum role.
+Administrators can nominate a manager who has group or role-based access without
+gaining workspace use or the right to edit rules automatically. Delegated
+managers can nominate individually shared users, not enumerate the directory.
+Old instances retain their native defaults until the
 first managed rules are saved. The chart applies those rules to the agent in the
 existing workspace and prevents recorded approvals from bypassing a revocation
 or a mandatory one-time prompt. The instance configuration checksum triggers a

@@ -80,10 +80,11 @@ workspace persistence and upgrade limits.
 ## OpenCode pilot
 
 After pilot qualification, an administrator can enable **OpenCode** under **Services**,
-choose **New Instance**, select a deployed chat model and grant specific
-users access. The same dialog shows fixed **Access**, **Exposure**, and sharing
-choices: Magic Stick SSO, local host only, and selected users only. The minimum
-role and storage size can still be set. OpenCode opens at
+choose **New Instance**, and select a deployed chat model. Set **Visible and
+accessible to** to selected users or groups, or all users with the required
+role. Existing access does not change until an administrator saves a new
+choice with **Sharing**. OpenCode always requires Magic Stick SSO on the local
+network. The minimum role and storage size can still be set. OpenCode opens at
 `https://<name>.code.<local-domain>/`. There is no public link, cloud sign-in
 or Git integration. People granted access share workspace files and sessions.
 
@@ -93,11 +94,11 @@ without access to the model endpoint or the OpenCode server credentials.
 
 Use **Tool permissions** on the instance in **Services** or **My applications**.
 An administrator first assigns a workspace manager from the users who already
-have access. Workspace managers can delegate management to other shared users
+have access. Workspace managers can delegate management to individually shared users
 and change the agent's read/search and create/edit rules to **Allow**,
-**Ask every time**, or **Deny**. Removing someone from sharing also removes their
-management grant. This does not give a manager control of other workspaces or
-device administration.
+**Ask every time**, or **Deny**. Losing workspace access also blocks a user's
+management actions. A group or role grant does not itself make anyone a
+manager. Management applies only to this workspace, not the device.
 
 The same dialog is available in the Magic Stick terminal UI. In the CLI, run
 `magicstick instance permissions opencode-example` to read the rules or

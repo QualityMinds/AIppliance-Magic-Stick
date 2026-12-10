@@ -63,7 +63,8 @@
   and persistent workspaces and sessions.
 - The standalone [OpenCode pilot](../user-guide/applications.md#opencode-pilot)
   uses a selected model and an isolated terminal with local SSO at
-  `<name>.code.<local-domain>`. Delegated workspace managers can grant or revoke
+  `<name>.code.<local-domain>`. Share with selected users or groups, or all users
+  with the required role. Delegated workspace managers can grant or revoke
   the agent's project file tools from the dashboard or Magic Stick terminal UI.
 - Share running local chat models through the opt-in Private Mesh module.
 - Manage local users, GPU allocation, host networking, model cache and Ubuntu updates.

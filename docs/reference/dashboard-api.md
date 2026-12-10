@@ -382,7 +382,7 @@ global model defaults or overwrite saved application settings and indexes.
 
 `GET /api/instances/<name>/tool-permissions` returns the OpenCode rule state
 and the caller's management capabilities. The endpoint accepts ordinary
-Magic Stick user sessions for individually shared instances. Administrators
+Magic Stick user sessions that have current access to the workspace. Administrators
 can inspect and bootstrap management separately from workspace access.
 
 `PUT` to the same endpoint takes the returned `uid` and `expectedRevision`
@@ -390,9 +390,11 @@ can inspect and bootstrap management separately from workspace access.
 
 - `permissions`: both `inspect` and `edit`, each `allow`, `ask`, or `deny`.
   Only a current workspace manager may change these rules.
-- `managers`: a list of existing eligible shared user IDs. An administrator
-  or current workspace manager may change it. This does not grant app access
-  to a new user.
+- `managers`: a list of explicitly nominated user IDs. An administrator
+  or current workspace manager may change it. A new nominee must already
+  meet the workspace access policy; only administrators may nominate a
+  user whose access comes from a group or the required role rather than
+  an individual grant. No workspace access is granted by this endpoint.
 
 A stale revision or replacement instance returns HTTP 409. A successful write
 saves runtime intent; it does not promise that the server replacement has

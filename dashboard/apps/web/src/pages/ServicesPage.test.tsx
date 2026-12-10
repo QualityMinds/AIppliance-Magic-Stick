@@ -139,12 +139,12 @@ describe('OpenCode workspaces', () => {
     expect(dialog.getByLabelText('Exposure')).toBeDisabled();
     expect(dialog.getByLabelText('Exposure')).toHaveAccessibleDescription(/only available on the local network/);
     expect(dialog.getByLabelText('Visible and accessible to')).toHaveValue('selected');
-    expect(dialog.getByLabelText('Visible and accessible to')).toBeDisabled();
+    expect(dialog.getByLabelText('Visible and accessible to')).toBeEnabled();
     expect(dialog.getByLabelText('Search directory')).toHaveValue('users');
-    expect(dialog.getByLabelText('Search directory')).toBeDisabled();
+    expect(dialog.getByLabelText('Search directory')).toBeEnabled();
     expect(dialog.getByRole('option', {name: 'Public without login'})).toBeDisabled();
-    expect(dialog.getByRole('option', {name: 'Groups'})).toBeDisabled();
-    expect(dialog.getByRole('option', {name: 'All users with the required role'})).toBeDisabled();
+    expect(dialog.getByRole('option', {name: 'Groups'})).toBeEnabled();
+    expect(dialog.getByRole('option', {name: 'All users with the required role'})).toBeEnabled();
     await userEvent.selectOptions(dialog.getByLabelText('Model'), 'catalog/precise.model');
     await userEvent.selectOptions(dialog.getByLabelText('Minimum Role'), 'viewer');
     await userEvent.click(await dialog.findByRole('button', {name: '+ Workspace User'}));

@@ -61,8 +61,8 @@ spec:
               required:
                 - application
               x-kubernetes-validations:
-                - rule: "self.application != 'opencode' || (self.targetNamespace == 'ai' && has(self.access) && self.access.authentication == 'sso' && self.access.exposure == 'local' && has(self.access.sharing) && self.access.sharing.mode == 'selected' && (!has(self.access.sharing.groups) || size(self.access.sharing.groups) == 0))"
-                  message: OpenCode requires local SSO with explicit user grants in the ai namespace.
+                - rule: "self.application != 'opencode' || (self.targetNamespace == 'ai' && has(self.access) && self.access.authentication == 'sso' && self.access.exposure == 'local' && has(self.access.sharing))"
+                  message: OpenCode requires local SSO and an explicit sharing policy in the ai namespace.
                 - rule: "(self.application != 'opencode' && oldSelf.application != 'opencode') || self.application == oldSelf.application"
                   message: An existing AppInstance cannot be converted to or from OpenCode.
               properties:

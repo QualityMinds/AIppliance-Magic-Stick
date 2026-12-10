@@ -120,12 +120,14 @@ describe('terminal dashboard actions shared with the browser', () => {
     } finally { await io.close(); }
   });
 
-  it('creates OpenCode with the same visible access fields fixed to its workspace policy', async () => {
+  it('creates an OpenCode workspace with group sharing but fixed local SSO', async () => {
     const {runtime, calls} = await liveRuntime();
     const modules = await runtime.api.modules();
     modules.catalogJson!.applications = {opencode: {displayName: 'OpenCode', requiredModules: ['opencode']}};
     modules.modules.opencode = {enabled: true, activationMode: 'moduleactivation', status: {phase: 'Ready'}};
-    calls.instancePrincipals.mockResolvedValue({kind: 'users', items: [{id: 'fixture-user', name: 'Workspace User'}], next: null});
+    calls.instancePrincipals
+      .mockResolvedValueOnce({kind: 'users', items: [{id: 'fixture-user', name: 'Workspace User'}], next: null})
+      .mockResolvedValueOnce({kind: 'groups', items: [{id: 'fixture-group', name: 'Workspace Team'}], next: null});
     const io = await started(runtime);
     try {
       await io.key('3');
@@ -133,7 +135,7 @@ describe('terminal dashboard actions shared with the browser', () => {
       expect(io.screen()).toContain('Application: < OpenCode >');
       expect(io.screen()).toContain('Access: < SSO protected >');
       expect(io.screen()).toContain('Exposure: < Local host only >');
-      expect(io.screen()).toContain('Visible and accessible to: < Selected users only >');
+      expect(io.screen()).toContain('Visible and accessible to: < Selected users or groups >');
       expect(io.screen()).toContain('Search directory: < Users >');
       expect(io.screen()).toContain('Model: < No deployed chat model selected >');
       expect(calls.createInstance).not.toHaveBeenCalled();
@@ -142,19 +144,18 @@ describe('terminal dashboard actions shared with the browser', () => {
       expect(io.screen()).toContain('OpenCode is local only.');
       expect(io.screen()).not.toContain('Local and public hosts');
       await io.click('Search directory: < Users >');
-      await io.key(' ');
-      expect(io.screen()).toContain('Group sharing is not supported for OpenCode.');
-      expect(io.screen()).not.toContain('● Groups');
+      await io.key('\x1b[C');
+      expect(io.screen()).toContain('Search directory: < Groups >');
       await io.click('Model: < No deployed chat model selected >');
       await io.key(' ');
       await io.click('● demo-chat');
-      await io.click('[ + Workspace User ]');
+      await io.click('[ + Workspace Team ]');
       await io.key('\x13');
-      expect(calls.instancePrincipals.mock.calls).toEqual([['users', '', 0]]);
+      expect(calls.instancePrincipals.mock.calls).toEqual([['users', '', 0], ['groups', '', 0]]);
       expect(calls.createInstance).toHaveBeenCalledExactlyOnceWith('opencode', {
         name: 'default', enabled: true, namespace: 'ai', model: 'demo-chat', storage: {size: '5Gi'},
         access: {authentication: 'sso', role: 'user', exposure: 'local',
-          sharing: {mode: 'selected', users: ['fixture-user'], groups: []}},
+          sharing: {mode: 'selected', users: [], groups: ['fixture-group']}},
       });
     } finally { await io.close(); }
   });

@@ -8,8 +8,9 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 
 ## Unreleased
 
-- Show the same access, exposure, sharing and storage controls when creating
-  OpenCode and other services. OpenCode retains local SSO and selected-user access.
+- Use the same sharing modes for OpenCode as for other services: select users or
+  groups, or allow all users with the required role. Existing grants are not
+  broadened automatically. OpenCode stays local and SSO-only.
 
 - Let delegated OpenCode workspace managers grant, require one-time approval for,
   or revoke project file tools using the same browser and terminal settings.

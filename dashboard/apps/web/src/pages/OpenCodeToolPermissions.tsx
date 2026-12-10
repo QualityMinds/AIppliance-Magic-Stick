@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {useMutation, useQuery} from '@tanstack/react-query';
 import {OPEN_CODE_PERMISSION_MODES, type OpenCodePermissionMode, type OpenCodeToolPermissionState,
-  type OpenCodeToolPermissionUpdate} from '@magicstick/dashboard-contracts';
+  type OpenCodeToolPermissionUpdate, type SharingPrincipal} from '@magicstick/dashboard-contracts';
 import {openCodeToolFields, openCodeToolModeLabels, openCodeToolPermissionsChanged} from '@magicstick/dashboard-core';
 import {api} from '../api';
 import {Button, Dialog, ErrorNotice, Field, Loading} from '../components';
@@ -11,6 +11,12 @@ const Editor = ({initial, reload, onClose}: {initial: OpenCodeToolPermissionStat
   const [rules, setRules] = useState(initial.permissions);
   const [managers, setManagers] = useState(initial.managers);
   const [notice, setNotice] = useState('');
+  const [search, setSearch] = useState('');
+  const [query, setQuery] = useState('');
+  const [nominees, setNominees] = useState<SharingPrincipal[]>([]);
+  const directory = useQuery({queryKey: ['instance-principals', 'users', query, 0],
+    queryFn: () => api.instancePrincipals('users', query, 0), enabled: Boolean(saved.canSearchManagers && query)});
+  const candidates = [...saved.eligibleManagers, ...nominees.filter((user) => !saved.eligibleManagers.some((known) => known.id === user.id))];
   const mutation = useMutation({
     mutationFn: (update: OpenCodeToolPermissionUpdate) => api.updateOpenCodeToolPermissions(initial.name, update),
     onSuccess: (result, update) => {
@@ -44,8 +50,20 @@ const Editor = ({initial, reload, onClose}: {initial: OpenCodeToolPermissionStat
     </fieldset>
     {saved.canDelegate && <fieldset className="sharing-fields" disabled={pending}><legend>Workspace managers</legend>
       <p className="muted">Only users already shared on this workspace can become managers. Managers may change rules and delegate management.</p>
-      {saved.eligibleManagers.length ? <div className="stack compact">
-        {saved.eligibleManagers.map((item) => <label className="check-field" key={item.id}>
+      {saved.canSearchManagers && <div className="stack compact">
+        <p className="muted">Search for a user with access through a group or the required role. Access alone does not grant management.</p>
+        <Field label="Find a workspace user"><input value={search} maxLength={128} onChange={(event) => setSearch(event.target.value)} /></Field>
+        <div className="actions"><Button type="button" disabled={!search.trim()} onClick={() => setQuery(search.trim())}>Search users</Button></div>
+        <ErrorNotice error={directory.error} />
+        {directory.isFetching && <p className="muted">Searching users…</p>}
+        {query && directory.data?.items.length === 0 && <p className="muted">No matching users.</p>}
+        <div className="sharing-results">{(directory.data?.items ?? []).filter((item) => !candidates.some((known) => known.id === item.id)).map((item) =>
+          <Button key={item.id} type="button" variant="ghost" disabled={managers.length >= 100} onClick={() => {
+            setNominees((previous) => [...previous, item]); setManagers((previous) => [...previous, item.id]);
+          }}>+ {item.name}</Button>)}</div>
+      </div>}
+      {candidates.length ? <div className="stack compact">
+        {candidates.map((item) => <label className="check-field" key={item.id}>
           <input type="checkbox" checked={managers.includes(item.id)} onChange={(event) => {
             const checked = event.target.checked;
             setManagers((current) => checked ? [...current, item.id] : current.filter((id) => id !== item.id));

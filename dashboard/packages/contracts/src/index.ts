@@ -287,7 +287,7 @@ export interface InstanceAccessState {
   sharing: InstanceSharing;
   authentication: string;
   guardReady: boolean;
-  usersOnly?: boolean;
+  sharedWorkspace?: boolean;
   principals?: {users: SharingPrincipal[]; groups: SharingPrincipal[]};
 }
 
@@ -306,6 +306,7 @@ export interface OpenCodeToolPermissionState {
   permissions: OpenCodeToolPermissions;
   canEdit: boolean;
   canDelegate: boolean;
+  canSearchManagers?: boolean;
   managers: string[];
   eligibleManagers: SharingPrincipal[];
 }

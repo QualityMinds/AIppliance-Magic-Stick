@@ -235,8 +235,9 @@ independently of runtime removal; retained storage is never labelled deleted.
 The [desktop/mobile create-dialog smoke fixture](../../dashboard/apps/web/e2e/services-create.spec.ts)
 checks APP-01 and the directory controls of ACL-05: both entry points use the
 same fields, switching apps does not copy broader grants into OpenCode, and
-users can still set a model, minimum role and storage. Unsupported access
-options stay disabled, and only the selected OpenCode user is submitted.
+users can still set a model, minimum role and storage. It creates a workspace
+with user and group grants and edits it to role-based sharing. SSO and local
+exposure stay fixed.
 This fixture is part of dashboard browser smoke; it does not change installed
 case selection or establish live instance acceptance.
 
@@ -244,7 +245,13 @@ Standalone OpenCode tool delegation extends the owning-layer coverage for
 ACL-03/06/07 (stale identity/revision, cross-instance denial, delegated access
 withdrawal). The [API tests](../../dashboard/apps/api/test_instance_access.py)
 cover a shared non-admin manager, a non-manager, a non-member, administration
-without workspace use, grant/revoke and removal from sharing.
+without workspace use, grant/revoke and removal from sharing. ACL-01/02's
+owning gateway tests also check OpenCode group membership, removal, role-based
+access, minimum roles, login and stale instance UIDs without claiming installed
+appliance evidence.
+Both native Gateway profiles check that the real Kubernetes API preserves
+individual, group and role-based OpenCode policies and rejects missing SSO,
+public exposure, foreign namespaces and invalid combinations of grants.
 [OpenCode render contracts](../../tests/test_opencode_service.py) verify that
 the operator passes only the rules to the chart, that the pinned engine
 disables saved approvals for managed tools and that the server revision

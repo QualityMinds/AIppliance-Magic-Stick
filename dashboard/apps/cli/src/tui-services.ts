@@ -3,7 +3,7 @@
 import {
   canAdminister, canMutateRuntime, effectiveModuleStatus, flattenInstances, initialInstanceDraft, instanceCreatePayload,
   instanceHasCredentials, instanceModelRequired, instanceResourceLinks, missingApplicationModules,
-  moduleResourceLinks, openCodeToolFields, openCodeToolModeLabels, openCodeToolPermissionsChanged,
+  moduleResourceLinks, openCodeToolFields, openCodeToolModeLabels, openCodeToolPermissionsChanged, openCodeWorkspaceSharingNotice,
   phaseInProgress, switchInstanceDraftApplication, titleFromKey, type FlatInstance, type InstanceDraft,
 } from '@magicstick/dashboard-core';
 import {
@@ -118,7 +118,7 @@ export const servicesPage = (snapshot: DashboardSnapshot, state: PageState, widt
       ...(mutable && (!restricted || admin) ? [button(`instance:remove:${item.name}`, 'Remove', 'danger')] : []),
     ];
     return [
-      fit(inner, [gap(2), span(item.name, undefined, true), span(`  ${item.value.spec?.targetNamespace ?? 'ai'} · ${access}${restricted ? item.type === 'opencode' ? ' · selected users only' : ' · selected users and groups' : ''}`, 'dim')],
+      fit(inner, [gap(2), span(item.name, undefined, true), span(`  ${item.value.spec?.targetNamespace ?? 'ai'} · ${access}${restricted ? ' · selected users and groups' : ''}`, 'dim')],
         [statusBadge(phase), ...(actions.length ? [gap(2), ...joinSpans(actions)] : [])]),
       ...progressRows(phase, enabled, message).map((row) => [gap(2), ...row]),
       ...(message ? prose(inner - 2, message, 'dim').map((row) => [gap(2), ...row]) : []),
@@ -296,17 +296,16 @@ const loadPrincipals = (ctx: TuiContext, editor: SharingEditor) => {
   });
 };
 
-export const sharingItems = (ctx: TuiContext, editor: SharingEditor, changed: () => void, disabled?: string, usersOnly = false, showLockedChoices = false): DialogItem[] => {
+export const sharingItems = (ctx: TuiContext, editor: SharingEditor, changed: () => void, disabled?: string, sharedWorkspace = false): DialogItem[] => {
   const {sharing} = editor;
   const nameOf = (kind: 'users' | 'groups', id: string) => editor.names.get(`${kind}:${id}`) ?? editor.labels[kind].find((item) => item.id === id)?.name ?? id;
   const selected = sharing[editor.kind] ?? [];
   const total = (sharing.users?.length ?? 0) + (sharing.groups?.length ?? 0);
-  const showChoices = !usersOnly || showLockedChoices;
   const items: DialogItem[] = [
     {kind: 'heading', text: 'Instance sharing'},
-    ...(showChoices ? [{kind: 'choice' as const, id: 'share-mode', label: 'Visible and accessible to', value: sharing.mode,
-      disabled: disabled ?? (usersOnly ? 'OpenCode requires explicitly selected users.' : undefined), choices: [
-      {value: 'all', label: 'All users with the required role'}, {value: 'selected', label: usersOnly ? 'Selected users only' : 'Selected users or groups'},
+    {kind: 'choice', id: 'share-mode', label: 'Visible and accessible to', value: sharing.mode,
+      disabled, choices: [
+      {value: 'all', label: 'All users with the required role'}, {value: 'selected', label: 'Selected users or groups'},
     ], onChange: (value: string) => {
       editor.sharing = {mode: value === 'selected' ? 'selected' : 'all', users: [], groups: []};
       changed();
@@ -314,8 +313,9 @@ export const sharingItems = (ctx: TuiContext, editor: SharingEditor, changed: ()
         editor.first = 0;
         loadPrincipals(ctx, editor);
       }
-    }}] : []),
+    }},
   ];
+  if (sharedWorkspace) items.push({kind: 'note', text: openCodeWorkspaceSharingNotice});
   if (sharing.mode !== 'selected') return items;
   const listed = (kind: 'users' | 'groups'): DialogItem[] => {
     const ids = sharing[kind] ?? [];
@@ -332,11 +332,11 @@ export const sharingItems = (ctx: TuiContext, editor: SharingEditor, changed: ()
   };
   return [
     ...items,
-    {kind: 'note', text: usersOnly ? 'Only selected users can open this shared local SSO workspace.' : 'Any selected user or member of a selected group may use this instance. Subgroups are included. The minimum role still applies.'},
-    ...(showChoices ? [{kind: 'choice' as const, id: 'share-kind', label: 'Search directory', value: editor.kind,
-      disabled: disabled ?? (usersOnly ? 'Group sharing is not supported for OpenCode.' : undefined), choices: [{value: 'users', label: 'Users'}, {value: 'groups', label: 'Groups'}],
-      onChange: (value: string) => { editor.kind = value === 'groups' ? 'groups' : 'users'; editor.first = 0; loadPrincipals(ctx, editor); }}] : []),
-    {kind: 'text', id: 'share-search', label: usersOnly ? 'User name' : 'User or group name', value: editor.search, maxLength: 128, disabled, onChange: (value) => { editor.search = value; }},
+    {kind: 'note', text: 'Any selected user or member of a selected group may use this instance. Subgroups are included. The minimum role still applies.'},
+    {kind: 'choice', id: 'share-kind', label: 'Search directory', value: editor.kind,
+      disabled, choices: [{value: 'users', label: 'Users'}, {value: 'groups', label: 'Groups'}],
+      onChange: (value: string) => { editor.kind = value === 'groups' ? 'groups' : 'users'; editor.first = 0; loadPrincipals(ctx, editor); }},
+    {kind: 'text', id: 'share-search', label: 'User or group name', value: editor.search, maxLength: 128, disabled, onChange: (value) => { editor.search = value; }},
     {kind: 'buttons', items: [
       {id: 'share-search-run', label: 'Search', disabled, onPress: () => { editor.query = editor.search; editor.first = 0; loadPrincipals(ctx, editor); }},
       {id: 'share-previous', label: 'Previous', tone: 'ghost', disabled: disabled ?? (!editor.first ? 'This is the first page.' : editor.loading ? 'Loading directory…' : undefined),
@@ -356,10 +356,10 @@ export const sharingItems = (ctx: TuiContext, editor: SharingEditor, changed: ()
         changed();
       },
     }))),
-    ...(editor.results && !editor.results.items.length ? [{kind: 'note' as const, text: usersOnly ? 'No matching users.' : 'No matching entries. Groups are managed in Keycloak.'}] : []),
+    ...(editor.results && !editor.results.items.length ? [{kind: 'note' as const, text: 'No matching entries. Groups are managed in Keycloak.'}] : []),
     ...listed('users'),
-    ...(!usersOnly ? listed('groups') : []),
-    ...(!total ? [{kind: 'note' as const, text: usersOnly ? 'No one can use this workspace until a user is selected.' : 'No one can use this instance until at least one user or group is selected.', tone: 'warn' as const}] : []),
+    ...listed('groups'),
+    ...(!total ? [{kind: 'note' as const, text: 'No one can use this instance until at least one user or group is selected.', tone: 'warn' as const}] : []),
   ];
 };
 
@@ -443,7 +443,7 @@ const openCreateInstance = (ctx: TuiContext, initialType?: string) => {
           disabled: type === 'opencode' ? 'OpenCode is local only.' : undefined,
           onChange: (value) => { draft.exposure = value; }},
       );
-      if (admin && draft.authentication === 'sso') items.push(...sharingItems(ctx, editor, () => undefined, undefined, type === 'opencode', true));
+      if (admin && draft.authentication === 'sso') items.push(...sharingItems(ctx, editor, () => undefined, undefined, type === 'opencode'));
       if (type === 'paperclip') items.push(
         {kind: 'heading', text: 'Agent runtimes'},
         {kind: 'check', id: 'runtime-opencode', label: 'OpenCode', checked: draft.openCodeEnabled, onChange: (checked) => { draft.openCodeEnabled = checked; }},
@@ -511,9 +511,10 @@ const sharingDialog = (ctx: TuiContext, access: InstanceAccessState) => {
     title: `Sharing · ${access.name}`,
     description: 'Manage access to this instance.',
     items: () => [
-      {kind: 'note', text: 'Administrators retain the management view. App access and instance credentials still require an explicit grant.', tone: 'normal'},
+      {kind: 'note', text: 'Administrators retain the management view. App access and instance credentials still follow the saved access policy.', tone: 'normal'},
       ...(blocked ? [{kind: 'note' as const, text: blocked, tone: 'warn' as const}] : []),
-      ...sharingItems(ctx, editor, () => { state.confirmed = false; }, blocked, access.usersOnly),
+      ...sharingItems(ctx, editor, () => { state.confirmed = false; }, blocked, access.sharedWorkspace),
+      ...(access.sharedWorkspace ? [{kind: 'note' as const, text: 'Removing access blocks new requests. Stop the instance to close connections that are already open.'}] : []),
       {kind: 'blank'},
       {kind: 'check', id: 'share-confirm', label: 'I confirm who will be able to see and use this instance.', checked: state.confirmed, disabled: blocked,
         onChange: (checked) => { state.confirmed = checked; }},
@@ -534,15 +535,33 @@ const editSharing = (ctx: TuiContext, name: string) => ctx.load(`Sharing · ${na
 const openCodeToolDialog = (ctx: TuiContext, saved: OpenCodeToolPermissionState, managersOnly = false) => {
   const permissions = {...saved.permissions};
   const managers = new Set(saved.managers);
+  const candidates = new Map(saved.eligibleManagers.map((item) => [item.id, item.name]));
+  const directory = sharingEditor({mode: 'selected'});
   const base = {uid: saved.uid, expectedRevision: saved.revision};
   const choices = OPEN_CODE_PERMISSION_MODES.map((value) => ({value, label: openCodeToolModeLabels[value]}));
   ctx.dialog({
     title: `${managersOnly ? 'Workspace managers' : 'Tool permissions'} · ${saved.name}`,
     description: managersOnly ? 'Delegate only to users who already have access.' : 'Manage OpenCode agent tools in this workspace.',
-    items: () => managersOnly ? saved.eligibleManagers.map((item) => ({
-      kind: 'check', id: item.id, label: item.name, checked: managers.has(item.id),
-      onChange: (checked: boolean) => {if (checked) managers.add(item.id); else managers.delete(item.id);},
-    })) : [
+    items: () => managersOnly ? [
+      ...(saved.canSearchManagers ? [
+        {kind: 'text' as const, id: 'manager-search', label: 'Find a workspace user', value: directory.search, maxLength: 128,
+          onChange: (value: string) => {directory.search = value;}},
+        {kind: 'buttons' as const, items: [{id: 'manager-search-run', label: 'Search users',
+          disabled: !directory.search.trim() ? 'Enter a user name.' : undefined,
+          onPress: () => {directory.query = directory.search.trim(); directory.first = 0; loadPrincipals(ctx, directory);}}]},
+        ...(directory.error ? [{kind: 'note' as const, text: directory.error, tone: 'bad' as const}] : []),
+        ...(directory.loading ? [{kind: 'note' as const, text: 'Searching users…'}] : []),
+        ...buttonRows((directory.results?.items ?? []).filter((item) => !candidates.has(item.id)).map((item) => ({
+          id: `manager-add:${item.id}`, label: `+ ${item.name}`,
+          disabled: managers.size >= 100 ? 'At most 100 managers can be selected.' : undefined,
+          onPress: () => {candidates.set(item.id, item.name); managers.add(item.id);},
+        }))),
+      ] : []),
+      ...[...candidates].map(([id, name]) => ({
+        kind: 'check' as const, id, label: name, checked: managers.has(id),
+        onChange: (checked: boolean) => {if (checked) managers.add(id); else managers.delete(id);},
+      })),
+    ] : [
       ...(!saved.managed ? [{kind: 'note' as const, text: 'Native defaults are still active. Saving here enables managed rules.'}] : []),
       ...openCodeToolFields.map(({id, label}) => ({
         kind: 'choice' as const, id, label, value: permissions[id], choices,
