@@ -6319,6 +6319,10 @@ data:
         pass
 
 
+    class InvalidOpenCodeToolPermissions(InvalidAppModelContext):
+        pass
+
+
     def app_instance_helmrelease(instance, definition, source, suspend=False, litellm_key=None):
         metadata = instance.get("metadata") or {}
         spec = instance.get("spec") or {}
@@ -6337,7 +6341,12 @@ data:
             if (not isinstance(storage, dict) or not isinstance(storage.get("size", "5Gi"), str)
                     or not re.fullmatch(r"[1-9][0-9]{0,2}Gi", storage.get("size", "5Gi"))):
                 raise InvalidAppModelContext("OpenCode storage must be a positive Gi quantity (maximum 999Gi).")
-            values = {"model": alias, "storage": {"size": storage.get("size", "5Gi")}}
+            tools = values.get("toolPermissions")
+            if "toolPermissions" in values and (not isinstance(tools, dict) or set(tools) != {"inspect", "edit"}
+                    or any(not isinstance(mode, str) or mode not in {"allow", "ask", "deny"} for mode in tools.values())):
+                raise InvalidOpenCodeToolPermissions("OpenCode workspace tool permissions are invalid.")
+            values = {"model": alias, "storage": {"size": storage.get("size", "5Gi")},
+                      **({"toolPermissions": tools} if tools is not None else {})}
         context_field = definition.get("modelContextValue")
         capability_field = definition.get("modelCapabilitiesValue")
         if capability_field and not suspend:
@@ -6791,7 +6800,8 @@ data:
             return reconcile_helm_app_instance(instance, definition, source)
         except InvalidAppModelContext as error:
             if application == "opencode":
-                return stop_opencode_instance(instance, definition, reason="InvalidModelContext", message=str(error))
+                reason = "InvalidToolPermissions" if isinstance(error, InvalidOpenCodeToolPermissions) else "InvalidModelContext"
+                return stop_opencode_instance(instance, definition, reason=reason, message=str(error))
             try:
                 access = migrate_existing_app_instance_access(instance, definition)
             except AppAccessMigrationOwnerChanged:

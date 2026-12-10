@@ -125,7 +125,7 @@ describe('OpenCode workspaces', () => {
     }));
   });
 
-  it('uses the existing chat selector and grants only the explicitly selected user', async () => {
+  it('shows the common create fields and submits only the supported workspace settings', async () => {
     renderServices(['magicstick-admin']);
     await userEvent.click(await screen.findByRole('button', {name: 'New Instance'}));
     const dialog = within(screen.getByRole('dialog', {name: 'Create Instance'}));
@@ -133,16 +133,28 @@ describe('OpenCode workspaces', () => {
     expect(dialog.getByLabelText('Model')).toHaveValue('');
     expect(submit).toBeDisabled();
     expect(dialog.queryByRole('option', {name: 'other-embedding'})).not.toBeInTheDocument();
-    expect(dialog.queryByLabelText('Exposure')).not.toBeInTheDocument();
-    expect(dialog.queryByRole('option', {name: 'Public without login'})).not.toBeInTheDocument();
-    expect(dialog.queryByRole('option', {name: 'Groups'})).not.toBeInTheDocument();
-    expect(dialog.queryByRole('option', {name: 'All users with the required role'})).not.toBeInTheDocument();
+    expect(dialog.getByLabelText('Access', {exact: true})).toHaveValue('sso');
+    expect(dialog.getByLabelText('Access', {exact: true})).toBeDisabled();
+    expect(dialog.getByLabelText('Exposure')).toHaveValue('local');
+    expect(dialog.getByLabelText('Exposure')).toBeDisabled();
+    expect(dialog.getByLabelText('Exposure')).toHaveAccessibleDescription(/only available on the local network/);
+    expect(dialog.getByLabelText('Visible and accessible to')).toHaveValue('selected');
+    expect(dialog.getByLabelText('Visible and accessible to')).toBeDisabled();
+    expect(dialog.getByLabelText('Search directory')).toHaveValue('users');
+    expect(dialog.getByLabelText('Search directory')).toBeDisabled();
+    expect(dialog.getByRole('option', {name: 'Public without login'})).toBeDisabled();
+    expect(dialog.getByRole('option', {name: 'Groups'})).toBeDisabled();
+    expect(dialog.getByRole('option', {name: 'All users with the required role'})).toBeDisabled();
     await userEvent.selectOptions(dialog.getByLabelText('Model'), 'catalog/precise.model');
+    await userEvent.selectOptions(dialog.getByLabelText('Minimum Role'), 'viewer');
     await userEvent.click(await dialog.findByRole('button', {name: '+ Workspace User'}));
+    await userEvent.click(dialog.getByText('Configure'));
+    await userEvent.clear(dialog.getByLabelText('Storage'));
+    await userEvent.type(dialog.getByLabelText('Storage'), '12Gi');
     await userEvent.click(submit);
     await waitFor(() => expect(writes).toEqual([{path: '/api/instances/opencode', body: {
-      name: 'default', namespace: 'ai', enabled: true, model: 'catalog/precise.model', storage: {size: '5Gi'},
-      access: {authentication: 'sso', role: 'user', exposure: 'local',
+      name: 'default', namespace: 'ai', enabled: true, model: 'catalog/precise.model', storage: {size: '12Gi'},
+      access: {authentication: 'sso', role: 'viewer', exposure: 'local',
         sharing: {mode: 'selected', users: ['fixture-user'], groups: []}},
     }}]));
   });

@@ -37,9 +37,12 @@ def instance_values(uid=UID, host=HOST, name=NAME):
               "values": {"model": MODEL}}}
 
 
-def render_chart(uid=UID, host=HOST, name=NAME):
+def render_chart(uid=UID, host=HOST, name=NAME, *, tool_permissions=None):
+    values = instance_values(uid, host, name)
+    if tool_permissions is not None:
+        values["instance"]["values"]["toolPermissions"] = tool_permissions
     result = subprocess.run(["helm", "template", name, str(CHART), "-f", "-"],
-                            input=yaml.safe_dump(instance_values(uid, host, name)),
+                            input=yaml.safe_dump(values),
                             text=True, capture_output=True, check=True)
     return {item["kind"] + ("Terminal" if item["metadata"]["name"] == name + "-terminal" else ""): item
             for item in yaml.safe_load_all(result.stdout)}
@@ -130,6 +133,39 @@ class OpenCodeContractTests(unittest.TestCase):
                                  ("storage", {"existingClaim": "somebody-elses-data"}), ("ingress", {"enabled": True})):
                 with self.subTest(field=field), self.assertRaises(ValueError):
                     self.api["app_instance_payload"]("opencode", {**payload, field: value})
+
+    @unittest.skipUnless(shutil.which("helm"), "Helm is needed for the OpenCode chart")
+    def test_workspace_tool_policy_does_not_replay_project_grants(self):
+        desired = {"inspect": "ask", "edit": "deny"}
+        self.instance["spec"]["values"].update(toolPermissions=desired, toolPermissionManagers=["fixture-user"])
+        with patch.dict(self.controller, {"model_catalog_models": lambda ns: self.models}):
+            release, _ = self.controller["app_instance_helmrelease"](self.instance, self.definition, SOURCE)
+            resolved = release["spec"]["values"]["instance"]["values"]
+            self.assertEqual(resolved["toolPermissions"], desired)
+            self.assertNotIn("toolPermissionManagers", resolved, "User identity metadata must not reach the runtime.")
+            self.instance["spec"]["values"]["toolPermissions"] = {**desired, "shell": "allow"}
+            with self.assertRaises(self.controller["InvalidAppModelContext"]):
+                self.controller["app_instance_helmrelease"](self.instance, self.definition, SOURCE)
+
+        legacy = render_chart()
+        self.assertNotIn("permissions", json.loads(legacy["ConfigMap"]["data"]["opencode.json"]))
+        rendered = render_chart(tool_permissions=desired)
+        config = json.loads(rendered["ConfigMap"]["data"]["opencode.json"])
+        rules = {(rule["action"], rule["resource"], rule["effect"]) for rule in config["permissions"]}
+        policies = {(rule["action"], rule["resource"], rule["effect"]) for rule in config["policies"]}
+        for action in ("read", "grep", "glob"):
+            self.assertIn((action, "*", "ask"), rules)
+            self.assertIn(("experimental.tool.auto", action + ":*", "deny"), policies)
+            self.assertIn(("experimental.permission.save", action + ":*", "deny"), policies)
+        self.assertIn(("tool.use", "edit:*", "deny"), policies)
+        self.assertIn(("tool.use", "shell:*", "deny"), policies)
+        self.assertIn(("tool.use", "external_directory:*", "deny"), policies)
+        self.assertIn(("experimental.permission.save", "edit:*", "deny"), policies)
+        allowed = render_chart(tool_permissions={"inspect": "ask", "edit": "allow"})
+        self.assertNotEqual(rendered["Deployment"]["spec"]["template"]["metadata"]["annotations"]["checksum/config"],
+                            allowed["Deployment"]["spec"]["template"]["metadata"]["annotations"]["checksum/config"])
+        with self.assertRaises(subprocess.CalledProcessError):
+            render_chart(tool_permissions={**desired, "shell": "allow"})
 
     def test_power_write_is_revision_fenced_and_cannot_start_before_stop(self):
         write = Mock()

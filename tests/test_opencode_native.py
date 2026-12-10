@@ -38,11 +38,11 @@ class OpenCodeNativeTests(unittest.TestCase):
         return result
 
     def kube(self, *args, cluster_scope=False, **kwargs):
-        namespace = [] if cluster_scope else ["--namespace", NAMESPACE]
+        namespace = [] if cluster_scope else ["--namespace", self.namespace]
         return self.command("kubectl", "--context", self.context, *namespace, *args, **kwargs)
 
     def helm(self, *args, **kwargs):
-        return self.command("helm", "--kube-context", self.context, "--namespace", NAMESPACE, *args, **kwargs)
+        return self.command("helm", "--kube-context", self.context, "--namespace", self.namespace, *args, **kwargs)
 
     def kube_json(self, *args, **kwargs):
         return json.loads(self.kube(*args, "-o", "json", **kwargs).stdout)
@@ -51,7 +51,7 @@ class OpenCodeNativeTests(unittest.TestCase):
         content = yaml.safe_dump_all(entries).encode()
         self.kube("create", "-f", "-", data=content, cluster_scope=cluster_scope, timeout=45)
 
-    def scoped_namespace(self):
+    def scoped_namespace(self, *, shared_cluster_fixture=False):
         self.context = os.environ.get("MAGICSTICK_OPENCODE_TEST_CONTEXT", "")
         self.assertIn(self.context, {"rancher-desktop", "k3d-magicstick-opencode"})
         endpoint = self.kube("config", "view", "--minify", "-o", "jsonpath={.clusters[0].cluster.server}",
@@ -66,20 +66,22 @@ class OpenCodeNativeTests(unittest.TestCase):
         self.assertIn(info["architecture"], {"amd64", "arm64"})
         self.arch = info["architecture"]
         self.assertEqual(self.arch, os.environ.get("MAGICSTICK_TEST_ARCH", self.arch))
-        existing = self.kube("get", "namespace", NAMESPACE, "--ignore-not-found", "-o", "name", cluster_scope=True)
-        self.assertFalse(existing.stdout, "Refusing to use a pre-existing ai namespace.")
         nonce = uuid.uuid4().hex[:12]
+        self.namespace = "opencode-tools-" + nonce if shared_cluster_fixture else NAMESPACE
+        existing = self.kube("get", "namespace", self.namespace, "--ignore-not-found", "-o", "name", cluster_scope=True)
+        self.assertFalse(existing.stdout, "Refusing to use a pre-existing workspace namespace.")
         self.apply([{"apiVersion": "v1", "kind": "Namespace", "metadata": {
-            "name": NAMESPACE, "labels": {"appliance.magicstick.dev/opencode-test": nonce},
+            "name": self.namespace, "labels": {"appliance.magicstick.dev/opencode-test": nonce},
         }}], cluster_scope=True)
-        namespace = self.kube_json("get", "namespace", NAMESPACE, cluster_scope=True)
+        namespace = self.kube_json("get", "namespace", self.namespace, cluster_scope=True)
         self.addCleanup(self.cleanup_namespace, namespace["metadata"]["uid"], nonce)
 
     def cleanup_namespace(self, uid, nonce):
-        namespace = self.kube_json("get", "namespace", NAMESPACE, cluster_scope=True)
+        namespace = self.kube_json("get", "namespace", self.namespace, cluster_scope=True)
         self.assertEqual(namespace["metadata"]["uid"], uid)
         self.assertEqual(namespace["metadata"]["labels"]["appliance.magicstick.dev/opencode-test"], nonce)
-        self.kube("delete", "namespace", NAMESPACE, "--wait=true", "--timeout=120s", cluster_scope=True, timeout=125)
+        self.kube("delete", "namespace", self.namespace, "--wait=true", "--timeout=120s", cluster_scope=True, timeout=125)
+        print(f"Removed the owned test namespace {self.namespace}.", flush=True)
 
     def create_provider_fixture(self):
         labels = {"app": "litellm"}
@@ -117,13 +119,45 @@ class OpenCodeNativeTests(unittest.TestCase):
                       for item in (pod.get("status", {}).get(category) or [])]
             self.fail(f"Deployment {name} did not become ready: {', '.join(states)}.")
 
-    def install(self, name, uid, host):
+    def install(self, name, uid, host, tool_permissions=None):
         self.apply([{"apiVersion": "v1", "kind": "Secret", "metadata": {"name": f"{name}-litellm"},
                      "stringData": {"LITELLM_API_KEY": FIXTURE_KEY}}])
-        self.helm("install", name, str(CHART), "-f", "-",
-                  data=yaml.safe_dump(instance_values(uid, host, name)).encode(), timeout=45)
+        values = self.chart_values(uid, host, name, tool_permissions)
+        if self.namespace == NAMESPACE:
+            self.helm("install", name, str(CHART), "-f", "-", data=values, timeout=45)
+        else:
+            self.apply_scoped_chart(name, values, creating=True)
         self.rollout(name)
         self.rollout(f"{name}-terminal")
+
+    @staticmethod
+    def chart_values(uid, host, name, tool_permissions):
+        values = instance_values(uid, host, name)
+        if tool_permissions is not None:
+            values["instance"]["values"]["toolPermissions"] = tool_permissions
+        return yaml.safe_dump(values).encode()
+
+    def apply_scoped_chart(self, name, values, *, creating=False):
+        # A local cluster may already host a real Appliance. Only relocate the
+        # rendered test resources and their two internal service names. Never
+        # change the public chart's namespace contract or the running Appliance.
+        self.assertRegex(self.namespace, r"^opencode-tools-[0-9a-f]{12}$")
+        rendered = self.command("helm", "template", name, str(CHART), "-f", "-", data=values)
+        items = list(yaml.safe_load_all(rendered.stdout))
+        for item in items:
+            self.assertIn(item["kind"], {"ConfigMap", "Deployment", "NetworkPolicy", "PersistentVolumeClaim", "Service"})
+            self.assertEqual(item["metadata"]["namespace"], "ai")
+            item["metadata"]["namespace"] = self.namespace
+            if item["kind"] == "ConfigMap":
+                config = json.loads(item["data"]["opencode.json"])
+                provider = config["providers"]["magicstick-litellm"]["settings"]
+                self.assertEqual(provider["baseURL"], "http://litellm.ai.svc.cluster.local:4000/v1")
+                provider["baseURL"] = f"http://litellm.{self.namespace}.svc.cluster.local:4000/v1"
+                item["data"]["opencode.json"] = json.dumps(config)
+                self.assertIn(f"{name}-terminal.ai.svc.cluster.local", item["data"]["nginx.conf"])
+                item["data"]["nginx.conf"] = item["data"]["nginx.conf"].replace(
+                    f"{name}-terminal.ai.svc.cluster.local", f"{name}-terminal.{self.namespace}.svc.cluster.local")
+        self.kube("create" if creating else "apply", "-f", "-", data=yaml.safe_dump_all(items).encode(), timeout=45)
 
     def wait_for_removal(self, uid):
         labels = f"{OWNER_LABEL}={uid}"
@@ -153,7 +187,7 @@ class OpenCodeNativeTests(unittest.TestCase):
 
     @contextmanager
     def forwarded(self, pod):
-        with subprocess.Popen(["kubectl", "--context", self.context, "-n", NAMESPACE, "port-forward",
+        with subprocess.Popen(["kubectl", "--context", self.context, "-n", self.namespace, "port-forward",
                                "--address", "127.0.0.1", "pod/" + pod, ":8080"],
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as process:
             try:
@@ -238,6 +272,80 @@ class OpenCodeNativeTests(unittest.TestCase):
             self.fail("Expected local provider text was not streamed back into the session.")
         finally:
             stream.close()
+
+    def tool_stats(self):
+        return json.loads(self.kube("exec", "deploy/provider-fixture", "--", "node", "-e",
+                                    'fetch("http://127.0.0.1:4000/health").then(r=>r.text()).then(console.log)').stdout)
+
+    def until(self, probe, description, timeout=30):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            value = probe()
+            if value:
+                return value
+            time.sleep(0.35)
+        self.fail(description)
+
+    def request_read(self, port, host):
+        session = self.data(port, host, "/api/session", body={"title": "Workspace tool fixture"})["id"]
+        self.data(port, host, f"/api/session/{session}/prompt",
+                  body={"text": "magicstick fixture verify workspace read"})
+        return session
+
+    def pending_read(self, port, host, session):
+        status, content, _ = self.http(port, host, "/api/permission/request")
+        self.assertEqual(status, 200)
+        result = json.loads(content)
+        requests = result["data"] if isinstance(result, dict) else result
+        return next((item for item in requests if item["sessionID"] == session and item["action"] == "read"), None)
+
+    def test_workspace_tool_grant_prompt_and_revocation(self):
+        self.scoped_namespace(shared_cluster_fixture=True)
+        self.create_provider_fixture()
+        uid, name, host = str(uuid.uuid4()), "opencode-tool-policy", "tools.code.test.local"
+        self.install(name, uid, host, {"inspect": "allow", "edit": "deny"})
+        pod = self.pod(uid, "server")
+        self.stock_image_ids(pod, {"opencode": "opencode", "proxy": "proxy"})
+        with self.forwarded(pod["metadata"]["name"]) as port:
+            self.terminal(port, host)
+            session = self.request_read(port, host)
+            self.until(lambda: self.tool_stats()["successfulReads"] == 1, "The allowed read did not return workspace data.")
+            self.assertIsNone(self.pending_read(port, host, session))
+
+        def apply_inspection(mode):
+            previous = self.pod(uid, "server")["metadata"]["uid"]
+            values = self.chart_values(uid, host, name, {"inspect": mode, "edit": "deny"})
+            self.apply_scoped_chart(name, values)
+            self.rollout(name)
+            next_pod = self.pod(uid, "server")
+            self.assertNotEqual(next_pod["metadata"]["uid"], previous, "The new rule was not applied to a replacement Pod.")
+            return next_pod["metadata"]["name"]
+
+        with self.forwarded(apply_inspection("ask")) as port:
+            session = self.request_read(port, host)
+            ask = self.until(lambda: self.pending_read(port, host, session), "The managed read did not ask for a decision.")
+            self.assertFalse(ask.get("save"), "Persistent native approval must not override managed rules.")
+            self.assertEqual(self.tool_stats()["successfulReads"], 1)
+            status, _, _ = self.http(port, host, f"/api/session/{session}/permission/{ask['id']}/reply",
+                                     body={"decision": "once"})
+            self.assertIn(status, {200, 204})
+            self.until(lambda: self.tool_stats()["successfulReads"] == 2, "One-time approval did not allow the read.")
+            again = self.request_read(port, host)
+            self.until(lambda: self.pending_read(port, host, again), "One-time approval incorrectly carried over.")
+            self.assertEqual(self.tool_stats()["successfulReads"], 2)
+
+        with self.forwarded(apply_inspection("deny")) as port:
+            baseline = self.tool_stats()
+            session = self.request_read(port, host)
+            # A denied tool can be removed before the model calls it. Test
+            # OpenCode's evaluation directly, not whether the fixture sees a
+            # follow-up tool message that may appropriately never be sent.
+            decision = self.data(port, host, f"/api/session/{session}/permission",
+                                 body={"action": "read", "resources": ["terminal-proof.txt"]})
+            self.assertEqual(decision["effect"], "deny")
+            self.until(lambda: self.tool_stats()["readProbes"] > baseline["readProbes"], "The model did not receive the denied-read probe.")
+            self.assertEqual(self.tool_stats()["successfulReads"], 2, "A revoked read returned workspace data.")
+            self.assertIsNone(self.pending_read(port, host, session))
 
     def test_exact_images_install_model_stream_terminal_and_retention(self):
         self.scoped_namespace()

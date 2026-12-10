@@ -6,7 +6,7 @@ import {
 import type {ModuleState} from '@magicstick/dashboard-contracts';
 import type {DashboardSnapshot} from './snapshot';
 import type {PageView} from './tui-state';
-import {fit, gap, panel, prose, span, type Row} from './tui-screen';
+import {button, fit, gap, panel, prose, span, type Row} from './tui-screen';
 import {
   blank, heading, instanceTitle, linkRows, metrics, modulePhase, plural, statusBadge, text,
 } from './tui-widgets';
@@ -96,7 +96,13 @@ export const myInstancesPage = (snapshot: DashboardSnapshot, width: number): Pag
   });
   return {hotkeys: [], rows: [
     ...heading(width, 'My applications', `Signed in: ${snapshot.session.username}. Applications available to your account.`),
-    ...items.flatMap((item) => panel(width, {title: item.name, meta: item.application, status: statusBadge(item.phase)}, links(item.urls).length ? links(item.urls) : [text(inner, 'No address reported yet.', 'dim')])),
+    ...items.flatMap((item) => {
+      const addresses = links(item.urls);
+      return panel(width, {title: item.name, meta: item.application, status: statusBadge(item.phase)}, [
+        ...(addresses.length ? addresses : [text(inner, 'No address reported yet.', 'dim')]),
+        ...(item.application === 'opencode' ? [[button(`opencode-tools:edit:${item.name}`, 'Tool permissions')]] : []),
+      ]);
+    }),
     ...(items.length ? [] : [text(width, 'No instances are currently available to your account.', 'dim')]),
   ]};
 };

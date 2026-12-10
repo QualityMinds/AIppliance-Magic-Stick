@@ -7,7 +7,7 @@ const model = process.env.FIXTURE_MODEL;
 const key = process.env.FIXTURE_KEY;
 const text = "Magic Stick local model stream works.";
 const usage = {prompt_tokens: 4, completion_tokens: 7, total_tokens: 11};
-const stats = {accepted: 0, streamed: 0, rejected: 0};
+const stats = {accepted: 0, streamed: 0, rejected: 0, readProbes: 0, successfulReads: 0};
 const meta = {id: "chatcmpl-magicstick-fixture", created: 1, model};
 
 function json(response, status, body) {
@@ -40,6 +40,15 @@ http.createServer((request, response) => {
       return json(response, 404, {error: {message: "Unexpected fixture model."}});
     }
     stats.accepted++;
+    // An opt-in request to use the real OpenCode read tool. Only this fixture's
+    // own workspace file and fixed probe text are ever involved.
+    const asksForRead = body.messages.some((item) => item.role === "user" &&
+      (JSON.stringify(item.content) || "").includes("magicstick fixture verify workspace read"));
+    const toolResult = asksForRead ? body.messages.find((item) => item.role === "tool") : undefined;
+    if (asksForRead && !toolResult) stats.readProbes++;
+    if (toolResult) {
+      if ((JSON.stringify(toolResult.content) || "").includes("isolated-shared-workspace")) stats.successfulReads++;
+    }
     if (!body.stream) {
       return json(response, 200, {
         ...meta, object: "chat.completion", usage,
@@ -54,6 +63,12 @@ http.createServer((request, response) => {
         choices: [{index: 0, delta, finish_reason: reason}],
       }) + "\n\n",
     );
+    if (asksForRead && !toolResult && body.tools?.some((tool) => tool.function?.name === "read")) {
+      chunk({role: "assistant", tool_calls: [{index: 0, id: "call_magicstick_read",
+        type: "function", function: {name: "read", arguments: '{"path":"terminal-proof.txt"}'}}]}, null);
+      chunk({}, "tool_calls", {usage});
+      return response.end("data: [DONE]\n\n");
+    }
     chunk({role: "assistant", content: text}, null);
     setTimeout(() => {
       chunk({}, "stop", {usage});

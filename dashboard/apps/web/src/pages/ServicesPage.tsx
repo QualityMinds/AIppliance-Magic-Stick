@@ -1,25 +1,26 @@
-import {useState} from 'react';
+import {useId, useState} from 'react';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {
   canMutateRuntime,
   canAdminister,
   effectiveModuleStatus,
   flattenInstances,
+  initialInstanceDraft,
   instanceCreatePayload,
   instanceHasCredentials,
   instanceModelRequired,
   instanceResourceLinks,
-  instanceStorageDefault,
   missingApplicationModules,
   moduleResourceLinks,
   phaseInProgress,
   phaseNeedsAttention,
+  switchInstanceDraftApplication,
   titleFromKey,
   type FlatInstance,
+  type InstanceDraft,
 } from '@magicstick/dashboard-core';
 import type {
   ApplicationCatalogEntry,
-  InstanceSharing,
   ModelsPayload,
   ModuleCatalogEntry,
   ModuleState,
@@ -29,6 +30,7 @@ import type {
 import {api} from '../api';
 import {Button, ConfirmDialog, Dialog, Empty, ErrorNotice, Field, Loading, Panel, ProgressBar, ResourceLinks, StatusBadge} from '../components';
 import {InstanceSharingDialog, SharingFields} from './InstanceSharing';
+import {OpenCodeToolPermissionsDialog} from './OpenCodeToolPermissions';
 
 type ApplicationOption = {id: string; label: string; definition: ApplicationCatalogEntry; missing: string[]};
 type Credentials = {title: string; entries: Array<{key: string; value: string}>};
@@ -44,88 +46,77 @@ const CreateInstanceDialog = ({open, initialType, applications, models, instance
   onClose: () => void;
   onCreated: () => Promise<void>;
 }) => {
-  const firstAvailable = applications.find((item) => !item.missing.length)?.id ?? '';
-  const [type, setType] = useState(initialType && applications.some((item) => item.id === initialType && !item.missing.length) ? initialType : firstAvailable);
-  const [name, setName] = useState('default');
-  const [model, setModel] = useState(type === 'opencode' ? '' : models[0] ?? '');
-  const [storage, setStorage] = useState(instanceStorageDefault(type));
-  const [authentication, setAuthentication] = useState('sso');
-  const [role, setRole] = useState('user');
-  const [exposure, setExposure] = useState(type === 'opencode' ? 'local' : 'localAndPublic');
-  const [sharing, setSharing] = useState<InstanceSharing>({mode: type === 'opencode' ? 'selected' : 'all', users: [], groups: []});
-  const sharingAvailable = admin;
-  const [adminEmail, setAdminEmail] = useState('admin@example.com');
-  const [postgresStorage, setPostgresStorage] = useState('10Gi');
-  const [maxConcurrentAgents, setMaxConcurrentAgents] = useState(2);
-  const [openCodeEnabled, setOpenCodeEnabled] = useState(true);
-  const [openClawEnabled, setOpenClawEnabled] = useState(false);
-  const [openClawInstanceRef, setOpenClawInstanceRef] = useState('');
-  const [hermesEnabled, setHermesEnabled] = useState(false);
-  const [hermesInstanceRef, setHermesInstanceRef] = useState('');
-  const [chromaStorage, setChromaStorage] = useState('5Gi');
-  const [searxngStorage, setSearxngStorage] = useState('1Gi');
-  const [ntfyStorage, setNtfyStorage] = useState('1Gi');
+  const [draft, setDraft] = useState(() => {
+    const firstAvailable = applications.find((item) => !item.missing.length)?.id ?? '';
+    const type = initialType && applications.some((item) => item.id === initialType && !item.missing.length) ? initialType : firstAvailable;
+    return initialInstanceDraft(type, type === 'opencode' ? '' : models[0] ?? '');
+  });
+  const edit = (values: Partial<InstanceDraft>) => setDraft((currentDraft) => ({...currentDraft, ...values}));
+  const {type, name, model, storage, authentication, role, exposure, sharing, adminEmail,
+    postgresStorage, maxConcurrentAgents, openCodeEnabled, openClawEnabled, openClawInstanceRef,
+    hermesEnabled, hermesInstanceRef, chromaStorage, searxngStorage, ntfyStorage} = draft;
   const current = applications.find((item) => item.id === type);
   const modelRequired = instanceModelRequired(type);
   const localWorkspace = type === 'opencode';
+  const accessPolicyId = useId();
+  const available = Boolean(current && !current.missing.length);
   const openClawInstances = instances.filter((item) => item.type === 'openclaw' && item.value.spec?.enabled !== false && String(item.value.status?.phase ?? '').toLowerCase() !== 'removing');
   const hermesInstances = instances.filter((item) => item.type === 'hermes' && item.value.spec?.enabled !== false && String(item.value.status?.phase ?? '').toLowerCase() !== 'removing');
 
   const mutation = useMutation({
     mutationFn: async () => {
-      if (!type || current?.missing.length) throw new Error('Select an application whose required services are ready.');
+      if (!available) throw new Error('Select an application whose required services are ready.');
       if (modelRequired && !models.includes(model)) throw new Error('Select a deployed chat model.');
-      await api.createInstance(type, instanceCreatePayload({
-        type, name, model, storage, authentication, role, exposure, sharing, adminEmail, postgresStorage, maxConcurrentAgents,
-        openCodeEnabled, openClawEnabled, openClawInstanceRef, hermesEnabled, hermesInstanceRef, chromaStorage, searxngStorage, ntfyStorage,
-      }, publicDomain));
+      await api.createInstance(type, instanceCreatePayload(draft, publicDomain));
     },
     onSuccess: async () => { await onCreated(); onClose(); },
   });
+  const canSubmit = available && (!modelRequired || models.includes(model)) && !mutation.isPending;
 
   return <Dialog open={open} title="Create Instance" description="Choose an application and configure only its supported values." onClose={onClose}>
-    <form className="stack" onSubmit={(event) => { event.preventDefault(); mutation.mutate(); }}>
-      <Field label="Application"><select value={type} onChange={(event) => {
+    <form className="stack" onSubmit={(event) => { event.preventDefault(); if (canSubmit) mutation.mutate(); }}>
+      <Field label="Application"><select value={type} disabled={mutation.isPending} onChange={(event) => {
         const next = event.target.value;
-        if (next === 'opencode' || type === 'opencode') {
-          setAuthentication('sso'); setExposure(next === 'opencode' ? 'local' : 'localAndPublic');
-          setSharing({mode: next === 'opencode' ? 'selected' : 'all', users: [], groups: []});
-          setModel(next === 'opencode' ? '' : models[0] ?? '');
-        }
-        setType(next); setStorage(instanceStorageDefault(next));
+        setDraft((currentDraft) => switchInstanceDraftApplication(currentDraft, next, models[0]));
+        mutation.reset();
       }} required>
         <option value="">Select an available application</option>
         {applications.map((item) => <option key={item.id} value={item.id} disabled={Boolean(item.missing.length)}>{item.label}{item.missing.length ? ' · unavailable' : ''}</option>)}
       </select></Field>
       {current?.missing.length ? <div className="notice notice-warn">Required services are not ready: {current.missing.map(titleFromKey).join(', ')}.</div> : null}
-      {type && !current?.missing.length && <>
+      {type && !current && <div className="notice notice-warn">This application is no longer available. Choose another application.</div>}
+      {available && <>
         <div className="form-grid three">
-          <Field label="Name"><input value={name} onChange={(event) => setName(event.target.value)} required pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" maxLength={localWorkspace ? 44 : undefined} /></Field>
-          {modelRequired && <Field label={type === 'paperclip' ? 'Default Model' : 'Model'}><select value={model} onChange={(event) => setModel(event.target.value)} required><option value="">No deployed chat model selected</option>{models.map((item) => <option key={item} value={item}>{item}</option>)}</select></Field>}
-          {type === 'paperclip' && <Field label="Admin Email"><input type="email" value={adminEmail} onChange={(event) => setAdminEmail(event.target.value)} required /></Field>}
-          {!localWorkspace && <Field label="Access"><select value={authentication} onChange={(event) => {setAuthentication(event.target.value); if (event.target.value !== 'sso') setSharing({mode: 'all', users: [], groups: []});}}><option value="sso">SSO protected</option><option value="none">Public without login</option></select></Field>}
-          <Field label="Minimum Role"><select value={role} onChange={(event) => setRole(event.target.value)}><option value="user">Authenticated user</option><option value="viewer">Viewer</option><option value="operator">Operator</option><option value="admin">Administrator</option></select></Field>
-          {!localWorkspace && <Field label="Exposure"><select value={exposure} onChange={(event) => setExposure(event.target.value)}><option value="localAndPublic">Local and public hosts</option><option value="local">Local host only</option></select></Field>}
+          <Field label="Name"><input value={name} onChange={(event) => edit({name: event.target.value})} required pattern="[a-z0-9]([-a-z0-9]*[a-z0-9])?" maxLength={localWorkspace ? 44 : undefined} /></Field>
+          {modelRequired && <Field label={type === 'paperclip' ? 'Default Model' : 'Model'}><select value={model} onChange={(event) => edit({model: event.target.value})} required><option value="">No deployed chat model selected</option>{models.map((item) => <option key={item} value={item}>{item}</option>)}</select></Field>}
+          {type === 'paperclip' && <Field label="Admin Email"><input type="email" value={adminEmail} onChange={(event) => edit({adminEmail: event.target.value})} required /></Field>}
+          <Field label="Access"><select value={authentication} disabled={localWorkspace} aria-describedby={localWorkspace ? accessPolicyId : undefined} onChange={(event) => {
+            const authentication = event.target.value;
+            edit(authentication === 'sso' ? {authentication} : {authentication, sharing: {mode: 'all', users: [], groups: []}});
+          }}><option value="sso">SSO protected</option><option value="none" disabled={localWorkspace}>Public without login</option></select></Field>
+          <Field label="Minimum Role"><select value={role} onChange={(event) => edit({role: event.target.value})}><option value="user">Authenticated user</option><option value="viewer">Viewer</option><option value="operator">Operator</option><option value="admin">Administrator</option></select></Field>
+          <Field label="Exposure"><select value={exposure} disabled={localWorkspace} aria-describedby={localWorkspace ? accessPolicyId : undefined} onChange={(event) => edit({exposure: event.target.value})}>
+            <option value="localAndPublic" disabled={localWorkspace}>Local and public hosts</option><option value="local">Local host only</option>
+          </select></Field>
         </div>
-        {admin && authentication === 'sso' && <>
-          {localWorkspace && <p className="muted">Local only · Magic Stick SSO required</p>}
-          <SharingFields key={localWorkspace ? 'opencode' : 'default'} value={sharing} onChange={setSharing} disabled={!sharingAvailable || mutation.isPending} usersOnly={localWorkspace} />
-        </>}
+        {localWorkspace && <p className="muted" id={accessPolicyId}>OpenCode requires Magic Stick SSO and is only available on the local network.</p>}
+        {admin && authentication === 'sso' && <SharingFields key={localWorkspace ? 'opencode' : 'default'} value={sharing}
+          onChange={(sharing) => edit({sharing})} disabled={mutation.isPending} usersOnly={localWorkspace} showLockedChoices />}
         {type === 'paperclip' && <fieldset className="runtime-options"><legend>Agent runtimes</legend>
-          <label className="check-field"><input type="checkbox" checked={openCodeEnabled} onChange={(event) => setOpenCodeEnabled(event.target.checked)} /> OpenCode</label>
-          <label className="check-field"><input type="checkbox" checked={openClawEnabled} disabled={!openClawInstances.length} onChange={(event) => setOpenClawEnabled(event.target.checked)} /> OpenClaw Gateway</label>
-          <Field label="OpenClaw Instance"><select value={openClawInstanceRef} disabled={!openClawEnabled} onChange={(event) => setOpenClawInstanceRef(event.target.value)}><option value="">Select instance</option>{openClawInstances.map((item) => <option key={item.name}>{item.name}</option>)}</select></Field>
-          <label className="check-field"><input type="checkbox" checked={hermesEnabled} disabled={!hermesInstances.length} onChange={(event) => setHermesEnabled(event.target.checked)} /> Hermes Gateway</label>
-          <Field label="Hermes Instance"><select value={hermesInstanceRef} disabled={!hermesEnabled} onChange={(event) => setHermesInstanceRef(event.target.value)}><option value="">Select instance</option>{hermesInstances.map((item) => <option key={item.name}>{item.name}</option>)}</select></Field>
+          <label className="check-field"><input type="checkbox" checked={openCodeEnabled} onChange={(event) => edit({openCodeEnabled: event.target.checked})} /> OpenCode</label>
+          <label className="check-field"><input type="checkbox" checked={openClawEnabled} disabled={!openClawInstances.length} onChange={(event) => edit({openClawEnabled: event.target.checked})} /> OpenClaw Gateway</label>
+          <Field label="OpenClaw Instance"><select value={openClawInstanceRef} disabled={!openClawEnabled} onChange={(event) => edit({openClawInstanceRef: event.target.value})}><option value="">Select instance</option>{openClawInstances.map((item) => <option key={item.name}>{item.name}</option>)}</select></Field>
+          <label className="check-field"><input type="checkbox" checked={hermesEnabled} disabled={!hermesInstances.length} onChange={(event) => edit({hermesEnabled: event.target.checked})} /> Hermes Gateway</label>
+          <Field label="Hermes Instance"><select value={hermesInstanceRef} disabled={!hermesEnabled} onChange={(event) => edit({hermesInstanceRef: event.target.value})}><option value="">Select instance</option>{hermesInstances.map((item) => <option key={item.name}>{item.name}</option>)}</select></Field>
         </fieldset>}
         <details className="details-panel form-details"><summary><span><strong>Configure</strong><small>Storage and runtime limits</small></span><span>Show</span></summary><div className="form-grid details-content">
-          <Field label="Storage"><input value={storage} onChange={(event) => setStorage(event.target.value)} /></Field>
-          {type === 'paperclip' && <><Field label="Postgres"><input value={postgresStorage} onChange={(event) => setPostgresStorage(event.target.value)} /></Field><Field label="Parallel Agents"><input type="number" min="1" max="10" value={maxConcurrentAgents} onChange={(event) => setMaxConcurrentAgents(Number(event.target.value))} /></Field></>}
-          {type === 'odysseus' && <><Field label="Chroma"><input value={chromaStorage} onChange={(event) => setChromaStorage(event.target.value)} /></Field><Field label="SearXNG"><input value={searxngStorage} onChange={(event) => setSearxngStorage(event.target.value)} /></Field><Field label="ntfy"><input value={ntfyStorage} onChange={(event) => setNtfyStorage(event.target.value)} /></Field></>}
+          <Field label="Storage"><input value={storage} onChange={(event) => edit({storage: event.target.value})} /></Field>
+          {type === 'paperclip' && <><Field label="Postgres"><input value={postgresStorage} onChange={(event) => edit({postgresStorage: event.target.value})} /></Field><Field label="Parallel Agents"><input type="number" min="1" max="10" value={maxConcurrentAgents} onChange={(event) => edit({maxConcurrentAgents: Number(event.target.value)})} /></Field></>}
+          {type === 'odysseus' && <><Field label="Chroma"><input value={chromaStorage} onChange={(event) => edit({chromaStorage: event.target.value})} /></Field><Field label="SearXNG"><input value={searxngStorage} onChange={(event) => edit({searxngStorage: event.target.value})} /></Field><Field label="ntfy"><input value={ntfyStorage} onChange={(event) => edit({ntfyStorage: event.target.value})} /></Field></>}
         </div></details>
       </>}
       <ErrorNotice error={mutation.error} />
-      <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!type || Boolean(current?.missing.length) || (modelRequired && !models.includes(model)) || mutation.isPending}>Create {current?.label ?? 'Instance'}</Button></div>
+      <div className="form-actions"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!canSubmit}>Create {current?.label ?? 'Instance'}</Button></div>
     </form>
   </Dialog>;
 };
@@ -168,6 +159,7 @@ export const ServicesPage = ({session}: {session: Session}) => {
   const [removeTarget, setRemoveTarget] = useState('');
   const [stopTarget, setStopTarget] = useState<{name: string; revision: string}>();
   const [sharingTarget, setSharingTarget] = useState('');
+  const [toolPermissionsTarget, setToolPermissionsTarget] = useState('');
   const [operationError, setOperationError] = useState<unknown>(null);
   const [parameters, setParameters] = useState<Record<string, Record<string, string>>>({});
   const mutable = canMutateRuntime(session);
@@ -249,6 +241,7 @@ export const ServicesPage = ({session}: {session: Session}) => {
     return <article className="service-instance" key={item.name}><div className="service-row"><div><strong>{item.name}</strong><small>{item.value.spec?.targetNamespace ?? 'ai'} · {access}</small></div><div className="actions"><StatusBadge phase={phase} />
       {credentialsAvailable && mutable && <Button variant="ghost" onClick={async () => { try { const result = await api.instanceCredentials(item.name); setCredentials({title: result.title ?? item.name, entries: result.credentials ?? []}); } catch (reason) { setOperationError(reason); } }}>Credentials</Button>}
       {admin && String(phase).toLowerCase() !== 'removing' && <Button variant="ghost" onClick={() => setSharingTarget(item.name)}>Sharing</Button>}
+      {workspace && String(phase).toLowerCase() !== 'removing' && <Button variant="ghost" onClick={() => setToolPermissionsTarget(item.name)}>Tool permissions</Button>}
       {workspace && admin && revision && String(phase).toLowerCase() !== 'removing' && (enabled
         ? <Button variant="ghost" disabled={powerMutation.isPending} onClick={() => {powerMutation.reset(); setStopTarget({name: item.name, revision});}}>Stop</Button>
         : <Button variant="primary" disabled={powerMutation.isPending || phase !== 'Suspended'} onClick={() => powerMutation.mutate({name: item.name, revision, enabled: true})}>Start</Button>)}
@@ -296,6 +289,7 @@ export const ServicesPage = ({session}: {session: Session}) => {
     {show('platform') && <details className="details-panel" open={filter === 'platform'}><summary><span><strong>Platform &amp; Operators</strong><small>{platform.length} technical module{platform.length === 1 ? '' : 's'}</small></span><span>Show</span></summary><div className="stack compact details-content">{platform.map(moduleCard)}</div></details>}
     <CreateInstanceDialog key={`${create.open}-${create.type ?? 'all'}`} open={create.open} initialType={create.type} applications={creatableApps} models={deployedModels} instances={allInstances} publicDomain={settingsQuery.data?.publicDomain ?? 'magicstick.example.com'} admin={admin} onClose={() => setCreate({open: false})} onCreated={refresh} />
     {sharingTarget && <InstanceSharingDialog name={sharingTarget} onClose={() => setSharingTarget('')} onSaved={refresh} />}
+    {toolPermissionsTarget && <OpenCodeToolPermissionsDialog name={toolPermissionsTarget} onClose={() => setToolPermissionsTarget('')} />}
     <Dialog open={Boolean(credentials)} title={credentials?.title ?? 'Credentials'} description="Sensitive values are shown only on request." onClose={() => setCredentials(null)}><dl className="credential-list">{credentials?.entries.map((entry) => <div key={entry.key}><dt>{entry.key}</dt><dd><code>{entry.value}</code></dd></div>)}</dl></Dialog>
     <ConfirmDialog key={removeTarget} open={Boolean(removeTarget)} title="Remove instance" description={`Remove ${removeTarget}? Its reconciled application resources will be removed by the operator.`} confirmLabel="Remove" busy={removeMutation.isPending} error={removeMutation.error} onClose={() => setRemoveTarget('')} onConfirm={() => removeMutation.mutate(removeTarget)} />
     <ConfirmDialog open={Boolean(stopTarget)} title="Stop OpenCode" description="This closes active streams and terminals. The workspace files and saved sessions are retained." confirmLabel="Stop" busy={powerMutation.isPending} error={powerMutation.error} onClose={() => setStopTarget(undefined)} onConfirm={() => {if (stopTarget) powerMutation.mutate({...stopTarget, enabled: false});}} />

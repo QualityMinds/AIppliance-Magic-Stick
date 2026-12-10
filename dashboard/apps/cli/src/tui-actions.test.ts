@@ -59,6 +59,33 @@ const started = async (runtime: Runtime) => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('terminal dashboard actions shared with the browser', () => {
+  it('lets a non-admin workspace manager edit OpenCode tools from My applications', async () => {
+    const {runtime} = await liveRuntime(['magicstick-user']);
+    const name = 'opencode-workspace';
+    const state = {name, uid: 'workspace-uid', revision: 'r12', permissions: {inspect: 'ask' as const, edit: 'deny' as const},
+      managed: true, canEdit: true, canDelegate: true, managers: ['fixture-member'], eligibleManagers: []};
+    const write = vi.fn(async () => state);
+    runtime.api.myInstances = vi.fn(async () => ({items: [{name, application: 'opencode', phase: 'Ready', urls: []}]}));
+    runtime.api.openCodeToolPermissions = vi.fn(async () => state);
+    runtime.api.updateOpenCodeToolPermissions = write;
+    const io = await started(runtime);
+    try {
+      expect(io.screen()).toContain('My applications');
+      await io.click('[ Tool permissions ]');
+      expect(io.screen()).toContain('Tool permissions · opencode-workspace');
+      expect(io.screen()).toContain('Create and edit project files: < Deny >');
+      await io.click('Create and edit project files');
+      await io.key(' ');
+      await io.key('\x1b[A');
+      await io.key('\x1b[A');
+      await io.key('\r');
+      expect(io.screen()).toContain('Create and edit project files: < Allow >');
+      await io.key('\x13');
+      expect(write).toHaveBeenCalledWith(name, {uid: 'workspace-uid', expectedRevision: 'r12',
+        permissions: {inspect: 'ask', edit: 'allow'}});
+    } finally { await io.close(); }
+  });
+
   it('creates an instance with the same payload as the browser form', async () => {
     const {runtime, calls} = await liveRuntime();
     const io = await started(runtime);
@@ -90,6 +117,45 @@ describe('terminal dashboard actions shared with the browser', () => {
         storage: {size: '10Gi'}, ingress: {enabled: false, host: 'team.hermes.example.com'},
       });
       expect(io.screen()).toContain('Hermes instance team was requested');
+    } finally { await io.close(); }
+  });
+
+  it('creates OpenCode with the same visible access fields fixed to its workspace policy', async () => {
+    const {runtime, calls} = await liveRuntime();
+    const modules = await runtime.api.modules();
+    modules.catalogJson!.applications = {opencode: {displayName: 'OpenCode', requiredModules: ['opencode']}};
+    modules.modules.opencode = {enabled: true, activationMode: 'moduleactivation', status: {phase: 'Ready'}};
+    calls.instancePrincipals.mockResolvedValue({kind: 'users', items: [{id: 'fixture-user', name: 'Workspace User'}], next: null});
+    const io = await started(runtime);
+    try {
+      await io.key('3');
+      await io.key('n');
+      expect(io.screen()).toContain('Application: < OpenCode >');
+      expect(io.screen()).toContain('Access: < SSO protected >');
+      expect(io.screen()).toContain('Exposure: < Local host only >');
+      expect(io.screen()).toContain('Visible and accessible to: < Selected users only >');
+      expect(io.screen()).toContain('Search directory: < Users >');
+      expect(io.screen()).toContain('Model: < No deployed chat model selected >');
+      expect(calls.createInstance).not.toHaveBeenCalled();
+      await io.click('Exposure: < Local host only >');
+      await io.key(' ');
+      expect(io.screen()).toContain('OpenCode is local only.');
+      expect(io.screen()).not.toContain('Local and public hosts');
+      await io.click('Search directory: < Users >');
+      await io.key(' ');
+      expect(io.screen()).toContain('Group sharing is not supported for OpenCode.');
+      expect(io.screen()).not.toContain('● Groups');
+      await io.click('Model: < No deployed chat model selected >');
+      await io.key(' ');
+      await io.click('● demo-chat');
+      await io.click('[ + Workspace User ]');
+      await io.key('\x13');
+      expect(calls.instancePrincipals.mock.calls).toEqual([['users', '', 0]]);
+      expect(calls.createInstance).toHaveBeenCalledExactlyOnceWith('opencode', {
+        name: 'default', enabled: true, namespace: 'ai', model: 'demo-chat', storage: {size: '5Gi'},
+        access: {authentication: 'sso', role: 'user', exposure: 'local',
+          sharing: {mode: 'selected', users: ['fixture-user'], groups: []}},
+      });
     } finally { await io.close(); }
   });
 

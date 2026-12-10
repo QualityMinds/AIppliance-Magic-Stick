@@ -52,6 +52,15 @@ export const initialInstanceDraft = (type: string, model = ''): InstanceDraft =>
   chromaStorage: '5Gi', searxngStorage: '1Gi', ntfyStorage: '1Gi',
 });
 
+/** Keep common choices without carrying public access, grants or a suggested model into OpenCode. */
+export const switchInstanceDraftApplication = (draft: InstanceDraft, type: string, firstModel = ''): InstanceDraft => {
+  if (type === draft.type) return draft;
+  const next = initialInstanceDraft(type, type === 'opencode' ? '' : firstModel);
+  if (type !== 'opencode' && draft.type !== 'opencode') return {...draft, type, storage: next.storage};
+  return {...draft, type, storage: next.storage, model: next.model, authentication: next.authentication,
+    exposure: next.exposure, sharing: next.sharing};
+};
+
 const dnsPart = (value: string, fallback: string) => {
   const result: string[] = [];
   for (const character of value.trim().toLowerCase()) {

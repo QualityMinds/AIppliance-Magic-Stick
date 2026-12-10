@@ -44,6 +44,28 @@ const consoleRuntimeWith = (api: Partial<MagicStickApi>, initial: SessionKind = 
 const quit = () => vi.fn(async (): Promise<TuiOutcome> => 'quit');
 
 describe('runCli', () => {
+  it('lets a workspace member grant and revoke OpenCode rules using the current UID and revision', async () => {
+    const state = {
+      name: 'opencode-fixture', uid: 'workspace-uid', revision: '41', managed: true,
+      permissions: {inspect: 'ask' as const, edit: 'deny' as const},
+      canEdit: true, canDelegate: true, managers: ['alice'], eligibleManagers: [{id: 'alice', name: 'Alice'}],
+    };
+    const write = vi.fn(async () => state);
+    const live = runtime({openCodeToolPermissions: vi.fn(async () => state), updateOpenCodeToolPermissions: write});
+    const deps = {createRuntime: async () => live};
+    const output = io();
+    await runCli(['instance', 'permissions', state.name], output.supplied, deps);
+    expect(output.stdout()).toContain('Create and edit project files: Deny');
+    await expect(runCli(['instance', 'permissions', state.name, '--edit', 'allow'], output.supplied, deps)).rejects.toThrow('--yes');
+    await expect(runCli(['instance', 'permissions', state.name, '--edit', 'always', '--yes'], output.supplied, deps)).rejects.toThrow('allow, ask or deny');
+    expect(write).not.toHaveBeenCalled();
+    await runCli(['instance', 'permissions', state.name, '--edit', 'allow', '--yes'], output.supplied, deps);
+    expect(write).toHaveBeenLastCalledWith(state.name, {uid: 'workspace-uid', expectedRevision: '41', permissions: {inspect: 'ask', edit: 'allow'}});
+    state.revision = '42';
+    await runCli(['instance', 'permissions', state.name, '--inspect', 'deny', '--yes'], output.supplied, deps);
+    expect(write).toHaveBeenLastCalledWith(state.name, {uid: 'workspace-uid', expectedRevision: '42', permissions: {inspect: 'deny', edit: 'deny'}});
+  });
+
   const compatibility = {
     schemaVersion: 1, selectedProfile: 'strix-halo', allowExperimental: true,
     profiles: [{id: 'strix-halo', displayName: 'AMD Strix Halo', version: '1', experimental: true, memoryArchitecture: 'unified'}],

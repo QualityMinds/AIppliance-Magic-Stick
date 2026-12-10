@@ -1,31 +1,41 @@
-import {useState} from 'react';
+import {useId, useState} from 'react';
 import {useMutation, useQuery} from '@tanstack/react-query';
 import type {InstanceAccessState, InstanceSharing, SharingPrincipal} from '@magicstick/dashboard-contracts';
 import {api} from '../api';
 import {Button, Dialog, ErrorNotice, Field, Loading} from '../components';
 
-export const SharingFields = ({value, onChange, disabled = false, usersOnly = false, labels = {users: [], groups: []}}: {
+export const SharingFields = ({value, onChange, disabled = false, usersOnly = false, showLockedChoices = false, labels = {users: [], groups: []}}: {
   value: InstanceSharing; onChange: (value: InstanceSharing) => void; disabled?: boolean;
   usersOnly?: boolean;
+  showLockedChoices?: boolean;
   labels?: {users: SharingPrincipal[]; groups: SharingPrincipal[]};
 }) => {
-  const [kind, setKind] = useState<'users' | 'groups'>('users');
+  const [directory, setDirectory] = useState<'users' | 'groups'>('users');
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [first, setFirst] = useState(0);
   const [names, setNames] = useState<Record<string, string>>({});
+  const policyId = useId();
+  const kind = usersOnly ? 'users' : directory;
+  const showChoices = !usersOnly || showLockedChoices;
   const results = useQuery({queryKey: ['instance-principals', kind, query, first],
     queryFn: () => api.instancePrincipals(kind, query, first), enabled: value.mode === 'selected' && !disabled});
   const selected = value[kind] ?? [];
   const remove = (type: 'users' | 'groups', id: string) => onChange({...value, [type]: (value[type] ?? []).filter((item) => item !== id)});
   return <fieldset className="sharing-fields" disabled={disabled}><legend>Instance sharing</legend>
-    {!usersOnly && <Field label="Visible and accessible to"><select aria-label="Visible and accessible to" value={value.mode} onChange={(event) => onChange(event.target.value === 'all' ? {mode: 'all', users: [], groups: []} : {mode: 'selected', users: [], groups: []})}>
-      <option value="all">All users with the required role</option><option value="selected">Selected users or groups</option>
+    {showChoices && <Field label="Visible and accessible to"><select value={value.mode} disabled={usersOnly}
+      aria-describedby={usersOnly && value.mode === 'selected' ? policyId : undefined}
+      onChange={(event) => onChange(event.target.value === 'all' ? {mode: 'all', users: [], groups: []} : {mode: 'selected', users: [], groups: []})}>
+      <option value="all" disabled={usersOnly}>All users with the required role</option>
+      <option value="selected">{usersOnly ? 'Selected users only' : 'Selected users or groups'}</option>
     </select></Field>}
     {value.mode === 'selected' && <div className="stack compact">
-      <p className="muted">{usersOnly ? 'Only selected users can open this workspace. They share its files and sessions.' : 'Any selected user or member of a selected group may use this instance. Subgroups are included. The minimum role still applies.'}</p>
+      <p className="muted" id={policyId}>{usersOnly ? 'Only selected users can open this workspace. They share its files and sessions. Groups are not supported, and the minimum role still applies.' : 'Any selected user or member of a selected group may use this instance. Subgroups are included. The minimum role still applies.'}</p>
       <div className="form-grid">
-        {!usersOnly && <Field label="Search directory"><select aria-label="Search directory" value={kind} onChange={(event) => {setKind(event.target.value as 'users' | 'groups'); setFirst(0);}}><option value="users">Users</option><option value="groups">Groups</option></select></Field>}
+        {showChoices && <Field label="Search directory"><select value={kind} disabled={usersOnly} aria-describedby={usersOnly ? policyId : undefined}
+          onChange={(event) => {setDirectory(event.target.value === 'groups' ? 'groups' : 'users'); setFirst(0);}}>
+          <option value="users">Users</option><option value="groups" disabled={usersOnly}>Groups</option>
+        </select></Field>}
         <Field label={usersOnly ? 'User name' : 'User or group name'}><input value={search} maxLength={128} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => {if (event.key === 'Enter') {event.preventDefault(); setQuery(search); setFirst(0);}}} /></Field>
       </div>
       <div className="actions"><Button type="button" onClick={() => {setQuery(search); setFirst(0);}}>Search</Button>

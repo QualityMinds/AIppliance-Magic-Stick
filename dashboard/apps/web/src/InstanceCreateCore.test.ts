@@ -1,5 +1,22 @@
 import {describe, expect, it} from 'vitest';
-import {initialInstanceDraft, instanceCreatePayload, instanceHasCredentials, instanceHost, instanceModelRequired, instanceStorageDefault} from '@magicstick/dashboard-core';
+import {initialInstanceDraft, instanceCreatePayload, instanceHasCredentials, instanceHost, instanceModelRequired, instanceStorageDefault, switchInstanceDraftApplication} from '@magicstick/dashboard-core';
+
+it('keeps common choices when switching applications without carrying access grants across OpenCode', () => {
+  const pi = {...initialInstanceDraft('pi-coding', 'old-model'), name: 'project', role: 'viewer', storage: '12Gi',
+    authentication: 'none', sharing: {mode: 'selected' as const, groups: ['fixture-group']}};
+  const workspace = switchInstanceDraftApplication(pi, 'opencode', 'default-model');
+  expect(workspace).toMatchObject({type: 'opencode', name: 'project', role: 'viewer', storage: '5Gi',
+    model: '', authentication: 'sso', exposure: 'local', sharing: {mode: 'selected', users: [], groups: []}});
+  const sharedWorkspace = {...workspace, sharing: {mode: 'selected' as const, users: ['fixture-user'], groups: []}};
+  expect(switchInstanceDraftApplication(sharedWorkspace, 'opencode', 'default-model')).toBe(sharedWorkspace);
+  expect(switchInstanceDraftApplication(sharedWorkspace, 'pi-coding', 'default-model')).toMatchObject({
+    type: 'pi-coding', name: 'project', role: 'viewer', model: 'default-model',
+    authentication: 'sso', exposure: 'localAndPublic', sharing: {mode: 'all', users: [], groups: []},
+  });
+  expect(switchInstanceDraftApplication(pi, 'hermes', 'default-model')).toMatchObject({
+    type: 'hermes', name: 'project', role: 'viewer', model: 'old-model', storage: '10Gi', authentication: 'none',
+  });
+});
 
 describe('shared create-instance payload', () => {
   it('derives <instance-name>.<instance-type>.<domain> hostnames', () => {

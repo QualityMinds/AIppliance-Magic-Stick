@@ -2,11 +2,13 @@
 // create/sharing/credential actions (apps/web/src/pages/ServicesPage.tsx, InstanceSharing.tsx).
 import {
   canAdminister, canMutateRuntime, effectiveModuleStatus, flattenInstances, initialInstanceDraft, instanceCreatePayload,
-  instanceHasCredentials, instanceModelRequired, instanceResourceLinks, instanceStorageDefault, missingApplicationModules,
-  moduleResourceLinks, phaseInProgress, titleFromKey, type FlatInstance, type InstanceDraft,
+  instanceHasCredentials, instanceModelRequired, instanceResourceLinks, missingApplicationModules,
+  moduleResourceLinks, openCodeToolFields, openCodeToolModeLabels, openCodeToolPermissionsChanged,
+  phaseInProgress, switchInstanceDraftApplication, titleFromKey, type FlatInstance, type InstanceDraft,
 } from '@magicstick/dashboard-core';
-import type {
-  InstanceAccessState, InstanceSharing, ModelsPayload, ModuleCatalogEntry, ModuleState, SharingPrincipal,
+import {
+  OPEN_CODE_PERMISSION_MODES, type OpenCodePermissionMode, type OpenCodeToolPermissionState,
+  type InstanceAccessState, type InstanceSharing, type ModelsPayload, type ModuleCatalogEntry, type ModuleState, type SharingPrincipal,
 } from '@magicstick/dashboard-contracts';
 import type {DashboardSnapshot} from './snapshot';
 import type {AreaModule, TuiContext} from './tui-context';
@@ -112,6 +114,7 @@ export const servicesPage = (snapshot: DashboardSnapshot, state: PageState, widt
     const actions = removing ? [] : [
       ...(mutable && instanceHasCredentials(item.type) ? [button(`instance:credentials:${item.name}`, 'Credentials')] : []),
       ...(admin ? [button(`instance:sharing:${item.name}`, 'Sharing')] : []),
+      ...(item.type === 'opencode' ? [button(`opencode-tools:edit:${item.name}`, 'Tool permissions')] : []),
       ...(mutable && (!restricted || admin) ? [button(`instance:remove:${item.name}`, 'Remove', 'danger')] : []),
     ];
     return [
@@ -293,15 +296,17 @@ const loadPrincipals = (ctx: TuiContext, editor: SharingEditor) => {
   });
 };
 
-export const sharingItems = (ctx: TuiContext, editor: SharingEditor, changed: () => void, disabled?: string, usersOnly = false): DialogItem[] => {
+export const sharingItems = (ctx: TuiContext, editor: SharingEditor, changed: () => void, disabled?: string, usersOnly = false, showLockedChoices = false): DialogItem[] => {
   const {sharing} = editor;
   const nameOf = (kind: 'users' | 'groups', id: string) => editor.names.get(`${kind}:${id}`) ?? editor.labels[kind].find((item) => item.id === id)?.name ?? id;
   const selected = sharing[editor.kind] ?? [];
   const total = (sharing.users?.length ?? 0) + (sharing.groups?.length ?? 0);
+  const showChoices = !usersOnly || showLockedChoices;
   const items: DialogItem[] = [
     {kind: 'heading', text: 'Instance sharing'},
-    ...(!usersOnly ? [{kind: 'choice' as const, id: 'share-mode', label: 'Visible and accessible to', value: sharing.mode, disabled, choices: [
-      {value: 'all', label: 'All users with the required role'}, {value: 'selected', label: 'Selected users or groups'},
+    ...(showChoices ? [{kind: 'choice' as const, id: 'share-mode', label: 'Visible and accessible to', value: sharing.mode,
+      disabled: disabled ?? (usersOnly ? 'OpenCode requires explicitly selected users.' : undefined), choices: [
+      {value: 'all', label: 'All users with the required role'}, {value: 'selected', label: usersOnly ? 'Selected users only' : 'Selected users or groups'},
     ], onChange: (value: string) => {
       editor.sharing = {mode: value === 'selected' ? 'selected' : 'all', users: [], groups: []};
       changed();
@@ -328,7 +333,8 @@ export const sharingItems = (ctx: TuiContext, editor: SharingEditor, changed: ()
   return [
     ...items,
     {kind: 'note', text: usersOnly ? 'Only selected users can open this shared local SSO workspace.' : 'Any selected user or member of a selected group may use this instance. Subgroups are included. The minimum role still applies.'},
-    ...(!usersOnly ? [{kind: 'choice' as const, id: 'share-kind', label: 'Search directory', value: editor.kind, disabled, choices: [{value: 'users', label: 'Users'}, {value: 'groups', label: 'Groups'}],
+    ...(showChoices ? [{kind: 'choice' as const, id: 'share-kind', label: 'Search directory', value: editor.kind,
+      disabled: disabled ?? (usersOnly ? 'Group sharing is not supported for OpenCode.' : undefined), choices: [{value: 'users', label: 'Users'}, {value: 'groups', label: 'Groups'}],
       onChange: (value: string) => { editor.kind = value === 'groups' ? 'groups' : 'users'; editor.first = 0; loadPrincipals(ctx, editor); }}] : []),
     {kind: 'text', id: 'share-search', label: usersOnly ? 'User name' : 'User or group name', value: editor.search, maxLength: 128, disabled, onChange: (value) => { editor.search = value; }},
     {kind: 'buttons', items: [
@@ -409,13 +415,12 @@ const openCreateInstance = (ctx: TuiContext, initialType?: string) => {
           ...creatableApps().map((item) => ({value: item.id, label: `${item.label}${item.missing.length ? ' · unavailable' : ''}`,
             disabled: item.missing.length ? `Required services are not ready: ${item.missing.join(', ')}.` : undefined})),
         ], onChange: (value) => {
-          if (value === 'opencode' || draft.type === 'opencode') {
-            const next = initialInstanceDraft(value, value === 'opencode' ? '' : deployedChatModels(ctx.snapshot())[0] ?? '');
-            draft.authentication = next.authentication; draft.exposure = next.exposure; draft.model = next.model;
-            editor.sharing = next.sharing; editor.kind = 'users'; editor.first = 0; editor.results = undefined;
+          const next = switchInstanceDraftApplication({...draft, sharing: editor.sharing}, value, deployedChatModels(ctx.snapshot())[0]);
+          Object.assign(draft, next);
+          if (next.sharing !== editor.sharing) {
+            Object.assign(editor, sharingEditor(next.sharing), {results: undefined, error: undefined, request: editor.request + 1});
             if (value === 'opencode') loadPrincipals(ctx, editor);
           }
-          draft.type = value; draft.storage = instanceStorageDefault(value);
         }},
       ];
       if (application?.missing.length) items.push({kind: 'note', text: `Required services are not ready: ${application.missing.join(', ')}.`, tone: 'warn'});
@@ -438,7 +443,7 @@ const openCreateInstance = (ctx: TuiContext, initialType?: string) => {
           disabled: type === 'opencode' ? 'OpenCode is local only.' : undefined,
           onChange: (value) => { draft.exposure = value; }},
       );
-      if (admin && draft.authentication === 'sso') items.push(...sharingItems(ctx, editor, () => undefined, undefined, type === 'opencode'));
+      if (admin && draft.authentication === 'sso') items.push(...sharingItems(ctx, editor, () => undefined, undefined, type === 'opencode', true));
       if (type === 'paperclip') items.push(
         {kind: 'heading', text: 'Agent runtimes'},
         {kind: 'check', id: 'runtime-opencode', label: 'OpenCode', checked: draft.openCodeEnabled, onChange: (checked) => { draft.openCodeEnabled = checked; }},
@@ -526,10 +531,54 @@ const sharingDialog = (ctx: TuiContext, access: InstanceAccessState) => {
 
 const editSharing = (ctx: TuiContext, name: string) => ctx.load(`Sharing · ${name}`, () => ctx.api.instanceAccess(name), (access) => sharingDialog(ctx, access));
 
+const openCodeToolDialog = (ctx: TuiContext, saved: OpenCodeToolPermissionState, managersOnly = false) => {
+  const permissions = {...saved.permissions};
+  const managers = new Set(saved.managers);
+  const base = {uid: saved.uid, expectedRevision: saved.revision};
+  const choices = OPEN_CODE_PERMISSION_MODES.map((value) => ({value, label: openCodeToolModeLabels[value]}));
+  ctx.dialog({
+    title: `${managersOnly ? 'Workspace managers' : 'Tool permissions'} · ${saved.name}`,
+    description: managersOnly ? 'Delegate only to users who already have access.' : 'Manage OpenCode agent tools in this workspace.',
+    items: () => managersOnly ? saved.eligibleManagers.map((item) => ({
+      kind: 'check', id: item.id, label: item.name, checked: managers.has(item.id),
+      onChange: (checked: boolean) => {if (checked) managers.add(item.id); else managers.delete(item.id);},
+    })) : [
+      ...(!saved.managed ? [{kind: 'note' as const, text: 'Native defaults are still active. Saving here enables managed rules.'}] : []),
+      ...openCodeToolFields.map(({id, label}) => ({
+        kind: 'choice' as const, id, label, value: permissions[id], choices,
+        disabled: saved.canEdit ? undefined : 'Only a workspace manager can change tool rules.',
+        onChange: (value: string) => {permissions[id] = value as OpenCodePermissionMode;},
+      })),
+      {kind: 'note', text: 'Ask every time uses one-time approvals. Deny revokes permissions. Native shell restrictions are unchanged.'},
+      ...(saved.canDelegate ? [{kind: 'buttons' as const, items: [{id: 'managers', label: 'Manage delegates', onPress: () => openCodeToolDialog(ctx, saved, true)}]}] : []),
+    ],
+    submit: managersOnly ? {
+      label: 'save managers',
+      disabled: () => managers.size === saved.managers.length && saved.managers.every((id) => managers.has(id)) ? 'No changes.' : undefined,
+      run: () => ctx.perform('Save workspace managers', async () => {
+        await ctx.api.updateOpenCodeToolPermissions(saved.name, {...base, managers: [...managers]});
+        return {lines: ['Workspace managers saved.']};
+      }),
+    } : saved.canEdit ? {
+      label: 'save rules',
+      disabled: () => saved.managed && !openCodeToolPermissionsChanged(saved.permissions, permissions) ? 'No changes.' : undefined,
+      run: () => ctx.perform('Save OpenCode tool rules', async () => {
+        await ctx.api.updateOpenCodeToolPermissions(saved.name, {...base, permissions});
+        return {lines: ['Tool permissions saved. A running OpenCode instance applies them when it restarts.']};
+      }),
+    } : undefined,
+  }, managersOnly);
+};
+
 export const servicesModule: AreaModule = {
-  scopes: {service: 'runtime', instance: 'runtime'},
+  scopes: {service: 'runtime', instance: 'runtime', 'opencode-tools': 'any'},
   handle: (ctx, {scope, verb, target}) => {
     const snapshot = ctx.snapshot();
+    if (scope === 'opencode-tools') {
+      if (verb !== 'edit' || !(snapshot.myInstances?.some((item) => item.name === target && item.application === 'opencode')
+          || flattenInstances(snapshot.instances).some((item) => item.name === target && item.type === 'opencode'))) return ctx.missing();
+      return ctx.load(`Tool permissions · ${target}`, () => ctx.api.openCodeToolPermissions(target), (saved) => openCodeToolDialog(ctx, saved));
+    }
     if (scope === 'service') {
       const state = snapshot.modules.modules?.[target];
       if (!state) return ctx.missing();
