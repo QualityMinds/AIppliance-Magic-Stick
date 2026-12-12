@@ -178,3 +178,23 @@ claim of successful restoration. See the [short runner guide](../development/reg
 For a failed automatic preparation, the result shows its reason, setup stage
 and suggested next action. Separate fixture and live counts make it clear
 whether any checks actually ran against this Appliance.
+
+## Local voice assistants
+
+An administrator can enable **Pipecat** under **Services** once LiteLLM and
+the model catalog are ready. Choose **New Instance**, a unique name, a deployed
+chat alias and the minimum role. Grant access to everyone meeting that role
+or select users and groups. SSO is required for every session.
+
+Enter each speech service as `service:port` in the `ai` namespace. Select the
+recognition language and enter the STT model and TTS voice IDs supported by
+those services. A blank synthesis model uses `tts-1`. The services must accept
+OpenAI-compatible transcription and speech requests with 24 kHz mono PCM output.
+
+Leave Flow YAML empty for the example. Once Ready, open the HTTPS link and
+allow microphone access to start a session. The transcript stays in this tab.
+Open **Flows Editor** to design a graph, save its YAML and use **Edit Pipecat**
+on the instance to import it. Use prompt nodes and direct transition-only
+functions. Python handlers, actions and state placeholders are unsupported.
+Save and wait for the deployment to roll out before reconnecting. Updates can
+interrupt calls. Removing the instance discards its configuration and flow.

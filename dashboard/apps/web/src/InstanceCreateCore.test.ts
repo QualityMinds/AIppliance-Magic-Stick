@@ -83,3 +83,15 @@ describe('shared create-instance payload', () => {
     expect(() => instanceCreatePayload({...initialInstanceDraft('paperclip', 'qwen'), hermesEnabled: true}, 'example.com')).toThrow('Hermes');
   });
 });
+
+it('keeps speech choices scoped to the Pipecat instance and requires SSO', () => {
+  const draft = initialInstanceDraft('pipecat', 'local-chat');
+  const speech = {...draft.speech, sttService: 'stt:8000', sttModel: 'test', ttsService: 'tts:8000', voice: 'test'};
+  const sharing = {mode: 'selected' as const, groups: ['fixture']};
+  expect(instanceCreatePayload({...draft, speech, sharing}, '')).toEqual({
+    name: 'default', namespace: 'ai', enabled: true, model: 'local-chat', ...speech,
+    access: {authentication: 'sso', role: 'user', exposure: draft.exposure, sharing},
+  });
+  expect(() => instanceCreatePayload({...draft, authentication: 'none'}, '')).toThrow('SSO');
+  expect(instanceCreatePayload(switchInstanceDraftApplication({...draft, speech}, 'hermes', 'chat'), '')).not.toHaveProperty('voice');
+});

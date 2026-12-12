@@ -6678,7 +6678,7 @@ data:
         if not enabled:
             access_status = sync_app_instance_access(instance, definition, enabled=False)
         key_options = ({"model": release["spec"]["values"]["instance"]["values"]["model"]}
-                       if enabled and spec.get("application") == "opencode" else {})
+                       if enabled and spec.get("application") in {"opencode", "pipecat"} else {})
         litellm_key = reconcile_service_key(instance, definition, enabled=enabled, **key_options) if definition.get("litellmKey") else None
         if enabled:
             access_status = sync_app_instance_access(instance, definition, enabled=True)

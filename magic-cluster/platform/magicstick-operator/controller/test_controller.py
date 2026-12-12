@@ -43,6 +43,23 @@ class HelmAppInstanceTests(unittest.TestCase):
     def setUpClass(cls):
         cls.controller = load_controller()
 
+    def test_pipecat_routes_and_keys_are_instance_scoped(self):
+        manifest = yaml.safe_load((ROOT / "app-catalog.yaml").read_text())
+        definition = yaml.safe_load(manifest["data"]["applications.json"])["applications"]["pipecat"]
+        for name in ("desk", "reception"):
+            instance = {"metadata": {"name": "pipecat-" + name, "uid": "fixture-" + name},
+                        "spec": {"application": "pipecat", "targetNamespace": "ai",
+                                 "access": {"authentication": "sso", "exposure": "local"},
+                                 "values": {"name": name, "model": name, "voice": name}}}
+            release, url = self.controller["app_instance_helmrelease"](instance, definition, {})
+            self.assertEqual(url, f"https://{name}.pipecat.magicstick.local/")
+            values = release["spec"]["values"]["instance"]
+            self.assertEqual(values["values"]["voice"], name)
+            self.assertEqual(values["litellmKey"]["name"], f"pipecat-{name}-litellm")
+            resources, _ = self.controller["app_instance_access_resources"](instance, definition)
+            self.assertTrue(any(item["kind"] == "SecurityPolicy" for item in resources))
+            self.assertTrue(any(item["kind"] == "EnvoyExtensionPolicy" for item in resources))
+
     def test_generates_helmrelease_from_app_definition(self):
         instance = {
             "metadata": {"name": "pi-coding-demo"},
@@ -115,6 +132,7 @@ class HelmAppInstanceTests(unittest.TestCase):
                 "hermes": "0s",
                 "paperclip": "0s",
                 "odysseus": "0s",
+                "pipecat": "0s",
                 "pi-coding": "0s",
                 "opencode": "0s",
             },
@@ -125,7 +143,7 @@ class HelmAppInstanceTests(unittest.TestCase):
         applications = yaml.safe_load(manifest["data"]["applications.json"])["applications"]
         for name, definition in applications.items():
             with self.subTest(application=name):
-                self.assertIs(definition["route"].get("forwardAccessToken", True), name not in ("paperclip", "opencode"))
+                self.assertIs(definition["route"].get("forwardAccessToken", True), name not in ("paperclip", "opencode", "pipecat"))
 
     def test_oidc_forwarding_is_catalog_driven_without_changing_access_guards(self):
         instance = {"metadata": {"name": "paperclip-demo", "uid": "fixture-paperclip-uid"},

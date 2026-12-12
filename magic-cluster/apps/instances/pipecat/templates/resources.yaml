@@ -1,0 +1,79 @@
+{{- $i := .Values.instance -}}
+{{- $key := required "LiteLLM key required" $i.litellmKey -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $i.name }}
+  namespace: {{ $i.namespace }}
+spec:
+  selector:
+    app.kubernetes.io/instance: {{ $i.name }}
+  ports:
+    - {name: http, port: 8080, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $i.name }}
+  namespace: {{ $i.namespace }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $i.name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ $i.name }}
+      annotations:
+        appliance.magicstick.dev/litellm-key-revision: {{ $key.revision | quote }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: pipecat
+          image: {{ .Values.image | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+          env:
+            - name: SETTINGS
+              value: {{ $i.values | toJson | quote }}
+            - name: LITELLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $key.name }}
+                  key: {{ $key.key }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $i.name }}
+  namespace: {{ $i.namespace }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $i.name }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-namespace: identity-system
+              gateway.envoyproxy.io/owning-gateway-name: identity-pilot
+      ports:
+        - {protocol: TCP, port: 8080}

@@ -22,6 +22,7 @@ export interface InstanceDraft {
   chromaStorage: string;
   searxngStorage: string;
   ntfyStorage: string;
+  speech: {sttService: string; sttModel: string; language: string; ttsService: string; voice: string; ttsModel: string; flow: string};
 }
 
 const storageDefaults: Record<string, string> = {
@@ -40,7 +41,7 @@ const isValidInstanceName = (name: string) => {
 
 export const instanceStorageDefault = (type: string) => storageDefaults[type] ?? '5Gi';
 export const openCodeWorkspaceSharingNotice = 'Everyone with access shares this workspace\u2019s files and sessions. The minimum role still applies.';
-export const instanceModelRequired = (type: string) => ['openclaw', 'hermes', 'paperclip', 'odysseus', 'pi-coding', 'opencode'].includes(type);
+export const instanceModelRequired = (type: string) => ['openclaw', 'hermes', 'paperclip', 'odysseus', 'pi-coding', 'opencode', 'pipecat'].includes(type);
 /** Applications whose stored credentials can be shown on request. */
 export const instanceHasCredentials = (type: string) => ['openclaw', 'odysseus', 'paperclip'].includes(type);
 
@@ -50,6 +51,7 @@ export const initialInstanceDraft = (type: string, model = ''): InstanceDraft =>
   sharing: {mode: type === 'opencode' ? 'selected' : 'all', users: [], groups: []},
   adminEmail: 'admin@example.com', postgresStorage: '10Gi', maxConcurrentAgents: 2,
   openCodeEnabled: true, openClawEnabled: false, openClawInstanceRef: '', hermesEnabled: false, hermesInstanceRef: '',
+  speech: {sttService: '', sttModel: '', language: 'de', ttsService: '', voice: '', ttsModel: '', flow: ''},
   chromaStorage: '5Gi', searxngStorage: '1Gi', ntfyStorage: '1Gi',
 });
 
@@ -57,6 +59,7 @@ export const initialInstanceDraft = (type: string, model = ''): InstanceDraft =>
 export const switchInstanceDraftApplication = (draft: InstanceDraft, type: string, firstModel = ''): InstanceDraft => {
   if (type === draft.type) return draft;
   const next = initialInstanceDraft(type, type === 'opencode' ? '' : firstModel);
+  if (type === 'pipecat' || draft.type === 'pipecat') return {...next, name: draft.name};
   if (type !== 'opencode' && draft.type !== 'opencode') return {...draft, type, storage: next.storage};
   return {...draft, type, storage: next.storage, model: next.model, authentication: next.authentication,
     exposure: next.exposure, sharing: next.sharing};
@@ -94,6 +97,11 @@ export const instanceCreatePayload = (draft: InstanceDraft, publicDomain: string
     if (draft.authentication !== 'sso' || draft.exposure !== 'local') throw new Error('OpenCode requires local SSO.');
     return {name: draft.name, enabled: true, namespace: 'ai', model, storage: {size: draft.storage},
       access: {authentication: 'sso', role: draft.role, exposure: 'local', sharing: draft.sharing}};
+  }
+  if (type === 'pipecat') {
+    if (draft.authentication !== 'sso') throw new Error('Pipecat requires SSO.');
+    return {name: draft.name, enabled: true, namespace: 'ai', model, ...draft.speech,
+      access: {authentication: 'sso', role: draft.role, exposure: draft.exposure, sharing: draft.sharing}};
   }
   if (type === 'paperclip' && draft.openClawEnabled && !draft.openClawInstanceRef) throw new Error('Select an OpenClaw instance or disable its gateway.');
   if (type === 'paperclip' && draft.hermesEnabled && !draft.hermesInstanceRef) throw new Error('Select a Hermes instance or disable its gateway.');

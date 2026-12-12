@@ -1,0 +1,7 @@
+initial_node: welcome
+nodes:
+  welcome:
+    role_message: You are a helpful local voice assistant. Answer briefly in the user's language.
+    task_messages:
+      - role: developer
+        content: Welcome the caller and ask how you can help.

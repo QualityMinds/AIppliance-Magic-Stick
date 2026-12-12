@@ -641,3 +641,7 @@ controller convergence, real-model tool use or database migration/rollback safet
 those remain test-appliance acceptance checks. If a flattened image filesystem
 is used for local checks, restore its runtime environment/user explicitly and
 record that the original OCI startup metadata was not exercised.
+
+## Local speech for Pipecat
+
+The selected chat alias is passed to LiteLLM. STT and TTS use service DNS in ai and OpenAI-compatible /v1/audio endpoints. See [configuration](../user-guide/dashboard.md#local-voice-assistants).

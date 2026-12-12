@@ -8,6 +8,8 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 
 ## Unreleased
 
+- Add optional Pipecat voice instances with SSO, local speech services, a chat alias and a local Flows Editor.
+
 - Use the same sharing modes for OpenCode as for other services: select users or
   groups, or allow all users with the required role. Existing grants are not
   broadened automatically. OpenCode stays local and SSO-only.

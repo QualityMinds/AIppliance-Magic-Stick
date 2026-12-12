@@ -640,3 +640,7 @@ Examples use only `example.local`, `example.com`, `CHANGEME`, and documented
 variables or public model preset identifiers. Real domains, external repository
 paths, credentials, kubeconfigs, and customer values belong in runtime settings,
 runtime Secrets, or optional external overlays.
+
+## Pipecat instances
+
+Admin-only `POST /api/instances/pipecat` accepts name, model, sttService, sttModel, language, ttsService, voice, optional ttsModel and flow (YAML up to 16 KiB). Supply access with SSO and sharing. Updates require expectedRevision and retain sharing. Change grants through the access API.

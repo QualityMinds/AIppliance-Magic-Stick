@@ -69,7 +69,7 @@ export const servicesPage = (snapshot: DashboardSnapshot, state: PageState, widt
   const inner = width - 4;
   const admin = canAdminister(snapshot.session);
   const chatModels = deployedChatModels(snapshot);
-  const anyReady = applications.some((item) => !item.missing.length && (item.id !== 'opencode' || admin));
+  const anyReady = applications.some((item) => !item.missing.length && (!['opencode', 'pipecat'].includes(item.id) || admin));
   const createBlocked = !anyReady ? 'No application has all of its required services ready.'
     : chatModels.length ? undefined : 'Add a chat model first: applications need a deployed chat model.';
 
@@ -137,7 +137,7 @@ export const servicesPage = (snapshot: DashboardSnapshot, state: PageState, widt
     const instanceUrls = new Set(items.flatMap((item) => instanceResourceLinks(item.value, snapshot.status)).map((entry) => entry.url.replace(/\/$/, '')));
     const links = (primaryId ? moduleResourceLinks(primaryId, spec, snapshot.status) : []).filter((entry) => !instanceUrls.has(entry.url.replace(/\/$/, '')));
     const actions = joinSpans([
-      ...(mutable && !application.missing.length && chatModels.length && (application.id !== 'opencode' || admin) ? [button(`instance:create:${application.id}`, 'New Instance', 'primary')] : []),
+      ...(mutable && !application.missing.length && chatModels.length && (!['opencode', 'pipecat'].includes(application.id) || admin) ? [button(`instance:create:${application.id}`, 'New Instance', 'primary')] : []),
       ...(primary ? controls(primaryId, primary, phase) : []),
     ]);
     const expander: Row = items.length ? [toggle(`expand:app:${application.id}`, open ? 'Hide' : `Show ${plural(items.length, 'instance')}`, open)] : [];
@@ -368,7 +368,7 @@ const openCreateInstance = (ctx: TuiContext, initialType?: string) => {
   const snapshot = ctx.snapshot();
   const models = deployedChatModels(snapshot);
   const admin = canAdminister(snapshot.session);
-  const creatableApps = () => applicationOptions(ctx.snapshot()).filter((item) => item.id !== 'opencode' || admin);
+  const creatableApps = () => applicationOptions(ctx.snapshot()).filter((item) => !['opencode', 'pipecat'].includes(item.id) || admin);
   const applications = creatableApps();
   const firstAvailable = applications.find((item) => !item.missing.length)?.id ?? '';
   const startType = initialType && applications.some((item) => item.id === initialType && !item.missing.length) ? initialType : firstAvailable;
@@ -432,7 +432,7 @@ const openCreateInstance = (ctx: TuiContext, initialType?: string) => {
       if (type === 'paperclip') items.push({kind: 'text', id: 'admin-email', label: 'Admin Email', value: draft.adminEmail, required: true, onChange: (value) => { draft.adminEmail = value; }});
       items.push(
         {kind: 'choice', id: 'authentication', label: 'Access', value: draft.authentication, choices: [{value: 'sso', label: 'SSO protected'}, {value: 'none', label: 'Public without login'}],
-          disabled: type === 'opencode' ? 'OpenCode requires SSO.' : undefined,
+          disabled: ['opencode', 'pipecat'].includes(type) ? 'SSO required.' : undefined,
           onChange: (value) => {
             draft.authentication = value;
             if (value !== 'sso') editor.sharing = {mode: 'all', users: [], groups: []};
@@ -450,6 +450,13 @@ const openCreateInstance = (ctx: TuiContext, initialType?: string) => {
         ...runtimeItems('openclaw', 'OpenClaw'),
         ...runtimeItems('hermes', 'Hermes'),
       );
+      if (type === 'pipecat') {
+        for (const [key, label] of [['sttService', 'STT service:port'], ['sttModel', 'STT model'], ['language', 'Language (de/en/fr/es/it)'],
+          ['ttsService', 'TTS service:port'], ['voice', 'Voice'], ['ttsModel', 'TTS model']] as const) {
+          items.push({kind: 'text', id: key, label, value: draft.speech[key], required: key !== 'ttsModel', onChange: value => {draft.speech[key] = value;}});
+        }
+        return items;
+      }
       items.push({kind: 'toggle', id: 'configure', label: 'Configure', meta: 'Storage and runtime limits', open: state.configure, onChange: (open) => { state.configure = open; }});
       if (state.configure) {
         items.push({kind: 'text', id: 'storage', label: 'Storage', value: draft.storage, onChange: (value) => { draft.storage = value; }});

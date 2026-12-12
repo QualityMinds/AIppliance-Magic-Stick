@@ -329,6 +329,18 @@ data:
           "default": false,
           "uninstallPolicy": "keep-data"
         },
+        "pipecat": {
+          "displayName": "Pipecat",
+          "group": "apps",
+          "activationMode": "moduleactivation",
+          "order": 116,
+          "path": "magic-cluster/apps/ai/pipecat",
+          "kustomizationName": "app-pipecat",
+          "requires": ["basis", "litellm", "model-catalog"],
+          "requiredCrds": [],
+          "default": false,
+          "uninstallPolicy": "keep-data"
+        },
         "odysseus": {
           "displayName": "Odysseus",
           "group": "apps",
