@@ -22,7 +22,7 @@ COPY --chown=65532:65532 server.py example.yaml ./
 USER 65532:65532
 FROM runtime AS verify
 COPY --chown=65532:65532 test_server.py ./
-RUN timeout 60 python -m unittest test_server
+RUN --network=none timeout 60 python -m unittest test_server
 
 FROM runtime
 EXPOSE 8080

@@ -48,6 +48,7 @@ def endpoint(service):
 settings = json.loads(os.environ["SETTINGS"])
 stt_url = endpoint(settings["sttService"])
 tts_url = endpoint(settings["ttsService"])
+llm_url = "http://litellm.ai.svc.cluster.local:4000/v1"
 config = FlowConfig.from_yaml(settings.get("flow") or Path("example.yaml").read_text())
 Flow(config, handlers={})
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -75,7 +76,7 @@ async def voice(socket: WebSocket):
     ))
     stt = recognition()
     llm = OpenAILLMService(api_key=os.environ["LITELLM_API_KEY"],
-                           base_url="http://litellm.ai.svc.cluster.local:4000/v1",
+                           base_url=llm_url,
                            settings=OpenAILLMService.Settings(model=settings["model"]))
     tts = LocalSpeech(api_key="local", base_url=tts_url, settings=OpenAITTSService.Settings(
         voice=settings["voice"], model=settings.get("ttsModel") or "tts-1"))
