@@ -1,2 +1,2 @@
 instance: {}
-image: ghcr.io/qualityminds/aippliance-magic-stick/pipecat:0.1.0
+image: ghcr.io/qualityminds/magicstick-dashboard:pipecat-sha-e04ab88e6df90776b322912bc3f7702bdfa39057@sha256:b4c48725217be43f02a48c8b3592d1f6a5dcebc119d4c57088a5dc49b16c520a
