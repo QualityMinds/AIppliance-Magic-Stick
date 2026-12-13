@@ -2,7 +2,7 @@ name: Propose tested image promotion PR
 
 on:
   workflow_run:
-    workflows: [Build MagicStick dashboard clients, Regression runner, Public release checks, Dashboard browser smoke]
+    workflows: [Build MagicStick dashboard clients, Build MagicStick Pipecat, Regression runner, Public release checks, Dashboard browser smoke]
     types: [completed]
     branches: [main]
   workflow_dispatch:

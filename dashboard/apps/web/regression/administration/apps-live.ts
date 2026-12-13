@@ -59,7 +59,7 @@ async function prepareApplications(live:LiveFoundation,api:AdministrationApi,fix
 
 export function validateAppFixtures(value:unknown):AppFixture[] {
   const automatic=Array.isArray(value) && value.length > 0 && value.every(item=>item&&repositoryAppAdapter(item));
-  const required=appTypes.filter(applicationFixtureEnabled);
+  const required=appTypes.filter(type=>type!=='pipecat' && applicationFixtureEnabled(type));
   requireSafe(Array.isArray(value) && value.length > 0 && value.length <= appTypes.length &&
     (automatic || required.every(type=>value.some(item=>item?.type===type))) &&
     new Set(value.map(item=>item.type)).size === value.length,'CONFIG');
@@ -163,7 +163,9 @@ export async function applicationsWorkflow(live:LiveFoundation,browser:Browser) 
         const app=await appPage(actors[0]!,origin,live.guard,terminal?{path:'/chat',observe:page=>{observeHermesTerminal(page,terminal);}}:{});
         try {
           requireSafe(new URL(app.url()).origin === origin,'AUTH');
-          if(terminal) {
+          if(fixture.type==='pipecat') {
+            await expect(app.getByRole('heading',{name:'Pipecat'})).toBeVisible();
+          } else if(terminal) {
             await withCleanup(()=>test.step('Use the native Hermes terminal and copy its fresh assistant response',()=>
               verifyHermesTerminalChat(app,terminal,live.guard,fixture.responseMarker)),
             ()=>writePrivate(journalFile(live.journal,'hermes-chat-proof.json'),{version:1,...terminal.snapshot()}));
@@ -371,7 +373,8 @@ export async function applicationServiceStage(live:LiveFoundation,browser:Browse
             const access=await actors[index]!.request.get(origin,{maxRedirects:0,timeout:live.config.requestTimeoutMs});
             try {
               const native=await appPage(actors[index]!,origin,live.guard,index===0?{reachable:true}:{});
-              try {if(index===0)requireSafe([200,302,303].includes(access.status())&&new URL(native.url()).origin===origin,'AUTH');
+              try {if(index===0){requireSafe([200,302,303].includes(access.status())&&new URL(native.url()).origin===origin,'AUTH');
+                  if(fixture.type==='pipecat')await expect(native.getByRole('heading',{name:'Pipecat'})).toBeVisible();}
                 else {requireSafe((await native.locator('body').textContent())?.match(/forbidden|access denied|not authorized/i),'API');
                   requireSafe(access.status()!==200,'API');}}
               finally{await native.close();}
@@ -384,7 +387,7 @@ export async function applicationServiceStage(live:LiveFoundation,browser:Browse
         }
         await removeInUi(page,name,fixture.type);name=undefined;await verifyGateway();
       },()=>withCleanup(()=>page.close(),async()=>{if(name)await apps.remove(name);}));
-      if(stage==='access') {
+      if(stage==='access' && fixture.type!=='pipecat') {
         const publicPage=await live.context.newPage();let publicName:string|undefined;
         await withCleanup(async()=>{
           await publicPage.goto(live.config.dashboardUrl+'/#/services');await publicPage.getByRole('button',{name:'Create Instance',exact:true}).click();

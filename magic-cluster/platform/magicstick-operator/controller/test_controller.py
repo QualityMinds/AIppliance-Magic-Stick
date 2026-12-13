@@ -43,6 +43,65 @@ class HelmAppInstanceTests(unittest.TestCase):
     def setUpClass(cls):
         cls.controller = load_controller()
 
+    def test_pipecat_routes_and_keys_are_instance_scoped(self):
+        manifest = yaml.safe_load((ROOT / "app-catalog.yaml").read_text())
+        definition = yaml.safe_load(manifest["data"]["applications.json"])["applications"]["pipecat"]
+        for name in ("desk", "reception"):
+            instance = {"metadata": {"name": "pipecat-" + name, "uid": "fixture-" + name},
+                        "spec": {"application": "pipecat", "targetNamespace": "ai",
+                                 "access": {"authentication": "sso", "exposure": "local"},
+                                 "values": {"name": name, "model": name, "voice": name}}}
+            release, url = self.controller["app_instance_helmrelease"](instance, definition, {})
+            self.assertEqual(url, f"https://{name}.pipecat.magicstick.local/")
+            values = release["spec"]["values"]["instance"]
+            self.assertEqual(values["values"]["voice"], name)
+            self.assertEqual(values["litellmKey"]["name"], f"pipecat-{name}-litellm")
+            resources, _ = self.controller["app_instance_access_resources"](instance, definition)
+            self.assertTrue(any(item["kind"] == "SecurityPolicy" for item in resources))
+            self.assertTrue(any(item["kind"] == "EnvoyExtensionPolicy" for item in resources))
+
+    def test_pipecat_scope_only_grants_registered_aliases_of_the_selected_type(self):
+        catalog = [{"type": "chat", "id": "chat"}, {"type": "audio_transcription", "id": "stt", "provider": "litellm"},
+                   {"type": "audio_speech", "id": "tts", "provider": "litellm"}]
+        scoped = self.controller["pipecat_key_models"]
+        with patch.dict(self.controller, model_catalog_models=lambda namespace: catalog):
+            self.assertEqual(scoped({"model": "chat", "sttService": "direct:8000", "sttModel": "other"}, "ai"), ["chat"])
+            self.assertEqual(scoped({"model": "chat", "sttService": "litellm", "sttModel": "stt",
+                                     "ttsService": "litellm", "ttsModel": "tts"}, "ai"), ["chat", "stt", "tts"])
+            for value in ("stt", "", "missing", "all-proxy-models"):
+                with self.subTest(value=value), self.assertRaisesRegex(self.controller["InvalidAppModelContext"], "Pipecat TTS"):
+                    scoped({"model": "chat", "ttsService": "litellm", "ttsModel": value}, "ai")
+
+    def test_pipecat_reconciliation_scopes_the_key_and_fences_a_removed_alias(self):
+        instance = {"metadata": {"name": "pipecat-desk", "uid": "fixture-pipecat", "generation": 2},
+                    "spec": {"application": "pipecat", "targetNamespace": "ai",
+                             "access": {"authentication": "sso", "exposure": "local"},
+                             "values": {"model": "chat", "sttService": "direct:8000", "sttModel": "whisper",
+                                        "ttsService": "litellm", "ttsModel": "tts", "voice": "alloy"}}}
+        definition = {"chartPath": "magic-cluster/apps/instances/pipecat", "litellmKey": True}
+        catalog = [{"type": "chat", "id": "chat"}, {"type": "audio_speech", "id": "tts", "provider": "litellm"}]
+        keys, routes, releases = [], [], []
+
+        def remember_key(*args, **scope):
+            keys.append(scope)
+            return {"name": "pipecat-desk-litellm", "key": "LITELLM_API_KEY", "revision": "scoped"}
+
+        def remember_routes(*args, enabled):
+            routes.append(enabled)
+            return {"accessGuardReady": enabled}
+
+        with patch.dict(self.controller, model_catalog_models=lambda _: catalog, ensure_app_instance_finalizer=lambda _: None,
+                        reconcile_service_key=remember_key, sync_app_instance_access=remember_routes, apply_resource=releases.append,
+                        get_applied_resource=lambda _: {}, patch_instance_status=lambda *args, **kwargs: None):
+            reconcile = self.controller["reconcile_instance"]
+            app_catalog = {"applications": {"pipecat": definition}}
+            self.assertEqual(reconcile(instance, {}, app_catalog, {})[0], "Reconciling")
+            catalog.pop()
+            self.assertEqual(reconcile(instance, {}, app_catalog, {})[0], "Degraded")
+        self.assertEqual(keys, [{"enabled": True, "models": ["chat", "tts"]}, {"enabled": False}])
+        self.assertEqual(routes, [True, False])
+        self.assertEqual(len(releases), 1)
+
     def test_generates_helmrelease_from_app_definition(self):
         instance = {
             "metadata": {"name": "pi-coding-demo"},
@@ -115,6 +174,7 @@ class HelmAppInstanceTests(unittest.TestCase):
                 "hermes": "0s",
                 "paperclip": "0s",
                 "odysseus": "0s",
+                "pipecat": "0s",
                 "pi-coding": "0s",
                 "opencode": "0s",
             },
@@ -125,7 +185,7 @@ class HelmAppInstanceTests(unittest.TestCase):
         applications = yaml.safe_load(manifest["data"]["applications.json"])["applications"]
         for name, definition in applications.items():
             with self.subTest(application=name):
-                self.assertIs(definition["route"].get("forwardAccessToken", True), name not in ("paperclip", "opencode"))
+                self.assertIs(definition["route"].get("forwardAccessToken", True), name not in ("paperclip", "opencode", "pipecat"))
 
     def test_oidc_forwarding_is_catalog_driven_without_changing_access_guards(self):
         instance = {"metadata": {"name": "paperclip-demo", "uid": "fixture-paperclip-uid"},

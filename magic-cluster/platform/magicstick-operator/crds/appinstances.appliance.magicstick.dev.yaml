@@ -61,6 +61,10 @@ spec:
               required:
                 - application
               x-kubernetes-validations:
+                - rule: "self.application != 'pipecat' || (self.targetNamespace == 'ai' && has(self.access) && self.access.authentication == 'sso')"
+                  message: Pipecat requires SSO in the ai namespace.
+                - rule: "(self.application != 'pipecat' && oldSelf.application != 'pipecat') || self.application == oldSelf.application"
+                  message: The Pipecat application type is immutable.
                 - rule: "self.application != 'opencode' || (self.targetNamespace == 'ai' && has(self.access) && self.access.authentication == 'sso' && self.access.exposure == 'local' && has(self.access.sharing))"
                   message: OpenCode requires local SSO and an explicit sharing policy in the ai namespace.
                 - rule: "(self.application != 'opencode' && oldSelf.application != 'opencode') || self.application == oldSelf.application"

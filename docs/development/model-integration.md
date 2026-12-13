@@ -641,3 +641,15 @@ controller convergence, real-model tool use or database migration/rollback safet
 those remain test-appliance acceptance checks. If a flattened image filesystem
 is used for local checks, restore its runtime environment/user explicitly and
 record that the original OCI startup metadata was not exercised.
+
+## Local speech for Pipecat
+
+The selected chat alias always goes through LiteLLM. The model catalog
+retains LiteLLM's explicit `audio_transcription` and `audio_speech` modes
+and keeps them out of chat pickers. An alias whose deployments disagree on
+an audio mode is not offered in a typed picker. Pipecat uses the same
+catalog for the two audio selections and routes them to LiteLLM's
+`/v1/audio/transcriptions` and `/v1/audio/speech` endpoints. The
+instance-owned key is scoped to the chat alias and only the audio aliases
+selected through LiteLLM. Direct services use their DNS name in `ai` and
+never receive that key. See [configuration](../user-guide/dashboard.md#local-voice-assistants).

@@ -220,3 +220,12 @@ Release reviewers should record:
 - whether an artifact is referenced, bundled, mirrored, or redistributed
 - chart and image version changes since the previous release
 - any trademark-sensitive wording in docs, screenshots, or landing pages
+
+## Pipecat voice service
+
+The optional service uses [Pipecat](https://github.com/pipecat-ai/pipecat),
+[Voice UI Kit](https://github.com/pipecat-ai/voice-ui-kit) and the
+[Flows Editor](https://github.com/pipecat-ai/pipecat-flows-editor)
+under BSD-2-Clause. The image builds the editor as a static export and
+includes its license. Review transitive dependencies and model licenses
+before distribution.

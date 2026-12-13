@@ -53,6 +53,14 @@ data:
           "requiredModules": ["opencode", "litellm", "model-catalog"],
           "requiredCrds": []
         },
+        "pipecat": {
+          "litellmKey": true,
+          "displayName": "Pipecat",
+          "chartPath": "magic-cluster/apps/instances/pipecat",
+          "route": {"serviceName": "instance", "port": 8080, "stripCookies": true, "forwardAccessToken": false, "requestTimeout": "0s"},
+          "requiredModules": ["pipecat", "litellm", "model-catalog"],
+          "requiredCrds": []
+        },
         "odysseus": {
           "litellmKey": true,
           "displayName": "Odysseus",

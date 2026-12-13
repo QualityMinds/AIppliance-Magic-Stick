@@ -14,7 +14,7 @@ import {AppRuntimeProof,appRuntimeAssociated} from './app-lifecycle.ts';
 import {modulePodTemplateMatches} from './module-lifecycle.ts';
 import {advanceNativeBinding,type NativeBinding,type NativeSchema} from './native-defaults.ts';
 
-export const appTypes=['openclaw','hermes','paperclip','pi-coding','odysseus'] as const;
+export const appTypes=['openclaw','hermes','paperclip','pi-coding','odysseus','pipecat'] as const;
 export type AppType=typeof appTypes[number];
 export interface AppFixture {type:AppType; originTemplate:string; adapter?:ApplicationAdapter; promptLabel?:string; sendButton?:string; responseSelector?:string; responseMarker:string}
 const resource='appinstances.appliance.magicstick.dev';
@@ -253,6 +253,11 @@ export class OwnedAppClient {
     await dialog.getByLabel('Name',{exact:true}).fill(requestedName);
     const modelField=dialog.getByRole('combobox',{name:type === 'paperclip' ? 'Default Model' : 'Model',exact:true});await modelField.selectOption(model);
     await expect(dialog.getByRole('combobox',{name:'Access',exact:true})).toHaveValue('sso');
+    if(type==='pipecat') {
+      for(const source of ['STT source','TTS source']) await dialog.getByRole('combobox',{name:source,exact:true}).selectOption('direct');
+      for(const [label,value] of Object.entries({'STT service':'test-stt:8000','STT model':'whisper','TTS service':'test-tts:8000',Voice:'test'}))
+        await dialog.getByLabel(label,{exact:true}).fill(value);
+    }
     if(publicAccess) await dialog.getByRole('combobox',{name:'Access',exact:true}).selectOption('none');
     await dialog.getByRole('combobox',{name:'Exposure',exact:true}).selectOption('local');
     const item=await this.submitCreate(page,type,requestedName,model,publicAccess,()=>dialog.getByRole('button',{name:/^Create (?!Instance$)/}).click());
@@ -317,7 +322,7 @@ export class OwnedAppClient {
     // Helm has a 15 minute cold-install budget; allow chart reconciliation
     // and status propagation beyond that without treating acceptance as Ready.
     {timeoutMs:1_200_000,intervalMs:1500,stage:'app-ready'}));
-    if(['pi-coding','odysseus'].includes(String(ready.item.spec?.application)))await atStage('app-ready',()=>
+    if(['pi-coding','odysseus','pipecat'].includes(String(ready.item.spec?.application)))await atStage('app-ready',()=>
       waitDirectAppBackend(this.live,name,String(ready.item.spec?.targetNamespace)));
     if(ready.item.spec?.application==='openclaw'||ready.item.spec?.application==='paperclip')await atStage('app-ready',()=>
       waitNativeAppBackend(this.live,ready.item.spec!.application as NativeApplication,name,String(ready.item.spec?.targetNamespace),this.native));

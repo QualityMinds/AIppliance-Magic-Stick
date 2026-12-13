@@ -3724,11 +3724,82 @@ data:
         return requested_name if requested_name.startswith(prefix) else prefix + requested_name
 
 
-    def opencode_model_available(alias):
+    def catalog_model_available(alias, model_type, models):
         return (isinstance(alias, str) and alias != "all-proxy-models"
                 and re.fullmatch(r"[A-Za-z0-9._:/-]{1,200}", alias)
-                and any(isinstance(entry, dict) and entry.get("type") == "chat" and entry.get("id") == alias
-                        for entry in generated_model_catalog().get("models") or []))
+                and any(isinstance(entry, dict) and entry.get("type") == model_type and entry.get("id") == alias
+                        and (model_type == "chat" or entry.get("provider") == "litellm") for entry in models))
+
+
+    def catalog_chat_model_available(alias):
+        return catalog_model_available(alias, "chat", generated_model_catalog().get("models") or [])
+
+
+    def validate_pipecat(values):
+        import yaml
+
+        def check(condition):
+            if not condition:
+                raise ValueError("Invalid Pipecat settings or flow. Use a valid speech source and prompt nodes with direct transitions.")
+
+        def label(value):
+            return isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,127}", value)
+
+        check(set(values) <= {"name", "model", "sttService", "sttModel", "language", "ttsService", "voice", "ttsModel", "flow"})
+        audio_models = (generated_model_catalog().get("models") or []
+                        if "litellm" in (values.get("sttService"), values.get("ttsService")) else [])
+        for kind, mode in (("stt", "audio_transcription"), ("tts", "audio_speech")):
+            service = values.get(kind + "Service")
+            model = values.get(kind + "Model", "")
+            if service == "litellm":
+                if not catalog_model_available(model, mode, audio_models):
+                    raise ValueError(f"Select an available {kind.upper()} model from LiteLLM.")
+            else:
+                check(isinstance(service, str) and re.fullmatch(r"[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?:[1-9][0-9]{0,4}", service)
+                      and int(service.split(":")[1]) <= 65535)
+                check(label(model) or (kind == "tts" and model == ""))
+        language = values.get("language")
+        code = language.strip() if isinstance(language, str) else ""
+        if len(code) > 64 or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*", code):
+            raise ValueError("Enter a language code, for example pl or pt-BR.")
+        values["language"] = code
+        check(label(values.get("voice")))
+        text = values.get("flow", "")
+        check(isinstance(text, str) and len(text.encode()) <= 16384 and "{{" not in text)
+        if not text:
+            return
+        try:
+            for token in yaml.scan(text):
+                check(not isinstance(token, (yaml.tokens.AnchorToken, yaml.tokens.AliasToken, yaml.tokens.TagToken)))
+            class FlowLoader(yaml.SafeLoader):
+                def construct_mapping(self, node, deep=False):
+                    result = super().construct_mapping(node, deep=deep)
+                    check(len(result) == len(node.value))
+                    return result
+
+            flow = yaml.load(text, Loader=FlowLoader)
+        except (yaml.YAMLError, RecursionError) as error:
+            raise ValueError("Invalid Pipecat YAML") from error
+        check(isinstance(flow, dict) and set(flow) == {"initial_node", "nodes"})
+        nodes = flow["nodes"]
+        check(isinstance(nodes, dict) and label(flow["initial_node"]) and flow["initial_node"] in nodes)
+        for name, node in nodes.items():
+            check(label(name) and isinstance(node, dict) and set(node) <= {"role_message", "task_messages", "functions"})
+            check(isinstance(node.get("role_message", ""), str))
+            check(isinstance(node.get("task_messages"), list) and node["task_messages"])
+            for message in node["task_messages"]:
+                check(isinstance(message, dict) and set(message) == {"role", "content"}
+                      and message["role"] in ("developer", "system", "user", "assistant")
+                      and isinstance(message["content"], str) and message["content"].strip())
+            check(isinstance(node.get("functions", []), list))
+            seen = set()
+            for fn in node.get("functions", []):
+                check(isinstance(fn, dict) and set(fn) == {"name", "transition_only", "description", "transition_to"}
+                      and fn["transition_only"] is True and label(fn["transition_to"]) and fn["transition_to"] in nodes
+                      and isinstance(fn["name"], str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", fn["name"])
+                      and fn["name"] not in seen and isinstance(fn["description"], str) and fn["description"].strip())
+                seen.add(fn["name"])
+        values["flow"] = json.dumps(flow, ensure_ascii=False)
 
 
     def app_instance_payload(instance_type, payload):
@@ -3775,6 +3846,12 @@ data:
                 "values": parameters,
             },
         }
+        if instance_type == "pipecat":
+            if authentication != "sso" or target_namespace != "ai" or len(name) > 53:
+                raise ValueError("Pipecat requires SSO, namespace ai and a name of at most 45 characters.")
+            if not catalog_chat_model_available(parameters.get("model")):
+                raise ValueError("Select an available chat model.")
+            validate_pipecat(parameters)
         if "sharing" in requested_access:
             resource["spec"]["access"]["sharing"] = requested_access["sharing"]
         if instance_type == "opencode":
@@ -3790,7 +3867,7 @@ data:
                     not isinstance(storage.get("size", "5Gi"), str) or
                     not re.fullmatch(r"[1-9][0-9]{0,2}Gi", storage.get("size", "5Gi"))):
                 raise ValueError("OpenCode storage must be a positive Gi quantity (maximum 999Gi).")
-            if resource["spec"]["enabled"] and not opencode_model_available(parameters.get("model")):
+            if resource["spec"]["enabled"] and not catalog_chat_model_available(parameters.get("model")):
                 raise ValueError("Select an available chat model by its exact LiteLLM alias.")
         return resource
 
@@ -3813,7 +3890,7 @@ data:
             from instance_access import valid_opencode_access
             if status.get("phase") != "Suspended" or status.get("observedGeneration") != meta.get("generation"):
                 raise RequestError(409, "Wait until the OpenCode workload has stopped.")
-            if not valid_opencode_access(spec) or not opencode_model_available((spec.get("values") or {}).get("model")):
+            if not valid_opencode_access(spec) or not catalog_chat_model_available((spec.get("values") or {}).get("model")):
                 raise RequestError(409, "OpenCode requires its saved model and local SSO grants before it can start.")
         path = f"/apis/{APPLIANCE_GROUP}/{APPLIANCE_VERSION}/namespaces/{APPLIANCE_NAMESPACE}/appinstances/{name}"
         request_json("PATCH", path, {"metadata": {"resourceVersion": revision}, "spec": {"enabled": enabled}},
@@ -10156,12 +10233,21 @@ data:
                 if len(parts) == 3 and parts[:2] == ["api", "instances"] and parts[2] in applications:
                     principal = self.require_access("operator")
                     instance_type = parts[2]
-                    if instance_type == "opencode":
+                    if instance_type in {"opencode", "pipecat"}:
                         principal = self.require_access("admin")
                     validate_dashboard_mutation_request(self)
-                    resource = app_instance_payload(instance_type, read_body(self))
+                    body = read_body(self)
+                    expected = body.pop("expectedRevision", None) if instance_type == "pipecat" else None
+                    resource = app_instance_payload(instance_type, body)
                     name = resource["metadata"]["name"]
                     existing = app_instance(name)
+                    if instance_type == "pipecat":
+                        if existing and (not expected or expected != existing["metadata"].get("resourceVersion")):
+                            raise RequestError(409, "Instance already exists or changed. Reload and use Edit Pipecat.")
+                        if expected and not existing:
+                            raise RequestError(409, "Instance no longer exists.")
+                        if existing:
+                            resource["spec"]["access"].pop("sharing", None)
                     prepare_instance_sharing(principal, resource, existing)
                     collection = f"/apis/{APPLIANCE_GROUP}/{APPLIANCE_VERSION}/namespaces/{APPLIANCE_NAMESPACE}/appinstances"
                     item = collection + "/" + name

@@ -640,3 +640,20 @@ Examples use only `example.local`, `example.com`, `CHANGEME`, and documented
 variables or public model preset identifiers. Real domains, external repository
 paths, credentials, kubeconfigs, and customer values belong in runtime settings,
 runtime Secrets, or optional external overlays.
+
+## Pipecat instances
+
+Admin-only `POST /api/instances/pipecat` accepts `name`, `model` (chat alias),
+`sttService`, `sttModel`, `language`, `ttsService`, `voice`, `ttsModel` and
+`flow` (YAML up to 16 KiB). Set either service field to `litellm` to choose
+an exact catalog alias with mode `audio_transcription` for STT or
+`audio_speech` for TTS. The model is required for either LiteLLM-backed field.
+Otherwise use a direct `service:port` in `ai`; only direct TTS permits an
+omitted or blank model (default `tts-1`). The two sources are independent.
+The required `language` is an STT code, not a catalog choice. It starts with
+an ASCII letter, uses alphanumeric segments separated by hyphens or underscores,
+and is limited to 64 characters after trimming. The case and regional
+subtags are passed through to the speech provider; the API does not verify
+which languages the selected model accepts.
+Supply access with SSO and sharing. Updates require `expectedRevision` and
+retain sharing. Change grants through the access API.

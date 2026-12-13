@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "e82884e3f763cc174d5e2edd91c46dcd747d366ef83ed76da21387dd41cf405d",
+  "deploymentReferencesSha256": "eaec545f1c29cda1b0b074f24f715f59ccb06f50bb3868f6ad347f2e73b6d820",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2587,12 +2587,12 @@
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
-      "line": 7032,
+      "line": 7109,
       "reference": "raise ValueError(\"Realtime requires a Hugging Face repository: hf://organization/model\")"
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
-      "line": 7069,
+      "line": 7146,
       "reference": "if image:"
     },
     {
@@ -2814,6 +2814,21 @@
       "file": "magic-cluster/apps/instances/pi-coding/templates/resources.yaml",
       "line": 127,
       "reference": "image: {{ $image | quote }}"
+    },
+    {
+      "file": "magic-cluster/apps/instances/pipecat/Chart.yaml",
+      "line": 3,
+      "reference": "version: 0.1.0"
+    },
+    {
+      "file": "magic-cluster/apps/instances/pipecat/templates/resources.yaml",
+      "line": 37,
+      "reference": "image: {{ .Values.image | quote }}"
+    },
+    {
+      "file": "magic-cluster/apps/instances/pipecat/values.yaml",
+      "line": 2,
+      "reference": "image: ghcr.io/qualityminds/aippliance-magic-stick/pipecat:0.1.0"
     },
     {
       "file": "magic-cluster/apps/regression/reports.yaml",

@@ -346,3 +346,7 @@ that PVC through `helm.sh/resource-policy: keep`; deleting retained data is a se
 administrator operation. Recreating the same instance name reuses the volume.
 Readiness confirms validated model configuration and an available terminal, not a
 successful inference response. Verify inference with a small request after installation.
+
+## Pipecat
+
+Use [local voice assistants](../user-guide/dashboard.md#local-voice-assistants) to select separate LiteLLM audio aliases or direct speech services, import a flow, and configure access. The browser and `/voice` WebSocket share one SSO route.

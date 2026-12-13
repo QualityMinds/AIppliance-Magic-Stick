@@ -162,3 +162,103 @@ test('creates and edits OpenCode using common sharing choices while keeping loca
     uid: 'workspace-uid', expectedRevision: '8', managers: ['fixture-user'],
   }});
 });
+
+test('picks separate LiteLLM speech modes and can edit a direct-service Pipecat instance', async ({page}) => {
+  const ready = {enabled: true, activationMode: 'moduleactivation', status: {phase: 'Ready'}};
+  const modules = {
+    modules: {pipecat: ready, litellm: ready, 'model-catalog': ready},
+    catalogJson: {
+      applications: {pipecat: {displayName: 'Pipecat', requiredModules: ['pipecat', 'litellm', 'model-catalog']}},
+      modules: {pipecat: {displayName: 'Pipecat', group: 'apps'}},
+    },
+  };
+  const saved = {model: 'chat', sttService: 'local-stt:8000', sttModel: 'whisper', ttsService: 'local-tts:8001', voice: 'alloy', language: 'de'};
+  const writes: unknown[] = [];
+  let audioReady = false;
+  await page.route('**/api/**', async route => {
+    const request = route.request();
+    const pathname = new URL(request.url()).pathname;
+    if (request.method() !== 'GET') {
+      expect(pathname).toBe('/api/instances/pipecat');
+      writes.push(request.postDataJSON());
+      return route.fulfill({json: {}});
+    }
+    let response: unknown = {};
+    if (pathname === '/api/session') response = {authenticated: true, subject: 'fixture-admin', username: 'admin',
+      roles: ['magicstick-admin'], csrfToken: 'synthetic-csrf'};
+    if (pathname === '/api/modules') response = modules;
+    if (pathname === '/api/models') response = {models: [{type: 'chat', id: 'chat', provider: 'litellm'}, ...(audioReady ? [
+      {type: 'audio_transcription', id: 'catalog/stt.v1', provider: 'litellm'},
+      {type: 'audio_speech', id: 'catalog/tts.v2', provider: 'litellm'},
+      {type: 'realtime', id: 'realtime', provider: 'litellm'},
+    ] : [])]};
+    if (pathname === '/api/instances') response = {instances: {pipecat: [{
+      metadata: {name: 'pipecat-existing', resourceVersion: '17'},
+      spec: {application: 'pipecat', enabled: true, values: saved, access: {authentication: 'sso', role: 'user', exposure: 'local'}},
+      status: {phase: 'Ready'},
+    }]}};
+    if (pathname === '/api/settings') response = {publicDomain: 'example.com', mdnsDomain: 'example.local'};
+    if (pathname === '/api/status') response = {httpRoutes: [], hardwareOperators: {}};
+    return route.fulfill({json: response});
+  });
+  const open = () => page.getByRole('button', {name: 'Create Instance', exact: true}).click();
+  await page.goto('/#/services');
+  await open();
+  const create = page.getByRole('dialog', {name: 'Create Instance'});
+  const choice = (name: string) => create.getByRole('combobox', {name, exact: true});
+  const createButton = create.getByRole('button', {name: 'Create Pipecat'});
+  await expect(choice('STT source')).toHaveValue('litellm');
+  await expect(choice('STT model')).toBeDisabled();
+  await expect(choice('TTS model')).toBeDisabled();
+  await expect(choice('STT model')).toHaveAccessibleDescription(/Register an STT model/);
+  await expect(createButton).toBeDisabled();
+  await create.getByRole('button', {name: 'Cancel', exact: true}).click();
+  expect(writes).toEqual([]);
+
+  audioReady = true;
+  await page.reload();
+  await open();
+  await expect(choice('Access')).toHaveValue('sso');
+  await expect(choice('Access')).toBeDisabled();
+  await expect(choice('Model').locator('option[value="catalog/stt.v1"]')).toHaveCount(0);
+  await expect(choice('STT model').locator('option')).toHaveText(['Select STT model', 'catalog/stt.v1']);
+  await expect(choice('TTS model').locator('option')).toHaveText(['Select TTS model', 'catalog/tts.v2']);
+  await choice('STT model').selectOption('catalog/stt.v1');
+  await choice('TTS model').selectOption('catalog/tts.v2');
+  await expect(create.getByLabel('STT service', {exact: true})).toHaveCount(0);
+  await expect(createButton).toBeDisabled();
+  await create.getByRole('textbox', {name: 'Voice', exact: true}).fill('alloy');
+  const language = create.getByRole('textbox', {name: 'Language', exact: true});
+  await expect(language).toHaveValue('de');
+  await language.fill('pl PL');
+  await expect(language).toHaveAccessibleDescription(/Enter a language code/);
+  await expect(createButton).toBeDisabled();
+  await language.fill(' pl ');
+  await expect(createButton).toBeEnabled();
+  expect(await create.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await createButton.click();
+  await expect(create).toHaveCount(0);
+  expect(writes[0]).toMatchObject({
+    model: 'chat', sttService: 'litellm', sttModel: 'catalog/stt.v1', ttsService: 'litellm',
+    ttsModel: 'catalog/tts.v2', voice: 'alloy', language: 'pl', access: {authentication: 'sso'},
+  });
+
+  await page.getByRole('button', {name: /Show/}).click();
+  await page.getByRole('button', {name: 'Edit Pipecat', exact: true}).click();
+  const edit = page.getByRole('dialog', {name: 'Edit Pipecat'});
+  await expect(edit.getByRole('combobox', {name: 'STT source'})).toHaveValue('direct');
+  await expect(edit.getByRole('textbox', {name: 'STT service', exact: true})).toHaveValue('local-stt:8000');
+  const editLanguage = edit.getByRole('textbox', {name: 'Language', exact: true});
+  await expect(editLanguage).toHaveValue('de');
+  await editLanguage.fill('pt-BR');
+  await edit.getByRole('combobox', {name: 'TTS source'}).selectOption('litellm');
+  await expect(edit.getByRole('button', {name: 'Save changes'})).toBeDisabled();
+  await edit.getByRole('combobox', {name: 'TTS model', exact: true}).selectOption('catalog/tts.v2');
+  await edit.getByRole('button', {name: 'Save changes'}).click();
+  await expect(edit).toHaveCount(0);
+  expect(writes[1]).toMatchObject({
+    name: 'existing', expectedRevision: '17', sttService: 'local-stt:8000', sttModel: 'whisper',
+    ttsService: 'litellm', ttsModel: 'catalog/tts.v2', language: 'pt-BR',
+  });
+});

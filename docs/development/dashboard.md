@@ -332,3 +332,7 @@ API capabilities must be implemented and authorized in the shared dashboard
 API, not directly against Kubernetes from any client. CLI mutations should use
 explicit commands. The TUI uses role-filtered controls and tested confirmation
 dialogs for mutations; it must not bypass shared API authorization.
+
+## Pipecat settings
+
+Web and terminal clients use the shared speech draft and a free-text STT language code. The API validates its format, not the provider's language support, alongside the chat alias, local service names and flow graph before persisting normalized JSON. The browser supports importing YAML and revision-checked edits.

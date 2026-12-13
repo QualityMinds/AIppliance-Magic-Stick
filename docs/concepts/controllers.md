@@ -383,3 +383,7 @@ domains, private IPs, customer names, tokens, kubeconfigs, generated secrets,
 private repository paths, or real deployment-specific values in module
 definitions, examples, or docs. Use `example.local`, `example.com`,
 `CHANGEME`, or documented variables.
+
+## Pipecat reconciliation
+
+The operator supplies a model-scoped LiteLLM key and a guarded instance route. The Pod checks its flow before serving /health. Ready does not establish speech model availability.

@@ -10,6 +10,7 @@ from tools import trunk_promotion as trunk
 from tests import test_dashboard_image_promotion as fixtures
 DIGESTS = fixtures.DIGESTS
 KDNS_IMAGE = "ghcr.io/qualityminds/magicstick-kdns@sha256:" + "a" * 64
+PIPECAT_DIGEST = "sha256:" + "e" * 64
 
 
 class TrunkPromotionTests(unittest.TestCase):
@@ -65,6 +66,27 @@ class TrunkPromotionTests(unittest.TestCase):
         }))
         self.commit("Synthetic reviewed network activation")
         return self.git("rev-parse", "HEAD")
+
+    def add_pipecat_source(self):
+        self.write(trunk.pipecat.PIN, "replicaCount: 1\nimage: " + trunk.pipecat.INITIAL + "\n")
+        self.write("pipecat/server.py", "# Synthetic Pipecat runtime input\n")
+        self.commit("Synthetic Pipecat source")
+        self.source = self.git("rev-parse", "HEAD")
+        self.git("push", "origin", "HEAD:main")
+        for runs in self.runs.values():
+            runs[0]["head_sha"] = self.source
+        self.runs[trunk.pipecat.WORKFLOW] = []
+
+    def qualify_pipecat(self):
+        self.runs[trunk.pipecat.WORKFLOW] = [{**self.runs["public-release-checks.yml"][0], "id": 5}]
+        names = {**{"Pipecat native publish (" + arch + ")":
+                    ["Verify Pipecat in the exact runtime image", "Push tested native Pipecat image"]
+                    for arch in ("amd64", "arm64")},
+                 "Pipecat immutable index": ["Publish the tested two-platform Pipecat index"]}
+        self.jobs[5] = {"total_count": len(names), "jobs": [
+            {"name": job, "status": "completed", "conclusion": "success",
+             "steps": [{"name": step, "status": "completed", "conclusion": "success"} for step in steps]}
+            for job, steps in names.items()]}
 
     def test_content_proof_preserves_legal_data_and_does_not_trust_commit_message(self):
         head = self.pin_commit()
@@ -126,6 +148,43 @@ class TrunkPromotionTests(unittest.TestCase):
                 patch.object(trunk, "candidates") as candidates:
             self.assertIsNone(trunk.propose(self.root, head, api=self.api, read_candidates=candidates))
         candidates.assert_not_called(); self.assertEqual(self.calls, [])
+
+    def test_waits_for_both_real_pipecat_platforms_before_proposing_any_pins(self):
+        self.add_pipecat_source()
+        def unexpected(*args, **kwargs):
+            self.fail("Incomplete Pipecat tests must not start registry or promotion access")
+        with self.assertRaises(trunk.Pending):
+            trunk.propose(self.root, self.source, api=self.api, read_candidates=unexpected,
+                          read_pipecat=unexpected)
+        self.qualify_pipecat()
+        self.jobs[5]["jobs"][1]["steps"][1]["conclusion"] = "skipped"
+        with self.assertRaises(trunk.dashboard.PromotionError):
+            trunk.propose(self.root, self.source, api=self.api, read_candidates=unexpected,
+                          read_pipecat=unexpected)
+        self.assertEqual(self.raw_git(self.remote, "rev-parse", "main"), self.source)
+        self.assertFalse(any(kw.get("method") == "POST" for _, kw in self.calls))
+
+    def test_coordinates_pipecat_pin_and_recognizes_only_the_exact_chart_delta(self):
+        self.add_pipecat_source()
+        self.qualify_pipecat()
+        before = (self.root / trunk.pipecat.PIN).read_text()
+        with patch.object(trunk.license_audit, "source_checks", return_value=[]), \
+                patch.object(trunk, "verify_pins") as verify:
+            result = trunk.propose(self.root, self.source, api=self.api,
+                read_candidates=lambda *args, **kw: (DIGESTS, "sha256:" + "d" * 64),
+                read_pipecat=lambda source: PIPECAT_DIGEST)
+            self.assertTrue(result.endswith("/pull/123"))
+            verify.assert_called_once()
+            head = self.git("rev-parse", "HEAD")
+            self.assertTrue(trunk.pin_only(self.root, self.source, head))
+            self.assertEqual((self.root / trunk.pipecat.PIN).read_text(),
+                             trunk.pipecat.replacement(before, self.source, PIPECAT_DIGEST))
+            self.assertEqual(set(self.git("diff", "--name-only", self.source, head).splitlines()),
+                             trunk.ALLOWED | {trunk.pipecat.PIN})
+            self.write(trunk.pipecat.PIN, (self.root / trunk.pipecat.PIN).read_text().replace("replicaCount: 1", "replicaCount: 2"))
+            self.commit("Synthetic non-pin chart change")
+            self.assertFalse(trunk.pin_only(self.root, self.source, self.git("rev-parse", "HEAD")))
+        self.assertEqual(self.raw_git(self.remote, "rev-parse", "main"), self.source)
 
     def test_current_pending_failure_or_foreign_source_cannot_inherit_old_green(self):
         old = self.runs["public-release-checks.yml"][0]

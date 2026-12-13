@@ -178,3 +178,32 @@ claim of successful restoration. See the [short runner guide](../development/reg
 For a failed automatic preparation, the result shows its reason, setup stage
 and suggested next action. Separate fixture and live counts make it clear
 whether any checks actually ran against this Appliance.
+
+## Local voice assistants
+
+An administrator can enable **Pipecat** under **Services** once LiteLLM and
+the model catalog are ready. Choose **New Instance**, a unique name, a deployed
+chat alias and the minimum role. Grant access to everyone meeting that role
+or select users and groups. SSO is required for every session.
+
+Under **Speech models**, choose an **STT model** for transcription and a
+**TTS model** for speech. With **LiteLLM** selected, each list shows only
+registered aliases for that operation. If a list is empty, register a model
+with the corresponding audio mode in LiteLLM or choose **Direct service
+(advanced)** for that operation. You can mix the two sources. LiteLLM sends
+requests to the provider configured for the selected alias.
+
+For a direct service, enter `service:port` in the `ai` namespace and its model
+ID. A blank direct TTS model uses `tts-1`. For either source, enter the
+recognition language code supported by your STT model, such as `pl` or
+`pt-BR` (`de` by default). This is separate from the voice ID supported by
+your TTS model. Speech services must support the OpenAI-compatible audio endpoints;
+Pipecat requests 24 kHz mono PCM synthesis.
+
+Leave Flow YAML empty for the example. Once Ready, open the HTTPS link and
+allow microphone access to start a session. The transcript stays in this tab.
+Open **Flows Editor** to design a graph, save its YAML and use **Edit Pipecat**
+on the instance to import it. Use prompt nodes and direct transition-only
+functions. Python handlers, actions and state placeholders are unsupported.
+Save and wait for the deployment to roll out before reconnecting. Updates can
+interrupt calls. Removing the instance discards its configuration and flow.

@@ -178,3 +178,7 @@ Operator module namespaces are annotated with
 removes its Helm release and workloads, but keeps the namespace available so a
 later re-enable does not leave Helm release storage pointing at a deleted
 namespace.
+
+## Pipecat
+
+The optional `pipecat` provider depends on basis, LiteLLM and model-catalog. Each enabled AppInstance runs a separate voice server. See [voice setup](../user-guide/dashboard.md#local-voice-assistants).

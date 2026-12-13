@@ -2,6 +2,8 @@
 
 ## What you can do
 
+- Configure [Pipecat voice assistants](../user-guide/dashboard.md#local-voice-assistants) with per-instance access, separate LiteLLM model pickers for transcription and speech generation, and an editable recognition language code. Hardware speech validation is pending.
+
 - Download a [fixed-version v1.0.0 USB installer](../installation/bare-metal.md)
   with a public checksum and build evidence. Future release delivery includes an
   automatic exact-version installer build and full public-download verification;

@@ -12,12 +12,14 @@ import urllib.parse
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import promote_dashboard_images as dashboard
+import promote_pipecat_image as pipecat
 import promote_regression_image as regression
 import product_release as product
 import license_audit
 
 ALLOWED = dashboard.ALLOWED | {regression.PIN}
 ALLOWED_WITH_NETWORK = dashboard.ALLOWED_WITH_NETWORK | {regression.PIN}
+CANONICAL_PINS = ALLOWED_WITH_NETWORK | {pipecat.PIN}
 REPO = "repos/" + dashboard.REPOSITORY
 
 
@@ -31,7 +33,7 @@ def pin_only(root, base, head):
         if dashboard.git(root, "rev-parse", "HEAD") != head:
             return False
         paths = set(dashboard.git(root, "diff", "--name-only", base, head, "--").splitlines())
-        if not paths or not paths <= ALLOWED_WITH_NETWORK or not paths - {dashboard.INVENTORY}:
+        if not paths or not paths <= CANONICAL_PINS or not paths - {dashboard.INVENTORY}:
             return False
         api_change = None
         for component, (path, key, prefix) in dashboard.FILES.items():
@@ -56,6 +58,10 @@ def pin_only(root, base, head):
             before, after = (dashboard.git(root, "show", rev + ":" + regression.PIN) for rev in (base, head))
             match = re.search(r'^  image: "ghcr[.]io/qualityminds/magicstick-regression:sha-([a-f0-9]{40})@(sha256:[a-f0-9]{64})"$', after, re.M)
             if not match or regression.replacement(before, match[1], match[2]).strip() != after:
+                return False
+        if pipecat.PIN in paths:
+            before, after = (dashboard.git(root, "show", rev + ":" + pipecat.PIN) for rev in (base, head))
+            if pipecat.replacement(before, *pipecat.pin(after)) != after:
                 return False
         before, after = (json.loads(dashboard.git(root, "show", rev + ":" + dashboard.INVENTORY)) for rev in (base, head))
         ignored = {"deploymentReferences", "deploymentReferencesSha256"}
@@ -104,7 +110,24 @@ def verify_pins(root, *, api=product.github):
     native_build("build-dashboard-image.yml", web_source, "build", {"Verify dashboard clients", "Test license foundation", "Build and push dashboard API runtime"}, api=api)
     native_build("regression-runner.yml", runner_source, "regression-image",
                  {"Verify isolated contracts and native recovery tests in the built image", "Publish tested Linux AMD64 runner"}, api=api)
+    chart_pin = root / pipecat.PIN
+    if chart_pin.is_file():
+        runtime_source, digest = pipecat.pin(chart_pin.read_text())
+        dashboard.git(root, "merge-base", "--is-ancestor", runtime_source, source)
+        changed = dashboard.git(root, "diff", "--name-only", runtime_source, source, "--").splitlines()
+        if pipecat.source_changed(changed):
+            raise dashboard.PromotionError("The Pipecat pin omits changes to its runtime inputs.")
+        verify_pipecat_build(runtime_source, api=api)
+        pipecat.verify(runtime_source, digest)
     return images
+
+
+def verify_pipecat_build(source, *, api=product.github):
+    for arch in ("amd64", "arm64"):
+        native_build(pipecat.WORKFLOW, source, "Pipecat native publish (" + arch + ")",
+                     {"Verify Pipecat in the exact runtime image", "Push tested native Pipecat image"}, api=api)
+    native_build(pipecat.WORKFLOW, source, "Pipecat immutable index",
+                 {"Publish the tested two-platform Pipecat index"}, api=api)
 
 
 def candidates(source, *, dashboard_ready, runner_ready):
@@ -130,7 +153,7 @@ def candidates(source, *, dashboard_ready, runner_ready):
     return digests, runner
 
 
-def propose(root, source, *, api=product.github, read_candidates=candidates):
+def propose(root, source, *, api=product.github, read_candidates=candidates, read_pipecat=pipecat.candidate):
     if not product.catalog.SHA.fullmatch(source) or dashboard.git(root, "status", "--porcelain"):
         raise dashboard.PromotionError("Use a full source SHA and a clean dedicated CI checkout.")
     head = dashboard.channel_head(root, "main")
@@ -148,14 +171,20 @@ def propose(root, source, *, api=product.github, read_candidates=candidates):
         trusted_run("public-release-checks.yml", head, api=api)
     dashboard_run = trusted_run("build-dashboard-image.yml", source, required=False, api=api)
     runner_run = trusted_run("regression-runner.yml", source, required=False, api=api)
-    if not dashboard_run and not runner_run:
-        return None
     if dashboard_run:
         trusted_run("dashboard-browser-smoke.yml", source, api=api)
         native_build("build-dashboard-image.yml", source, "build", {"Verify dashboard clients", "Test license foundation", "Build and push dashboard API runtime"}, api=api)
     if runner_run:
         native_build("regression-runner.yml", source, "regression-image",
                      {"Verify isolated contracts and native recovery tests in the built image", "Publish tested Linux AMD64 runner"}, api=api)
+    pipecat_digest = None
+    if (root / pipecat.PIN).is_file():
+        source_paths = dashboard.git(root, "diff", "--name-only", source + "^1", source, "--").splitlines()
+        if pipecat.source_changed(source_paths):
+            verify_pipecat_build(source, api=api)
+            pipecat_digest = read_pipecat(source)
+    if not dashboard_run and not runner_run and not pipecat_digest:
+        return None
     digests, runner = read_candidates(source, dashboard_ready=bool(dashboard_run), runner_ready=bool(runner_run))
     branch = "codex/promote-images-" + source[:12]
     refs = api(REPO + "/git/matching-refs/heads/" + branch)
@@ -178,6 +207,9 @@ def propose(root, source, *, api=product.github, read_candidates=candidates):
     if runner:
         pin = root / regression.PIN
         pin.write_text(regression.replacement(pin.read_text(), source, runner))
+    if pipecat_digest:
+        pin = root / pipecat.PIN
+        pin.write_text(pipecat.replacement(pin.read_text(), source, pipecat_digest))
     license_audit.refresh_references(root)
     inventory_after = json.loads((root / dashboard.INVENTORY).read_text())
     ignored = {"deploymentReferences", "deploymentReferencesSha256"}
@@ -186,7 +218,7 @@ def propose(root, source, *, api=product.github, read_candidates=candidates):
     changed = set(dashboard.git(root, "diff", "--name-only").splitlines())
     if not changed:
         return None
-    if not changed <= ALLOWED_WITH_NETWORK or license_audit.source_checks(root):
+    if not changed <= CANONICAL_PINS or license_audit.source_checks(root):
         raise dashboard.PromotionError("Only canonical pins and generated deployment references may enter a promotion PR.")
     dashboard.git(root, "add", "--", *sorted(changed))
     if set(dashboard.git(root, "diff", "--cached", "--name-only").splitlines()) != changed:

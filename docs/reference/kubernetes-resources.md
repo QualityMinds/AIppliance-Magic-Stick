@@ -766,3 +766,11 @@ or `CompletedLegacy`. Status may also contain `claimedAt`, `completedAt`, and a
 non-sensitive `lastErrorCode`. Claims, session values, passwords, and recovery
 codes are never fields of this resource. New installer runs create `Pending`;
 an upgrade without the installer marker creates `CompletedLegacy`.
+
+## Pipecat AppInstance
+
+The application type is immutable. Pipecat requires SSO and target namespace `ai`.
+The flow is stored in `spec.values.flow`. The operator verifies the selected
+catalog modes and scopes the instance key to the chat alias plus any
+LiteLLM audio aliases. An unavailable or incompatible selection is not replaced
+with another model. The chart creates a Deployment, Service and ingress NetworkPolicy.

@@ -472,6 +472,8 @@ test('HAR-10 app fixtures are finite HTTPS UI oracles, not arbitrary application
   expect(()=>validateAppFixtures(fixtures.slice(1))).toThrow();
   expect(()=>validateAppFixtures([...fixtures.slice(1),fixtures[1]])).toThrow();
   expect(()=>validateAppFixtures([{...fixtures[0],originTemplate:'http://{name}.example.invalid'},...fixtures.slice(1)])).toThrow();
+  const voice={type:'pipecat',originTemplate:'https://{name}.pipecat.example.invalid/',adapter:'pipecat-availability-v1',responseMarker:'REGRESSION'};
+  expect(validateAppFixtures([voice])).toEqual([voice]);
   const terminal={type:'hermes',originTemplate:'https://{name}.hermes.example.invalid/',adapter:'hermes-terminal-v1',responseMarker:'REGRESSION'};
   expect(validateAppFixtures([terminal])).toEqual([]);
   const deferredDirectory=await mkdtemp(join(tmpdir(),'magicstick-hermes-deferred-'));

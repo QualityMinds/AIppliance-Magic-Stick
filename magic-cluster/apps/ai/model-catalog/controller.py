@@ -666,6 +666,9 @@ def catalog_entry(model):
     info = model.get("model_info") or {}
     params = model.get("litellm_params") or {}
     model_type = info.get("ai_appliance_type") or model_type_from_features(info.get("features") or [], name)
+    if info.get("mode") in ("audio_transcription", "audio_speech"):
+        # These LiteLLM modes have dedicated endpoints and are not chat aliases.
+        model_type = info["mode"]
     context_window = first_positive(info, ["max_input_tokens", "contextWindow", "context_window", "context_length", "max_context_length", "max_tokens"])
     max_output_tokens = first_positive(info, ["max_output_tokens", "maxOutputTokens", "max_completion_tokens"])
     entry = {
@@ -809,6 +812,11 @@ def build_catalog(litellm_models):
     models = []
     for entries in groups.values():
         entry = entries[0]
+        if (any(item.get("type") in ("audio_transcription", "audio_speech") for item in entries)
+                and any(item.get("type") != entry.get("type") for item in entries)):
+            # A request can route to any deployment in the group. Never offer an
+            # ambiguous alias in a typed picker, regardless of deployment order.
+            entry["type"] = "unknown"
         known = {}
         for key in CAPABILITY_FIELDS:
             values = [capabilities(item.get("capabilities")).get(key) for item in entries]
