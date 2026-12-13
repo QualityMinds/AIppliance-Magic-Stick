@@ -335,4 +335,4 @@ dialogs for mutations; it must not bypass shared API authorization.
 
 ## Pipecat settings
 
-Web and terminal clients use the shared speech draft. The API validates the chat alias, local service names, language and flow graph before persisting normalized JSON. The browser supports importing YAML and revision-checked edits.
+Web and terminal clients use the shared speech draft and a free-text STT language code. The API validates its format, not the provider's language support, alongside the chat alias, local service names and flow graph before persisting normalized JSON. The browser supports importing YAML and revision-checked edits.

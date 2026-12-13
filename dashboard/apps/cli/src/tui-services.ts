@@ -4,7 +4,8 @@ import {
   canAdminister, canMutateRuntime, effectiveModuleStatus, flattenInstances, initialInstanceDraft, instanceCreatePayload,
   instanceHasCredentials, instanceModelRequired, instanceResourceLinks, missingApplicationModules,
   moduleResourceLinks, openCodeToolFields, openCodeToolModeLabels, openCodeToolPermissionsChanged, openCodeWorkspaceSharingNotice,
-  phaseInProgress, switchInstanceDraftApplication, titleFromKey, type FlatInstance, type InstanceDraft,
+  phaseInProgress, pipecatLanguageMaxLength, pipecatSpeechKinds, pipecatSpeechOptions, pipecatSpeechProblem, switchInstanceDraftApplication,
+  switchPipecatSpeechSource, titleFromKey, type FlatInstance, type InstanceDraft,
 } from '@magicstick/dashboard-core';
 import {
   OPEN_CODE_PERMISSION_MODES, type OpenCodePermissionMode, type OpenCodeToolPermissionState,
@@ -397,6 +398,7 @@ const openCreateInstance = (ctx: TuiContext, initialType?: string) => {
     if (!draft.type || !application) return 'Select an application whose required services are ready.';
     if (application.missing.length) return `Required services are not ready: ${application.missing.join(', ')}.`;
     if (instanceModelRequired(draft.type) && !deployedChatModels(ctx.snapshot()).includes(draft.model)) return 'Select a deployed chat model.';
+    if (draft.type === 'pipecat') return pipecatSpeechProblem(draft.speech, pipecatSpeechOptions(ctx.snapshot().models.models));
     if (draft.type === 'paperclip') {
       const agents = Number(draft.maxAgents);
       if (!Number.isInteger(agents) || agents < 1 || agents > 10) return 'Parallel agents must be a whole number from 1 to 10.';
@@ -451,9 +453,27 @@ const openCreateInstance = (ctx: TuiContext, initialType?: string) => {
         ...runtimeItems('hermes', 'Hermes'),
       );
       if (type === 'pipecat') {
-        for (const [key, label] of [['sttService', 'STT service:port'], ['sttModel', 'STT model'], ['language', 'Language (de/en/fr/es/it)'],
-          ['ttsService', 'TTS service:port'], ['voice', 'Voice'], ['ttsModel', 'TTS model']] as const) {
-          items.push({kind: 'text', id: key, label, value: draft.speech[key], required: key !== 'ttsModel', onChange: value => {draft.speech[key] = value;}});
+        const availableSpeech = pipecatSpeechOptions(ctx.snapshot().models.models);
+        for (const kind of pipecatSpeechKinds) {
+          const label = kind.toUpperCase(), source = `${kind}Source` as const, service = `${kind}Service` as const, modelKey = `${kind}Model` as const;
+          items.push({kind: 'choice', id: source, label: `${label} source`, value: draft.speech[source],
+            choices: [{value: 'litellm', label: 'LiteLLM'}, {value: 'direct', label: 'Direct service (advanced)'}],
+            onChange: value => {draft.speech = switchPipecatSpeechSource(draft.speech, kind, value === 'direct' ? 'direct' : 'litellm');}});
+          if (draft.speech[source] === 'litellm') items.push({kind: 'choice', id: modelKey, label: `${label} model`, value: draft.speech[modelKey],
+            choices: [{value: '', label: `Select ${label} model`, disabled: 'Select a model.'}, ...availableSpeech[kind].map(value => ({value, label: value}))],
+            disabled: availableSpeech[kind].length ? undefined : `Register an ${label} model in LiteLLM or choose Direct service.`,
+            onChange: value => {draft.speech[modelKey] = value;}});
+          else items.push(
+            {kind: 'text', id: service, label: `${label} service:port`, value: draft.speech[service], required: true,
+              onChange: value => {draft.speech[service] = value;}},
+            {kind: 'text', id: modelKey, label: `${label} model`, value: draft.speech[modelKey], required: kind === 'stt',
+              onChange: value => {draft.speech[modelKey] = value;}},
+          );
+          if (kind === 'stt') items.push({kind: 'text', id: 'language', label: 'Language', value: draft.speech.language,
+            required: true, maxLength: pipecatLanguageMaxLength, hint: 'Use a code supported by your STT model, e.g. pl or pt-BR.',
+            onChange: value => {draft.speech.language = value;}});
+          else items.push({kind: 'text', id: 'voice', label: 'Voice', value: draft.speech.voice, required: true,
+            onChange: value => {draft.speech.voice = value;}});
         }
         return items;
       }

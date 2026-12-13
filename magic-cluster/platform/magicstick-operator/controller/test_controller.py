@@ -60,6 +60,48 @@ class HelmAppInstanceTests(unittest.TestCase):
             self.assertTrue(any(item["kind"] == "SecurityPolicy" for item in resources))
             self.assertTrue(any(item["kind"] == "EnvoyExtensionPolicy" for item in resources))
 
+    def test_pipecat_scope_only_grants_registered_aliases_of_the_selected_type(self):
+        catalog = [{"type": "chat", "id": "chat"}, {"type": "audio_transcription", "id": "stt", "provider": "litellm"},
+                   {"type": "audio_speech", "id": "tts", "provider": "litellm"}]
+        scoped = self.controller["pipecat_key_models"]
+        with patch.dict(self.controller, model_catalog_models=lambda namespace: catalog):
+            self.assertEqual(scoped({"model": "chat", "sttService": "direct:8000", "sttModel": "other"}, "ai"), ["chat"])
+            self.assertEqual(scoped({"model": "chat", "sttService": "litellm", "sttModel": "stt",
+                                     "ttsService": "litellm", "ttsModel": "tts"}, "ai"), ["chat", "stt", "tts"])
+            for value in ("stt", "", "missing", "all-proxy-models"):
+                with self.subTest(value=value), self.assertRaisesRegex(self.controller["InvalidAppModelContext"], "Pipecat TTS"):
+                    scoped({"model": "chat", "ttsService": "litellm", "ttsModel": value}, "ai")
+
+    def test_pipecat_reconciliation_scopes_the_key_and_fences_a_removed_alias(self):
+        instance = {"metadata": {"name": "pipecat-desk", "uid": "fixture-pipecat", "generation": 2},
+                    "spec": {"application": "pipecat", "targetNamespace": "ai",
+                             "access": {"authentication": "sso", "exposure": "local"},
+                             "values": {"model": "chat", "sttService": "direct:8000", "sttModel": "whisper",
+                                        "ttsService": "litellm", "ttsModel": "tts", "voice": "alloy"}}}
+        definition = {"chartPath": "magic-cluster/apps/instances/pipecat", "litellmKey": True}
+        catalog = [{"type": "chat", "id": "chat"}, {"type": "audio_speech", "id": "tts", "provider": "litellm"}]
+        keys, routes, releases = [], [], []
+
+        def remember_key(*args, **scope):
+            keys.append(scope)
+            return {"name": "pipecat-desk-litellm", "key": "LITELLM_API_KEY", "revision": "scoped"}
+
+        def remember_routes(*args, enabled):
+            routes.append(enabled)
+            return {"accessGuardReady": enabled}
+
+        with patch.dict(self.controller, model_catalog_models=lambda _: catalog, ensure_app_instance_finalizer=lambda _: None,
+                        reconcile_service_key=remember_key, sync_app_instance_access=remember_routes, apply_resource=releases.append,
+                        get_applied_resource=lambda _: {}, patch_instance_status=lambda *args, **kwargs: None):
+            reconcile = self.controller["reconcile_instance"]
+            app_catalog = {"applications": {"pipecat": definition}}
+            self.assertEqual(reconcile(instance, {}, app_catalog, {})[0], "Reconciling")
+            catalog.pop()
+            self.assertEqual(reconcile(instance, {}, app_catalog, {})[0], "Degraded")
+        self.assertEqual(keys, [{"enabled": True, "models": ["chat", "tts"]}, {"enabled": False}])
+        self.assertEqual(routes, [True, False])
+        self.assertEqual(len(releases), 1)
+
     def test_generates_helmrelease_from_app_definition(self):
         instance = {
             "metadata": {"name": "pi-coding-demo"},

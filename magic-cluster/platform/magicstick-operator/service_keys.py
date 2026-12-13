@@ -137,7 +137,20 @@ class ServiceKeys:
             raise KeyError("LiteLLM service-key model scope was not confirmed")
         return verified
 
-    def ensure(self, owner, namespace, name, enabled=True, *, model=None):
+    def ensure(self, owner, namespace, name, enabled=True, *, model=None, models=None):
+        if model is not None:
+            if models is not None:
+                raise KeyError("Provide only one LiteLLM service-key scope")
+            models = [model]
+        scoped = models is not None
+        if scoped:
+            if (not isinstance(models, (list, tuple)) or not models or any(
+                    not isinstance(alias, str) or alias == "all-proxy-models"
+                    or not re.fullmatch(r"[A-Za-z0-9._:/-]{1,200}", alias) for alias in models)):
+                raise KeyError("LiteLLM service-key scope must contain exact model aliases")
+            models = list(dict.fromkeys(models))
+        else:
+            models = []
         identity = self.owner(owner)
         requested = str((owner.get("metadata", {}).get("annotations") or {}).get(PREFIX + "key-revision", "initial"))
         if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", requested):
@@ -196,7 +209,6 @@ class ServiceKeys:
             pending = candidate
         selected = pending or active
         key_id = self.key_id(selected)
-        models = [model] if model is not None else []
         if self.info(key_id, identity) is None:
             self.api("POST", "/key/generate", {"key": selected, "key_type": "llm_api", "models": models,
                 "key_alias": "magicstick-service-" + identity["magicstick_owner_name"][:63] + "-"
@@ -205,7 +217,7 @@ class ServiceKeys:
             # A successful HTTP response alone is not an ownership check.
             if self.info(key_id, identity) is None:
                 raise KeyError("LiteLLM service key is not registered yet")
-        if model is not None:
+        if scoped:
             for other in {self.key_id(active) if active else key_id, *(r["id"] for r in keep)} - {key_id}:
                 # Rotated keys still in their grace period must not keep an old
                 # model grant. Scope them in place, keeping mismatches blocked.

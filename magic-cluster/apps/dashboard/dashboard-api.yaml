@@ -3724,11 +3724,15 @@ data:
         return requested_name if requested_name.startswith(prefix) else prefix + requested_name
 
 
-    def catalog_chat_model_available(alias):
+    def catalog_model_available(alias, model_type, models):
         return (isinstance(alias, str) and alias != "all-proxy-models"
                 and re.fullmatch(r"[A-Za-z0-9._:/-]{1,200}", alias)
-                and any(isinstance(entry, dict) and entry.get("type") == "chat" and entry.get("id") == alias
-                        for entry in generated_model_catalog().get("models") or []))
+                and any(isinstance(entry, dict) and entry.get("type") == model_type and entry.get("id") == alias
+                        and (model_type == "chat" or entry.get("provider") == "litellm") for entry in models))
+
+
+    def catalog_chat_model_available(alias):
+        return catalog_model_available(alias, "chat", generated_model_catalog().get("models") or [])
 
 
     def validate_pipecat(values):
@@ -3736,19 +3740,30 @@ data:
 
         def check(condition):
             if not condition:
-                raise ValueError("Invalid Pipecat settings or flow. Use local services and prompt nodes with direct transitions.")
+                raise ValueError("Invalid Pipecat settings or flow. Use a valid speech source and prompt nodes with direct transitions.")
 
         def label(value):
             return isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,127}", value)
 
         check(set(values) <= {"name", "model", "sttService", "sttModel", "language", "ttsService", "voice", "ttsModel", "flow"})
-        for key in ("sttService", "ttsService"):
-            service = values.get(key)
-            check(isinstance(service, str) and re.fullmatch(r"[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?:[1-9][0-9]{0,4}", service)
-                  and int(service.split(":")[1]) <= 65535)
-        check(values.get("language") in ("de", "en", "es", "fr", "it"))
-        check(label(values.get("sttModel")) and label(values.get("voice")))
-        check(values.get("ttsModel", "") == "" or label(values["ttsModel"]))
+        audio_models = (generated_model_catalog().get("models") or []
+                        if "litellm" in (values.get("sttService"), values.get("ttsService")) else [])
+        for kind, mode in (("stt", "audio_transcription"), ("tts", "audio_speech")):
+            service = values.get(kind + "Service")
+            model = values.get(kind + "Model", "")
+            if service == "litellm":
+                if not catalog_model_available(model, mode, audio_models):
+                    raise ValueError(f"Select an available {kind.upper()} model from LiteLLM.")
+            else:
+                check(isinstance(service, str) and re.fullmatch(r"[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?:[1-9][0-9]{0,4}", service)
+                      and int(service.split(":")[1]) <= 65535)
+                check(label(model) or (kind == "tts" and model == ""))
+        language = values.get("language")
+        code = language.strip() if isinstance(language, str) else ""
+        if len(code) > 64 or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*", code):
+            raise ValueError("Enter a language code, for example pl or pt-BR.")
+        values["language"] = code
+        check(label(values.get("voice")))
         text = values.get("flow", "")
         check(isinstance(text, str) and len(text.encode()) <= 16384 and "{{" not in text)
         if not text:

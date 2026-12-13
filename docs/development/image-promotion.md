@@ -12,6 +12,9 @@ verified appliance rollout. Normal fresh installations stay on their selected
 1. Main source builds run native tests before publishing the coordinated Web/API/
    CLI AMD64+ARM64 images and AMD64 regression runner. Manual branch candidates
    remain explicitly requested; skipped tests never qualify a product release.
+   When Pipecat image inputs change, its native AMD64 and ARM64 jobs test
+   the exact runtime images offline before publishing their shared index. PR
+   checks build and test these variants without registry writes.
 2. **Propose tested image promotion PR** observes trusted same-repository main
    push completions. `tools/trunk_promotion.py` requires current successful public
    checks, matching browser checks when a dashboard build exists, native testing/
@@ -20,7 +23,9 @@ verified appliance rollout. Normal fresh installations stay on their selected
    replaced with an old green result. A newer runtime/policy source supersedes an
    obsolete candidate.
 3. The helper starts from the current main head and changes only canonical Web,
-   API, CLI and runner pins plus generated deployment references. Package identities,
+   API, CLI and runner pins plus generated deployment references. A Pipecat
+   source change also requires both native Pipecat jobs, the published index and
+   its chart pin in the same promotion. Package identities,
    licensing decisions and unrelated changes are retained. It opens a normal
    `codex/promote-images-…` PR to main, never pushes main or merges itself.
    Once the managed link-independent network is enabled, it also updates that

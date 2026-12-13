@@ -28,7 +28,7 @@ def stub_endpoints():
 
         def do_POST(self):
             body = self.rfile.read(int(self.headers["Content-Length"]))
-            requests.append((self.path, body))
+            requests.append((self.path, body, self.headers.get("Authorization")))
             if self.path == "/v1/audio/transcriptions":
                 content_type = "application/json"
                 response = b'{"text":"Hallo"}'
@@ -69,10 +69,40 @@ class RecognitionTests(unittest.IsolatedAsyncioTestCase):
             stt = server.recognition()
             result = await stt._transcribe(bytes(16000))
         self.assertEqual(result.text, "Hallo")
-        [(path, data)] = requests
+        [(path, data, bearer)] = requests
         self.assertEqual(path, "/v1/audio/transcriptions")
+        self.assertEqual(bearer, "Bearer local")
         self.assertIn(b"whisper", data)
         self.assertIn(b"\r\nde\r\n", data)
+
+    @patch.dict(os.environ, LITELLM_API_KEY="fixture-instance-key")
+    async def test_litellm_transcription_uses_exact_alias_and_instance_key(self):
+        with (
+            stub_endpoints() as (url, requests),
+            patch.dict(server.settings, sttService="litellm", sttModel="catalog/stt.v1"),
+            patch.object(server, "llm_url", url),
+        ):
+            result = await server.recognition()._transcribe(bytes(16000))
+        self.assertEqual(result.text, "Hallo")
+        [(path, data, bearer)] = requests
+        self.assertEqual((path, bearer), ("/v1/audio/transcriptions", "Bearer fixture-instance-key"))
+        self.assertIn(b"\r\ncatalog/stt.v1\r\n", data)
+
+    @patch.dict(os.environ, LITELLM_API_KEY="fixture-instance-key")
+    async def test_preserves_configured_language_codes_in_speech_requests(self):
+        for service in ("stt:8000", "litellm"):
+            for code in ("pl", "pt-BR", "qaa-demo"):
+                with (
+                    self.subTest(service=service, language=code),
+                    stub_endpoints() as (url, requests),
+                    patch.dict(server.settings, sttService=service, language=code),
+                    patch.multiple(server, llm_url=url, stt_url=url),
+                ):
+                    result = await server.recognition()._transcribe(bytes(16000))
+                    self.assertEqual(result.text, "Hallo")
+                    [(path, body, _)] = requests
+                    self.assertEqual(path, "/v1/audio/transcriptions")
+                    self.assertIn(b'name="language"\r\n\r\n' + code.encode("ascii") + b"\r\n", body)
 
 
 class SessionTests(unittest.TestCase):
@@ -88,25 +118,35 @@ class SessionTests(unittest.TestCase):
                 with client.websocket_connect("/voice", headers={"origin": "https://example.com"}):
                     self.fail("Cross-origin connection accepted")
 
-    @patch.dict(os.environ, LITELLM_API_KEY="test")
+    @patch.dict(os.environ, LITELLM_API_KEY="fixture-instance-key")
     def test_session(self):
-        with (
-            stub_endpoints() as (url, requests),
-            patch.multiple(server, llm_url=url, stt_url=url, tts_url=url),
-            TestClient(server.app) as client,
-        ):
-            with client.websocket_connect("/voice", headers={"origin": "https://testserver"}) as socket:
-                frame = Frame()
-                frame.message.data = json.dumps(dict(label="rtvi-ai", type="client-ready", id="1",
-                                                     data={"version": "2.3.0"}))
-                socket.send_bytes(frame.SerializeToString())
-                for _ in range(30):
-                    reply = Frame.FromString(socket.receive_bytes())
-                    if reply.HasField("audio"):
-                        break
-                self.assertTrue(reply.HasField("audio"))
-        [(llm_path, llm_body), (tts_path, tts_body)] = requests
-        self.assertEqual(llm_path, "/v1/chat/completions")
-        self.assertEqual(json.loads(llm_body)["model"], "local-chat")
-        self.assertEqual(tts_path, "/v1/audio/speech")
-        self.assertEqual(json.loads(tts_body)["voice"], "test")
+        for use_litellm in (False, True):
+            with self.subTest(litellm_tts=use_litellm):
+                with (
+                    stub_endpoints() as (gateway, gateway_requests),
+                    stub_endpoints() as (direct, direct_requests),
+                    patch.multiple(server, llm_url=gateway, tts_url=direct),
+                    patch.dict(server.settings, ttsService="litellm" if use_litellm else "tts:8001",
+                               ttsModel="catalog/tts.v2" if use_litellm else ""),
+                    TestClient(server.app) as client,
+                ):
+                    with client.websocket_connect("/voice", headers={"origin": "https://testserver"}) as socket:
+                        frame = Frame()
+                        frame.message.data = json.dumps(dict(label="rtvi-ai", type="client-ready", id="1",
+                                                             data={"version": "2.3.0"}))
+                        socket.send_bytes(frame.SerializeToString())
+                        for _ in range(30):
+                            reply = Frame.FromString(socket.receive_bytes())
+                            if reply.HasField("audio"):
+                                break
+                        self.assertTrue(reply.HasField("audio"))
+                self.assertEqual([path for path, _, _ in gateway_requests],
+                                 ["/v1/chat/completions", "/v1/audio/speech"] if use_litellm else ["/v1/chat/completions"])
+                self.assertEqual([path for path, _, _ in direct_requests], [] if use_litellm else ["/v1/audio/speech"])
+                _, llm_body, llm_bearer = gateway_requests[0]
+                self.assertEqual(json.loads(llm_body)["model"], "local-chat")
+                self.assertEqual(llm_bearer, "Bearer fixture-instance-key")
+                _, tts_body, tts_bearer = gateway_requests[1] if use_litellm else direct_requests[0]
+                self.assertEqual(json.loads(tts_body)["voice"], "test")
+                self.assertEqual(json.loads(tts_body)["model"], "catalog/tts.v2" if use_litellm else "tts-1")
+                self.assertEqual(tts_bearer, "Bearer fixture-instance-key" if use_litellm else "Bearer local")

@@ -254,6 +254,7 @@ export class OwnedAppClient {
     const modelField=dialog.getByRole('combobox',{name:type === 'paperclip' ? 'Default Model' : 'Model',exact:true});await modelField.selectOption(model);
     await expect(dialog.getByRole('combobox',{name:'Access',exact:true})).toHaveValue('sso');
     if(type==='pipecat') {
+      for(const source of ['STT source','TTS source']) await dialog.getByRole('combobox',{name:source,exact:true}).selectOption('direct');
       for(const [label,value] of Object.entries({'STT service':'test-stt:8000','STT model':'whisper','TTS service':'test-tts:8000',Voice:'test'}))
         await dialog.getByLabel(label,{exact:true}).fill(value);
     }

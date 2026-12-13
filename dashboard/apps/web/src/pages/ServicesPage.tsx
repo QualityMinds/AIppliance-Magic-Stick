@@ -14,10 +14,18 @@ import {
   moduleResourceLinks,
   phaseInProgress,
   phaseNeedsAttention,
+  pipecatLanguageMaxLength,
+  pipecatLanguageProblem,
+  pipecatSpeechDraft,
+  pipecatSpeechKinds,
+  pipecatSpeechOptions,
+  pipecatSpeechProblem,
   switchInstanceDraftApplication,
+  switchPipecatSpeechSource,
   titleFromKey,
   type FlatInstance,
   type InstanceDraft,
+  type PipecatSpeechOptions,
 } from '@magicstick/dashboard-core';
 import type {
   ApplicationCatalogEntry,
@@ -35,12 +43,13 @@ import {OpenCodeToolPermissionsDialog} from './OpenCodeToolPermissions';
 type ApplicationOption = {id: string; label: string; definition: ApplicationCatalogEntry; missing: string[]};
 type Credentials = {title: string; entries: Array<{key: string; value: string}>};
 
-const CreateInstanceDialog = ({open, initialType, editing, applications, models, instances, publicDomain, admin, onClose, onCreated}: {
+const CreateInstanceDialog = ({open, initialType, editing, applications, models, speechModels, instances, publicDomain, admin, onClose, onCreated}: {
   open: boolean;
   initialType?: string;
   editing?: FlatInstance;
   applications: ApplicationOption[];
   models: string[];
+  speechModels: PipecatSpeechOptions;
   instances: FlatInstance[];
   publicDomain: string;
   admin: boolean;
@@ -55,9 +64,7 @@ const CreateInstanceDialog = ({open, initialType, editing, applications, models,
       draft.name = editing.name.replace(/^pipecat-/, '');
       draft.role = spec?.access?.role ?? 'user';
       draft.exposure = spec?.access?.exposure ?? 'local';
-      for (const key of Object.keys(draft.speech) as Array<keyof InstanceDraft['speech']>) {
-        draft.speech[key] = String(values[key] ?? draft.speech[key]);
-      }
+      draft.speech = pipecatSpeechDraft(values);
       return draft;
     }
     const firstAvailable = applications.find((item) => !item.missing.length)?.id ?? '';
@@ -72,6 +79,8 @@ const CreateInstanceDialog = ({open, initialType, editing, applications, models,
   const modelRequired = instanceModelRequired(type);
   const localWorkspace = type === 'opencode';
   const accessPolicyId = useId();
+  const speechHintId = useId();
+  const languageProblem = pipecatLanguageProblem(draft.speech.language);
   const available = Boolean(current && !current.missing.length);
   const openClawInstances = instances.filter((item) => item.type === 'openclaw' && item.value.spec?.enabled !== false && String(item.value.status?.phase ?? '').toLowerCase() !== 'removing');
   const hermesInstances = instances.filter((item) => item.type === 'hermes' && item.value.spec?.enabled !== false && String(item.value.status?.phase ?? '').toLowerCase() !== 'removing');
@@ -80,13 +89,18 @@ const CreateInstanceDialog = ({open, initialType, editing, applications, models,
     mutationFn: async () => {
       if (!available) throw new Error('Select an application whose required services are ready.');
       if (modelRequired && !models.includes(model)) throw new Error('Select a deployed chat model.');
+      if (type === 'pipecat') {
+        const problem = pipecatSpeechProblem(draft.speech, speechModels);
+        if (problem) throw new Error(problem);
+      }
       const payload = instanceCreatePayload(draft, publicDomain);
       if (editing) payload.expectedRevision = editing.value.metadata?.resourceVersion;
       await api.createInstance(type, payload);
     },
     onSuccess: async () => { await onCreated(); onClose(); },
   });
-  const canSubmit = available && (!modelRequired || models.includes(model)) && !mutation.isPending;
+  const canSubmit = available && (!modelRequired || models.includes(model))
+    && (type !== 'pipecat' || !pipecatSpeechProblem(draft.speech, speechModels)) && !mutation.isPending;
 
   return <Dialog open={open} title={editing ? 'Edit Pipecat' : 'Create Instance'} description="Choose an application and configure only its supported values." onClose={onClose}>
     <form className="stack" onSubmit={(event) => { event.preventDefault(); if (canSubmit) mutation.mutate(); }}>
@@ -124,15 +138,50 @@ const CreateInstanceDialog = ({open, initialType, editing, applications, models,
           <label className="check-field"><input type="checkbox" checked={hermesEnabled} disabled={!hermesInstances.length} onChange={(event) => edit({hermesEnabled: event.target.checked})} /> Hermes Gateway</label>
           <Field label="Hermes Instance"><select value={hermesInstanceRef} disabled={!hermesEnabled} onChange={(event) => edit({hermesInstanceRef: event.target.value})}><option value="">Select instance</option>{hermesInstances.map((item) => <option key={item.name}>{item.name}</option>)}</select></Field>
         </fieldset>}
-        {type === 'pipecat' ? <fieldset><legend>Local voice services</legend>
-          <p>Enter OpenAI-compatible services in the ai namespace as service:port. The assistant uses /v1.</p>
-          <div className="form-grid three">
-            {([['sttService', 'STT service'], ['sttModel', 'STT model'], ['ttsService', 'TTS service'], ['voice', 'Voice'], ['ttsModel', 'TTS model (optional)']] as const).map(([key, label]) =>
-              <Field key={key} label={label}><input required={key !== 'ttsModel'} value={draft.speech[key]}
-                onChange={event => edit({speech: {...draft.speech, [key]: event.target.value}})} /></Field>)}
-            <Field label="Language"><select value={draft.speech.language} onChange={event => edit({speech: {...draft.speech, language: event.target.value}})}>
-              {['de', 'en', 'fr', 'es', 'it'].map(language => <option key={language}>{language}</option>)}
-            </select></Field>
+        {type === 'pipecat' ? <fieldset><legend>Speech models</legend>
+          <p>Choose models from LiteLLM or connect an OpenAI-compatible service in the ai namespace.</p>
+          <div className="form-grid">
+            {pipecatSpeechKinds.map(kind => {
+              const label = kind.toUpperCase(), source = `${kind}Source` as const;
+              const service = `${kind}Service` as const, modelKey = `${kind}Model` as const;
+              const value = draft.speech[modelKey], choices = speechModels[kind];
+              const missing = !choices.includes(value);
+              return <div key={kind} className="stack">
+                <Field label={`${label} source`}><select value={draft.speech[source]} onChange={event =>
+                  setDraft(current => ({...current, speech: switchPipecatSpeechSource(current.speech, kind, event.target.value === 'direct' ? 'direct' : 'litellm')}))}>
+                  <option value="litellm">LiteLLM</option>
+                  <option value="direct">Direct service (advanced)</option>
+                </select></Field>
+                {draft.speech[source] === 'litellm' ? <>
+                  <Field label={`${label} model`}><select required value={value} disabled={!choices.length}
+                    aria-describedby={!choices.length || (value && missing) ? `${speechHintId}-${kind}` : undefined}
+                    onChange={event => edit({speech: {...draft.speech, [modelKey]: event.target.value}})}>
+                    <option value="">{choices.length ? `Select ${label} model` : `No ${label} models available`}</option>
+                    {value && missing && <option value={value} disabled>{value} · unavailable</option>}
+                    {choices.map(alias => <option key={alias} value={alias}>{alias}</option>)}
+                  </select></Field>
+                  {(!choices.length || (value && missing)) && <small className="muted" id={`${speechHintId}-${kind}`}>
+                    {choices.length ? 'The saved model is no longer available. Select another model.'
+                      : `Register an ${label} model in LiteLLM or choose Direct service.`}
+                  </small>}
+                </> : <>
+                  <Field label={`${label} service`}><input required value={draft.speech[service]} placeholder="service:port"
+                    onChange={event => edit({speech: {...draft.speech, [service]: event.target.value}})} /></Field>
+                  <Field label={kind === 'stt' ? 'STT model' : 'TTS model (optional)'}><input required={kind === 'stt'} value={value}
+                    onChange={event => edit({speech: {...draft.speech, [modelKey]: event.target.value}})} /></Field>
+                </>}
+                {kind === 'stt' ? <>
+                  <Field label="Language"><input required value={draft.speech.language}
+                    maxLength={pipecatLanguageMaxLength} placeholder="e.g. pl or pt-BR" spellCheck={false} autoCapitalize="none"
+                    aria-invalid={Boolean(languageProblem)} aria-describedby={`${speechHintId}-language`}
+                    onChange={event => edit({speech: {...draft.speech, language: event.target.value}})} /></Field>
+                  <small className="muted" id={`${speechHintId}-language`}>
+                    {languageProblem ?? 'Use a language code supported by the selected STT model or service.'}
+                  </small>
+                </> : <Field label="Voice"><input required value={draft.speech.voice}
+                  onChange={event => edit({speech: {...draft.speech, voice: event.target.value}})} /></Field>}
+              </div>;
+            })}
           </div>
           <Field label="Import YAML file"><input type="file" accept=".yaml,.yml" onChange={async event => {
             const file = event.target.files?.[0];
@@ -322,7 +371,7 @@ export const ServicesPage = ({session}: {session: Session}) => {
     {show('applications') && <section className="stack compact"><div className="section-title"><div><h2>Applications</h2><p>{applications.length + standaloneApps.length} services · {allInstances.length} instances</p></div></div>{applicationCards}{standaloneApps.map(moduleCard)}{!applications.length && !standaloneApps.length && <Empty>No application services are catalogued.</Empty>}</section>}
     {show('runtime') && <section className="stack compact"><div className="section-title"><div><h2>AI Runtime</h2><p>{runtime.length} module{runtime.length === 1 ? '' : 's'}</p></div></div>{runtime.map(moduleCard)}{!runtime.length && <Empty>No shared AI runtime modules are catalogued.</Empty>}</section>}
     {show('platform') && <details className="details-panel" open={filter === 'platform'}><summary><span><strong>Platform &amp; Operators</strong><small>{platform.length} technical module{platform.length === 1 ? '' : 's'}</small></span><span>Show</span></summary><div className="stack compact details-content">{platform.map(moduleCard)}</div></details>}
-    <CreateInstanceDialog key={`${create.open}-${create.type ?? 'all'}`} open={create.open} initialType={create.type} editing={create.editing} applications={creatableApps} models={deployedModels} instances={allInstances} publicDomain={settingsQuery.data?.publicDomain ?? 'magicstick.example.com'} admin={admin} onClose={() => setCreate({open: false})} onCreated={refresh} />
+    <CreateInstanceDialog key={`${create.open}-${create.type ?? 'all'}`} open={create.open} initialType={create.type} editing={create.editing} applications={creatableApps} models={deployedModels} speechModels={pipecatSpeechOptions(modelPayload.models)} instances={allInstances} publicDomain={settingsQuery.data?.publicDomain ?? 'magicstick.example.com'} admin={admin} onClose={() => setCreate({open: false})} onCreated={refresh} />
     {sharingTarget && <InstanceSharingDialog name={sharingTarget} onClose={() => setSharingTarget('')} onSaved={refresh} />}
     {toolPermissionsTarget && <OpenCodeToolPermissionsDialog name={toolPermissionsTarget} onClose={() => setToolPermissionsTarget('')} />}
     <Dialog open={Boolean(credentials)} title={credentials?.title ?? 'Credentials'} description="Sensitive values are shown only on request." onClose={() => setCredentials(null)}><dl className="credential-list">{credentials?.entries.map((entry) => <div key={entry.key}><dt>{entry.key}</dt><dd><code>{entry.value}</code></dd></div>)}</dl></Dialog>

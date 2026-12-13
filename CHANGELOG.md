@@ -8,7 +8,7 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 
 ## Unreleased
 
-- Add optional Pipecat voice instances with SSO, local speech services, a chat alias and a local Flows Editor.
+- Add optional Pipecat voice instances with SSO, a chat alias, separate LiteLLM transcription and speech model pickers or direct local services, free-text STT language codes, and a local Flows Editor.
 
 - Use the same sharing modes for OpenCode as for other services: select users or
   groups, or allow all users with the required role. Existing grants are not

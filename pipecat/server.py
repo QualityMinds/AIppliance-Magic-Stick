@@ -23,8 +23,15 @@ from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams, FastAPI
 from pipecat.workers.runner import WorkerRunner
 
 
+class ConfiguredLanguageSTT(OpenAISTTService):
+    """Keep the supplied tag instead of reducing recognized locales to base languages."""
+
+    def language_to_service_language(self, language: Language) -> str:
+        return language.value
+
+
 class LocalSpeech(OpenAITTSService):
-    """Use the local provider's voice IDs, including non-OpenAI voices."""
+    """Pass the selected provider's voice ID through without remapping it."""
 
     async def run_tts(self, text, context_id):
         try:
@@ -35,20 +42,23 @@ class LocalSpeech(OpenAITTSService):
                     if data:
                         yield TTSAudioRawFrame(data, self.sample_rate, 1, context_id=context_id)
         except Exception:
-            yield ErrorFrame(error="Local speech synthesis failed")
+            yield ErrorFrame(error="Speech synthesis failed")
 
 
 def endpoint(service):
-    if not re.fullmatch(r"[a-z][a-z0-9-]*:[1-9][0-9]{0,4}", service):
+    match = re.fullmatch(r"([a-z](?:[a-z0-9-]{0,61}[a-z0-9])?):([1-9][0-9]{0,4})", service)
+    if not match or int(match[2]) > 65535:
         raise ValueError("Expected ai namespace service:port")
-    name, port = service.split(":")
+    name, port = match.groups()
     return f"http://{name}.ai.svc.cluster.local:{port}/v1"
 
 
 settings = json.loads(os.environ["SETTINGS"])
-stt_url = endpoint(settings["sttService"])
-tts_url = endpoint(settings["ttsService"])
 llm_url = "http://litellm.ai.svc.cluster.local:4000/v1"
+stt_url = None if settings["sttService"] == "litellm" else endpoint(settings["sttService"])
+tts_url = None if settings["ttsService"] == "litellm" else endpoint(settings["ttsService"])
+if settings["ttsService"] == "litellm" and not settings.get("ttsModel"):
+    raise ValueError("A LiteLLM TTS model must be selected")
 config = FlowConfig.from_yaml(settings.get("flow") or Path("example.yaml").read_text())
 Flow(config, handlers={})
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -59,9 +69,16 @@ def health():
     return {"ready": True}
 
 
+def speech_connection(service, direct_url):
+    if service == "litellm":
+        return {"api_key": os.environ["LITELLM_API_KEY"], "base_url": llm_url}
+    # Never send the instance key to a directly configured service.
+    return {"api_key": "local", "base_url": direct_url}
+
+
 def recognition():
-    return OpenAISTTService(api_key="local", base_url=stt_url, settings=OpenAISTTService.Settings(
-        model=settings["sttModel"], language=Language(settings["language"])))
+    return ConfiguredLanguageSTT(**speech_connection(settings["sttService"], stt_url), settings=ConfiguredLanguageSTT.Settings(
+        model=settings["sttModel"], language=settings["language"]))
 
 
 @app.websocket("/voice")
@@ -78,7 +95,7 @@ async def voice(socket: WebSocket):
     llm = OpenAILLMService(api_key=os.environ["LITELLM_API_KEY"],
                            base_url=llm_url,
                            settings=OpenAILLMService.Settings(model=settings["model"]))
-    tts = LocalSpeech(api_key="local", base_url=tts_url, settings=OpenAITTSService.Settings(
+    tts = LocalSpeech(**speech_connection(settings["ttsService"], tts_url), settings=OpenAITTSService.Settings(
         voice=settings["voice"], model=settings.get("ttsModel") or "tts-1"))
     pair = LLMContextAggregatorPair(LLMContext(), user_params=LLMUserAggregatorParams(
         vad_analyzer=SileroVADAnalyzer()))

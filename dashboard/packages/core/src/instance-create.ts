@@ -1,6 +1,64 @@
 // Create-instance draft and payload shared by the browser form and the terminal dashboard,
 // so both send the same AppInstance values for the same choices.
-import type {InstanceSharing} from '@magicstick/dashboard-contracts';
+import type {InstanceSharing, RegisteredModel} from '@magicstick/dashboard-contracts';
+
+export const pipecatSpeechKinds = ['stt', 'tts'] as const;
+export type PipecatSpeechKind = typeof pipecatSpeechKinds[number];
+export type PipecatSpeechSource = 'litellm' | 'direct';
+export type PipecatSpeechOptions = Record<PipecatSpeechKind, string[]>;
+type PipecatSpeechDraft = {
+  sttSource: PipecatSpeechSource; sttService: string; sttModel: string; language: string;
+  ttsSource: PipecatSpeechSource; ttsService: string; ttsModel: string; voice: string; flow: string;
+};
+
+const speechTypes = {stt: 'audio_transcription', tts: 'audio_speech'} as const;
+export const pipecatLanguageMaxLength = 64;
+
+/** Validate the shape, not the language support of an arbitrary speech provider. */
+export const pipecatLanguageProblem = (value: string): string | undefined => {
+  const code = value.trim();
+  return code.length <= pipecatLanguageMaxLength && /^[A-Za-z][A-Za-z0-9]*(?:[-_][A-Za-z0-9]+)*$/.test(code)
+    ? undefined : 'Enter a language code, for example pl or pt-BR.';
+};
+
+/** Audio aliases come from the same gateway-backed catalog as the chat picker. */
+export const pipecatSpeechOptions = (models: RegisteredModel[] = []): PipecatSpeechOptions => {
+  const choices = (kind: PipecatSpeechKind) => [...new Set(models.flatMap((model) =>
+    model.provider === 'litellm' && model.type === speechTypes[kind] && typeof model.id === 'string'
+      && model.id !== 'all-proxy-models' && /^[A-Za-z0-9._:/-]{1,200}$/.test(model.id)
+      ? [model.id] : []))].sort();
+  return {stt: choices('stt'), tts: choices('tts')};
+};
+
+export const pipecatSpeechDraft = (values?: Record<string, unknown>): PipecatSpeechDraft => {
+  const read = (key: string) => typeof values?.[key] === 'string' ? values[key] as string : '';
+  const stt = read('sttService'), tts = read('ttsService');
+  return {
+    sttSource: stt && stt !== 'litellm' ? 'direct' : 'litellm', sttService: stt === 'litellm' ? '' : stt, sttModel: read('sttModel'),
+    ttsSource: tts && tts !== 'litellm' ? 'direct' : 'litellm', ttsService: tts === 'litellm' ? '' : tts, ttsModel: read('ttsModel'),
+    language: read('language') || 'de', voice: read('voice'), flow: read('flow'),
+  };
+};
+
+export const switchPipecatSpeechSource = (draft: PipecatSpeechDraft, kind: PipecatSpeechKind, source: PipecatSpeechSource): PipecatSpeechDraft =>
+  draft[`${kind}Source`] === source ? draft : {...draft, [`${kind}Source`]: source, [`${kind}Model`]: ''};
+
+export const pipecatSpeechProblem = (draft: PipecatSpeechDraft, choices?: PipecatSpeechOptions): string | undefined => {
+  for (const kind of pipecatSpeechKinds) {
+    const model = draft[`${kind}Model`].trim();
+    const label = kind.toUpperCase();
+    if (draft[`${kind}Source`] === 'litellm') {
+      if (!model || (choices && !choices[kind].includes(model))) return `Select an available ${label} model from LiteLLM.`;
+    } else {
+      const service = draft[`${kind}Service`].trim();
+      const port = service.match(/^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?:([1-9][0-9]{0,4})$/)?.[1];
+      if (!port || Number(port) > 65535) return `Enter a local ${label} service and port, for example speech:8000.`;
+      if (kind === 'stt' && !model) return 'Enter the STT model for the direct service.';
+    }
+  }
+  return pipecatLanguageProblem(draft.language)
+    ?? (draft.voice.trim() ? undefined : 'Enter a voice supported by the selected TTS model or service.');
+};
 
 export interface InstanceDraft {
   type: string;
@@ -22,7 +80,7 @@ export interface InstanceDraft {
   chromaStorage: string;
   searxngStorage: string;
   ntfyStorage: string;
-  speech: {sttService: string; sttModel: string; language: string; ttsService: string; voice: string; ttsModel: string; flow: string};
+  speech: PipecatSpeechDraft;
 }
 
 const storageDefaults: Record<string, string> = {
@@ -51,7 +109,7 @@ export const initialInstanceDraft = (type: string, model = ''): InstanceDraft =>
   sharing: {mode: type === 'opencode' ? 'selected' : 'all', users: [], groups: []},
   adminEmail: 'admin@example.com', postgresStorage: '10Gi', maxConcurrentAgents: 2,
   openCodeEnabled: true, openClawEnabled: false, openClawInstanceRef: '', hermesEnabled: false, hermesInstanceRef: '',
-  speech: {sttService: '', sttModel: '', language: 'de', ttsService: '', voice: '', ttsModel: '', flow: ''},
+  speech: pipecatSpeechDraft(),
   chromaStorage: '5Gi', searxngStorage: '1Gi', ntfyStorage: '1Gi',
 });
 
@@ -100,7 +158,14 @@ export const instanceCreatePayload = (draft: InstanceDraft, publicDomain: string
   }
   if (type === 'pipecat') {
     if (draft.authentication !== 'sso') throw new Error('Pipecat requires SSO.');
-    return {name: draft.name, enabled: true, namespace: 'ai', model, ...draft.speech,
+    const speech = draft.speech;
+    const problem = pipecatSpeechProblem(speech);
+    if (problem) throw new Error(problem);
+    return {name: draft.name, enabled: true, namespace: 'ai', model,
+      sttService: speech.sttSource === 'litellm' ? 'litellm' : speech.sttService.trim(),
+      sttModel: speech.sttModel.trim(), language: speech.language.trim(),
+      ttsService: speech.ttsSource === 'litellm' ? 'litellm' : speech.ttsService.trim(),
+      ttsModel: speech.ttsModel.trim(), voice: speech.voice.trim(), flow: speech.flow,
       access: {authentication: 'sso', role: draft.role, exposure: draft.exposure, sharing: draft.sharing}};
   }
   if (type === 'paperclip' && draft.openClawEnabled && !draft.openClawInstanceRef) throw new Error('Select an OpenClaw instance or disable its gateway.');

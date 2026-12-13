@@ -312,6 +312,22 @@ class PiModelCatalogTests(unittest.TestCase):
     def setUpClass(cls):
         cls.controller = load_controller()
 
+    def test_litellm_audio_modes_stay_out_of_chat_and_conflicts_are_ambiguous(self):
+        data, _ = self.controller["build_catalog"]([
+            {"model_name": "chat", "model_info": {"mode": "chat"}},
+            {"model_name": "stt", "model_info": {"mode": "audio_transcription"}},
+            {"model_name": "tts", "model_info": {"mode": "audio_speech"}},
+            {"model_name": "tts", "model_info": {"mode": "audio_speech"}},
+            {"model_name": "mixed", "model_info": {"mode": "audio_transcription"}},
+            {"model_name": "mixed", "model_info": {"mode": "audio_speech"}},
+            {"model_name": "other", "model_info": {"mode": "chat"}},
+            {"model_name": "other", "model_info": {"mode": "audio_speech"}},
+        ])
+        self.assertEqual({m["id"]: m["type"] for m in json.loads(data["catalog.json"])["models"]},
+                         {"chat": "chat", "stt": "audio_transcription", "tts": "audio_speech",
+                          "mixed": "unknown", "other": "unknown"})
+        self.assertEqual([m["id"] for m in json.loads(data["chat-models.json"])["models"]], ["chat"])
+
     def test_pi_uses_real_context_and_bounds_output_for_coding_tools(self):
         for context, output in ((1024, 2048), (8192, 8192), (131072, 16384)):
             with self.subTest(context=context):

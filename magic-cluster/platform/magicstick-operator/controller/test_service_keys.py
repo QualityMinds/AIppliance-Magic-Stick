@@ -111,6 +111,21 @@ class ServiceKeyLifecycleTests(unittest.TestCase):
         with self.assertRaisesRegex(KeyError, "scope was not confirmed"):
             self.manager.ensure(account, "ai", key, model="catalog/model.v3")
 
+    def test_pipecat_scope_shrinks_active_and_retiring_keys(self):
+        account = owner("speech-uid", "pipecat-desk")
+        key = "pipecat-desk-litellm"
+        self.manager.ensure(account, "ai", key, models=["chat", "stt", "tts"])
+        [old] = self.manager.keys
+        account["metadata"]["annotations"] = {PREFIX + "key-revision": "test-rotation"}
+        self.manager.ensure(account, "ai", key, models=["chat", "new-stt"])
+        self.assertTrue(self.manager.keys[old]["blocked"])
+        self.assertEqual([row["models"] for row in self.manager.keys.values()], [["chat", "new-stt"]] * 2)
+        # A switch back to direct services removes both gateway audio grants.
+        self.manager.ensure(account, "ai", key, models=["chat"])
+        self.assertEqual([row["models"] for row in self.manager.keys.values()], [["chat"]] * 2)
+        with self.assertRaisesRegex(KeyError, "exact model aliases"):
+            self.manager.ensure(account, "ai", key, models=[])
+
     def test_api_commit_with_lost_response_retries_the_persisted_candidate(self):
         self.manager.failure = 'generate-after-commit'
         with self.assertRaises(KeyError): self.ensure()

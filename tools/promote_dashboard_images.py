@@ -38,7 +38,7 @@ AUTOMATION = {"tools/promote_dashboard_images.py", "tests/test_dashboard_image_p
               "tools/promote_regression_image.py", ".github/workflows/regression-runner.yml",
               ".github/workflows/build-dashboard-image.yml", ".github/workflows/dashboard-browser-smoke.yml",
               ".github/workflows/public-release-checks.yml"}
-AUTOMATION |= {"tools/trunk_promotion.py", "tools/product_release.py", "tests/test_trunk_promotion.py",
+AUTOMATION |= {"tools/trunk_promotion.py", "tools/promote_pipecat_image.py", "tools/product_release.py", "tests/test_trunk_promotion.py",
                ".github/workflows/promote-images-pr.yml", ".github/workflows/product-release.yml"}
 LIMIT = 4 * 1024 * 1024
 TITLES = {"web": "MagicStick React dashboard", "api": "MagicStick dashboard API",
@@ -202,6 +202,12 @@ def verified_json(raw, digest):
 
 
 def verify_images(source, digests, fetch=registry_fetch):
+    verify_image_indexes(source, {component: (digests[component], TITLES[component])
+                                  for component in FILES}, fetch=fetch)
+
+
+def verify_image_indexes(source, images, fetch=registry_fetch):
+    """Verify named, native two-platform images in the public dashboard package."""
     auth = "https://ghcr.io/token?" + urllib.parse.urlencode({
         "service": "ghcr.io", "scope": "repository:qualityminds/magicstick-dashboard:pull"})
     try:
@@ -215,12 +221,12 @@ def verify_images(source, digests, fetch=registry_fetch):
                "Accept": "application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, "
                          "application/vnd.docker.distribution.manifest.list.v2+json, "
                          "application/vnd.docker.distribution.manifest.v2+json"}
-    for component in FILES:
-        index = verified_json(fetch(REGISTRY + "/manifests/" + digests[component], headers), digests[component])
+    for component, (index_digest, title) in images.items():
+        index = verified_json(fetch(REGISTRY + "/manifests/" + index_digest, headers), index_digest)
         entries = index.get("manifests") if isinstance(index, dict) else None
         if index.get("schemaVersion") != 2 or not isinstance(entries, list) or any(
                 not isinstance(entry, dict) or not isinstance(entry.get("platform"), dict) for entry in entries):
-            raise PromotionError("Each dashboard component requires a multi-architecture image index.")
+            raise PromotionError(component + " requires a multi-architecture image index.")
         for architecture in ("amd64", "arm64"):
             selected = [entry for entry in entries if entry.get("platform", {}).get("os") == "linux" and
                         entry.get("platform", {}).get("architecture") == architecture]
@@ -240,7 +246,7 @@ def verify_images(source, digests, fetch=registry_fetch):
             labels = runtime.get("Labels") if isinstance(runtime, dict) else None
             if not isinstance(labels, dict) or config.get("os") != "linux" or config.get("architecture") != architecture or \
                     labels.get("org.opencontainers.image.revision") != source or \
-                    labels.get("org.opencontainers.image.title") != TITLES[component] or \
+                    labels.get("org.opencontainers.image.title") != title or \
                     labels.get("org.opencontainers.image.source") != "https://github.com/" + REPOSITORY:
                 raise PromotionError(component + " platform/source provenance does not match the tested build.")
 

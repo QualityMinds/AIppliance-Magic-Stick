@@ -160,6 +160,43 @@ describe('terminal dashboard actions shared with the browser', () => {
     } finally { await io.close(); }
   });
 
+  it('creates Pipecat with separate LiteLLM audio aliases in the terminal', async () => {
+    const {runtime, calls} = await liveRuntime();
+    const modules = await runtime.api.modules();
+    modules.catalogJson!.applications = {pipecat: {displayName: 'Pipecat', requiredModules: ['pipecat']}};
+    modules.modules.pipecat = {enabled: true, activationMode: 'moduleactivation', status: {phase: 'Ready'}};
+    const models = await runtime.api.models();
+    models.models!.push(
+      {id: 'catalog/stt.v1', type: 'audio_transcription', provider: 'litellm'},
+      {id: 'catalog/tts.v2', type: 'audio_speech', provider: 'litellm'},
+    );
+    const io = await started(runtime);
+    try {
+      await io.key('3');
+      await io.key('n');
+      expect(io.screen()).toContain('Application: < Pipecat >');
+      expect(io.screen()).toContain('STT source: < LiteLLM >');
+      expect(io.screen()).not.toContain('STT service:port');
+      await io.click('STT model: < Select STT model >');
+      await io.key(' ');
+      expect(io.screen()).not.toContain('catalog/tts.v2');
+      await io.click('● catalog/stt.v1');
+      await io.click('TTS model: < Select TTS model >');
+      await io.key(' ');
+      await io.click('● catalog/tts.v2');
+      await io.click('Language *: de');
+      await io.key('\x15');
+      await io.key('pl');
+      await io.click('Voice *:');
+      await io.key('alloy');
+      await io.key('\x13');
+      expect(calls.createInstance).toHaveBeenCalledExactlyOnceWith('pipecat', expect.objectContaining({
+        model: 'demo-chat', sttService: 'litellm', sttModel: 'catalog/stt.v1',
+        ttsService: 'litellm', ttsModel: 'catalog/tts.v2', voice: 'alloy', language: 'pl',
+      }));
+    } finally { await io.close(); }
+  });
+
   it('removes an instance only after confirmation, by mouse', async () => {
     const {runtime, calls} = await liveRuntime();
     const io = await started(runtime);

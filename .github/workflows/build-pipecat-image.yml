@@ -1,0 +1,120 @@
+name: Build MagicStick Pipecat
+on:
+  push:
+    branches: [main]
+    paths: &pipecat-inputs
+      - .github/workflows/build-pipecat-image.yml
+      - .dockerignore
+      - LICENSE
+      - LICENSING.md
+      - LICENSE-RELEASE.json
+      - THIRD_PARTY_NOTICES.md
+      - pipecat/**
+      - '!pipecat/README.md'
+  pull_request:
+    paths: *pipecat-inputs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pipecat-image-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/qualityminds/magicstick-dashboard
+
+jobs:
+  verify:
+    if: github.event_name == 'pull_request'
+    name: Pipecat native verification (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: &native-platforms
+          - {runner: ubuntu-24.04, arch: amd64}
+          - {runner: ubuntu-24.04-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: docker/setup-buildx-action@v3
+      - name: Verify Pipecat in the exact runtime image
+        env: {ARCH: "${{ matrix.arch }}"}
+        run: bash pipecat/verify-image.sh "magicstick-pipecat:verify-$ARCH" "$ARCH" "$GITHUB_SHA"
+
+  publish-native:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    name: Pipecat native publish (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: *native-platforms
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+    env: {ARCH: "${{ matrix.arch }}"}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: docker/setup-buildx-action@v3
+      - name: Verify Pipecat in the exact runtime image
+        run: bash pipecat/verify-image.sh "$IMAGE:pipecat-sha-$GITHUB_SHA-$ARCH" "$ARCH" "$GITHUB_SHA"
+      - name: Check source licensing and report open reviews
+        shell: bash
+        run: python3 tools/license_audit.py --review 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Push tested native Pipecat image
+        run: |
+          ref="$IMAGE:pipecat-sha-$GITHUB_SHA-$ARCH"
+          docker push "$ref"
+          repos=$(docker image inspect --format '{{json .RepoDigests}}' "$ref")
+          digest=$(jq -er --arg prefix "$IMAGE@" 'map(select(startswith($prefix)))|select(length==1)|.[0]|split("@")[1]' <<< "$repos")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf '%s\n' "$digest" > "$RUNNER_TEMP/pipecat-$ARCH.digest"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pipecat-digest-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pipecat-${{ matrix.arch }}.digest
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-index:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    name: Pipecat immutable index
+    needs: publish-native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pipecat-digest-*-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pipecat-native
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish the tested two-platform Pipecat index
+        run: |
+          amd=$(< "$RUNNER_TEMP/pipecat-native/pipecat-amd64.digest")
+          arm=$(< "$RUNNER_TEMP/pipecat-native/pipecat-arm64.digest")
+          [[ "$amd" =~ ^sha256:[0-9a-f]{64}$ && "$arm" =~ ^sha256:[0-9a-f]{64}$ && "$amd" != "$arm" ]]
+          tag="$IMAGE:pipecat-sha-$GITHUB_SHA"
+          docker buildx imagetools create --tag "$tag" "$IMAGE@$amd" "$IMAGE@$arm"
+          docker buildx imagetools inspect "$tag" --raw | jq -e --arg amd "$amd" --arg arm "$arm" '
+            ([.manifests[] | select(.platform.os=="linux" and .platform.architecture=="amd64") | .digest] == [$amd])
+            and ([.manifests[] | select(.platform.os=="linux" and .platform.architecture=="arm64") | .digest] == [$arm])'
+          printf 'Pipecat index candidate for source `%s`. Publication is not promotion.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
