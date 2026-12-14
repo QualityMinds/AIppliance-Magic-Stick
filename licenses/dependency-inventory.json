@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "83d0807b4d672b03734a4cdc8b5a9d518928019cbcd7a0b59a929d7943da5eeb",
+  "deploymentReferencesSha256": "ac7e0e323037ab9ed7536c15e1f769d2b8deb944bbbbdc5eae02167eb8e0bc6d",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2111,6 +2111,11 @@
       "reference": "subject-digest: ${{ steps.publish.outputs.digest }}"
     },
     {
+      "file": ".github/workflows/build-pipecat-image.yml",
+      "line": 50,
+      "reference": "with: {node-version: \"24\"}"
+    },
+    {
       "file": ".github/workflows/dashboard-browser-smoke.yml",
       "line": 78,
       "reference": "node-version: '24'"
@@ -2602,12 +2607,12 @@
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
-      "line": 7120,
+      "line": 7172,
       "reference": "raise ValueError(\"Realtime requires a Hugging Face repository: hf://organization/model\")"
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
-      "line": 7157,
+      "line": 7209,
       "reference": "if image:"
     },
     {

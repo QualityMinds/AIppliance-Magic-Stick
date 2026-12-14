@@ -112,7 +112,7 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(server.endpoint("stt:8000"), "http://stt.ai.svc.cluster.local:8000/v1")
         with TestClient(server.app) as client:
             self.assertEqual(client.get("/health").status_code, 200)
-            for path in ("/", "/editor/"):
+            for path in ("/", "/editor/", "/monaco/vs/loader.js", "/monaco-license.txt", "/monaco-notices.txt"):
                 self.assertEqual(client.get(path).status_code, 200)
             with self.assertRaises(WebSocketDisconnect):
                 with client.websocket_connect("/voice", headers={"origin": "https://example.com"}):

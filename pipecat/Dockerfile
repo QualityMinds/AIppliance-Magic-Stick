@@ -2,7 +2,12 @@ FROM node:24-bookworm AS editor
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /editor
 RUN git init && git fetch --depth 1 https://github.com/pipecat-ai/pipecat-flows-editor.git 41921f0f8e04a43b558eb5f9b5ddefad76198193 && git checkout FETCH_HEAD
-RUN sed -i '/reactStrictMode/a\  output: "export", trailingSlash: true,' next.config.ts && npm ci && npm run build
+COPY pipecat/editor/instance.patch /tmp/instance.patch
+RUN git apply /tmp/instance.patch && npm ci
+COPY pipecat/editor/InstanceFlow.ts components/
+COPY pipecat/example.yaml /tmp/example.yaml
+RUN node -e "const fs=require('node:fs'); fs.writeFileSync('components/instance-example.json',JSON.stringify(fs.readFileSync('/tmp/example.yaml','utf8')))" \
+    && npm run build
 
 FROM node:24-bookworm AS ui
 WORKDIR /ui
@@ -16,6 +21,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends libsndfile1 lib
 COPY pipecat/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY --from=editor /editor/out/ static/
+COPY --from=editor /editor/node_modules/monaco-editor/min/vs/ static/monaco/vs/
+COPY --from=editor /editor/node_modules/monaco-editor/LICENSE static/monaco-license.txt
+COPY --from=editor /editor/node_modules/monaco-editor/ThirdPartyNotices.txt static/monaco-notices.txt
 COPY --from=editor /editor/LICENSE static/flows-editor-license.txt
 COPY --from=ui /ui/dist/ static/
 COPY LICENSE LICENSING.md LICENSE-RELEASE.json THIRD_PARTY_NOTICES.md /usr/share/licenses/magicstick/

@@ -2,6 +2,7 @@
 
 ## What you can do
 
+- [Edit a Pipecat conversation](../user-guide/dashboard.md#change-a-conversation) visually and save it directly to the selected voice assistant.
 - Configure [Pipecat voice assistants](../user-guide/dashboard.md#local-voice-assistants) with per-instance access, separate LiteLLM transcription and speech selections, recognition language codes and voice suggestions. A single LiteLLM entry can fill all three roles when the local model and gateway support them. Full installation acceptance is pending.
 
 - Download a [fixed-version v1.0.0 USB installer](../installation/bare-metal.md)

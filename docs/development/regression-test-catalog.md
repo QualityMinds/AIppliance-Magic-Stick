@@ -719,6 +719,15 @@ as unmeasured product performance. Existing security/release CI remains required
 
 ## Implementation ledger
 
+### Pipecat instance flow editing
+
+APP-02 and ACL-01/02: [browser checks](../../dashboard/apps/web/e2e/pipecat-flow.spec.ts)
+exercise explicit saves, reverted drafts, authorization failures and conflicts
+at desktop and mobile widths. Set `PIPECAT_EDITOR_DIR` to the built editor
+assets to include a real graph edit and reload. [API checks](../../magic-cluster/apps/dashboard/test_pipecat.py)
+cover the flow-only update, SSO access, revision fences and name reuse.
+These fixtures do not certify the full installed application campaign.
+
 ### 2026-11-23 — terminal dashboard at feature parity with the browser
 
 The TUI gains every remaining browser page, dialog and option (model edit,

@@ -328,6 +328,8 @@ export const ServicesPage = ({session}: {session: Session}) => {
     const workspace = item.type === 'opencode';
     return <article className="service-instance" key={item.name}><div className="service-row"><div><strong>{item.name}</strong><small>{item.value.spec?.targetNamespace ?? 'ai'} · {access}</small></div><div className="actions"><StatusBadge phase={phase} />
       {admin && item.type === 'pipecat' && revision && enabled && <Button variant="ghost" onClick={() => setCreate({open: true, type: item.type, editing: item})}>Edit Pipecat</Button>}
+      {admin && item.type === 'pipecat' && revision && enabled &&
+        <a target="_blank" rel="noopener noreferrer" href={'/?pipecat-flow=' + encodeURIComponent(item.name.replace(/^pipecat-/, ''))}>Flows Editor ↗</a>}
       {credentialsAvailable && mutable && <Button variant="ghost" onClick={async () => { try { const result = await api.instanceCredentials(item.name); setCredentials({title: result.title ?? item.name, entries: result.credentials ?? []}); } catch (reason) { setOperationError(reason); } }}>Credentials</Button>}
       {admin && String(phase).toLowerCase() !== 'removing' && <Button variant="ghost" onClick={() => setSharingTarget(item.name)}>Sharing</Button>}
       {workspace && String(phase).toLowerCase() !== 'removing' && <Button variant="ghost" onClick={() => setToolPermissionsTarget(item.name)}>Tool permissions</Button>}

@@ -661,3 +661,12 @@ subtags are passed through to the speech provider; the API does not verify
 which languages the selected model accepts.
 Supply access with SSO and sharing. Updates require `expectedRevision` and
 retain sharing. Change grants through the access API.
+
+The instance editor uses administrator-only `GET` and `PUT` at
+`/api/instances/pipecat-<name>/pipecat-flow`. The caller must also have
+access to the enabled instance. GET returns only `flow` (empty means the
+bundled example) and an opaque `revision`. PUT accepts exactly `flow` and
+`expectedRevision`, checks same-origin mutation protection and current admin
+rights, validates the graph and patches only `spec.values.flow`. A stale
+configuration, replacement or write conflict returns 409. Status-only changes
+between opening and saving do not invalidate the editor revision.

@@ -38,6 +38,13 @@ h2 { margin-bottom: .25rem; font-size: 1.05rem; letter-spacing: -.01em; }
 small { display: block; color: var(--muted); }
 code { overflow-wrap: anywhere; }
 
+.pipecat-editor { display: flex; flex-direction: column; height: 100dvh; }
+.pipecat-editor header { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem 1rem; padding: .8rem 1rem .4rem; }
+.pipecat-editor strong { overflow-wrap: anywhere; margin-right: auto; }
+.pipecat-editor p { padding: .25rem 1rem .65rem; margin: 0; color: var(--muted); font-size: .9rem; }
+.pipecat-editor [role="alert"] { color: var(--red); }
+.pipecat-editor iframe { flex: 1; width: 100%; min-height: 0; border: 0; border-top: 1px solid var(--line); }
+
 .page { width: min(1480px, calc(100% - 2rem)); margin: 0 auto; padding: 2rem 0 1.5rem; }
 .boot { min-height: 100vh; display: grid; place-items: center; padding: 2rem; }
 .hero { position: relative; overflow: hidden; display: flex; align-items: flex-end; justify-content: space-between; gap: 2rem; min-height: 250px; padding: clamp(1.5rem, 4vw, 3.5rem); border: 1px solid #31506f; border-radius: 30px; background: linear-gradient(135deg, rgb(9 31 49 / 96%), rgb(12 18 38 / 96%)); box-shadow: var(--shadow); }

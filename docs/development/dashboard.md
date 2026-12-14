@@ -336,3 +336,11 @@ dialogs for mutations; it must not bypass shared API authorization.
 ## Pipecat settings
 
 Web and terminal clients use the shared speech draft and a free-text STT language code. The API validates its format, not the provider's language support, alongside the chat alias, local service names and flow graph before persisting normalized JSON. The browser supports importing YAML and revision-checked edits.
+
+The Flows Editor opens at `/?pipecat-flow=<short-name>`. Only the top-level
+dashboard writes through the shared API client. It embeds the instance's
+SSO-protected editor using a dedicated message channel after checking the exact
+window and HTTPS origin. Only flow data crosses the channel. The instance never
+receives dashboard credentials and does not restore browser autosaves. A local
+export remains available. The [flow API](../reference/dashboard-api.md#pipecat-instances)
+is independent of the existing full configuration editor.

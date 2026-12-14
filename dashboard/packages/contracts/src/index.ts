@@ -281,6 +281,11 @@ export interface InstanceSharing {
 
 export interface SharingPrincipal {id: string; name: string}
 
+export interface PipecatFlow {
+  flow: string;
+  revision: string;
+}
+
 export interface InstanceAccessState {
   name: string;
   revision: string;

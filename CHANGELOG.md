@@ -9,6 +9,7 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 ## Unreleased
 
 - Discover local Ollama speech capabilities and explain missing Pipecat options.
+- Open the current Pipecat conversation in Flows Editor and save directly to that instance, with conflict protection and separate YAML export.
   One LiteLLM entry can serve chat, transcription and speech with
   independent permissions for each operation. The feature branch tests a patched KubeAI manager with
   the stock v0.23.2 chart and CRDs.

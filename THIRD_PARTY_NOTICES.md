@@ -228,5 +228,7 @@ The optional service uses [Pipecat](https://github.com/pipecat-ai/pipecat),
 [Voice UI Kit](https://github.com/pipecat-ai/voice-ui-kit) and the
 [Flows Editor](https://github.com/pipecat-ai/pipecat-flows-editor)
 under BSD-2-Clause. The image builds the editor as a static export and
-includes its license. Review transitive dependencies and model licenses
+includes its license. The pinned editor has a Magic Stick integration for
+instance loading and saving. Its bundled [Monaco editor](https://github.com/microsoft/monaco-editor)
+is served locally with its MIT license. Review transitive dependencies and model licenses
 before distribution.

@@ -212,8 +212,21 @@ Pipecat requests 24 kHz mono PCM synthesis.
 
 Leave Flow YAML empty for the example. Once Ready, open the HTTPS link and
 allow microphone access to start a session. The transcript stays in this tab.
-Open **Flows Editor** to design a graph, save its YAML and use **Edit Pipecat**
-on the instance to import it. Use prompt nodes and direct transition-only
-functions. Python handlers, actions and state placeholders are unsupported.
-Save and wait for the deployment to roll out before reconnecting. Updates can
-interrupt calls. Removing the instance discards its configuration and flow.
+
+### Change a conversation
+
+1. As an administrator with access to the assistant, open **Services → Pipecat →
+   Show → Flows Editor** next to its name, or use **Flows Editor** in the assistant.
+   If asked, sign in on both sites. The editor loads that instance's saved graph,
+   or the built-in welcome example when no custom flow exists.
+2. Select a node, open **Messages** and edit its instructions. Use prompt nodes
+   and direct transition-only functions. Python handlers, actions and state
+   placeholders are unsupported. Editing the graph does not change a running call.
+3. Check the instance name and choose **Save to instance**. This changes only
+   the conversation, not voice, models or sharing. It can interrupt calls.
+   Wait for **Ready**, then reconnect to try the new conversation.
+
+**Export YAML** downloads a file without deploying it. If someone changed the
+instance, export your draft before reloading. The editor does not merge drafts.
+**Edit Pipecat → Import YAML file** still works. To restore the example, clear
+**Flow YAML** there and save. Removing the instance discards its configuration and flow.
