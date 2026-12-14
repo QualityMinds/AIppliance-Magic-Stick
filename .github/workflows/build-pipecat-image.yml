@@ -10,9 +10,12 @@ on:
       - LICENSE-RELEASE.json
       - THIRD_PARTY_NOTICES.md
       - pipecat/**
+      - dashboard/apps/api/pipecat_contract.py
       - '!pipecat/README.md'
   pull_request:
     paths: *pipecat-inputs
+  # Explicitly build an immutable, tested candidate for a development appliance.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -43,9 +46,27 @@ jobs:
       - name: Verify Pipecat in the exact runtime image
         env: {ARCH: "${{ matrix.arch }}"}
         run: bash pipecat/verify-image.sh "magicstick-pipecat:verify-$ARCH" "$ARCH" "$GITHUB_SHA"
+      - uses: actions/setup-node@v4
+        if: matrix.arch == 'amd64'
+        with: {node-version: "24"}
+      - name: Edit and reopen the graph using the image's static editor
+        if: matrix.arch == 'amd64'
+        working-directory: dashboard
+        run: |
+          set -euo pipefail
+          container=$(docker create magicstick-pipecat:verify-amd64)
+          trap 'docker rm "$container" >/dev/null' EXIT
+          export PIPECAT_EDITOR_DIR="$RUNNER_TEMP/instance-editor"
+          docker cp "$container:/app/static" "$PIPECAT_EDITOR_DIR"
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm --filter @magicstick/dashboard-web exec playwright install --with-deps chromium
+          pnpm --filter @magicstick/dashboard-web exec playwright test pipecat-flow.spec.ts
 
   publish-native:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: &publish >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main')
     name: Pipecat native publish (${{ matrix.arch }})
     strategy:
       fail-fast: false
@@ -87,7 +108,7 @@ jobs:
           retention-days: 7
 
   publish-index:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: *publish
     name: Pipecat immutable index
     needs: publish-native
     runs-on: ubuntu-24.04

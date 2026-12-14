@@ -19,4 +19,6 @@ docker buildx build --platform "linux/$arch" --load --provenance=false \
 [[ "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = "linux/$arch" ]]
 docker run --rm --network none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m \
   --mount "type=bind,source=$root/pipecat/test_server.py,target=/app/test_server.py,readonly" \
-  "$image" timeout 60 python -B -m unittest -v test_server
+  --mount "type=bind,source=$root/pipecat/test_flows.py,target=/app/test_flows.py,readonly" \
+  --mount "type=bind,source=$root/pipecat/examples,target=/app/examples,readonly" \
+  "$image" timeout 60 python -B -m unittest -v test_server test_flows

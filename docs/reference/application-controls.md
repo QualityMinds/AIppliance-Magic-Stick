@@ -349,4 +349,5 @@ successful inference response. Verify inference with a small request after insta
 
 ## Pipecat
 
-Use [local voice assistants](../user-guide/dashboard.md#local-voice-assistants) to select separate LiteLLM audio aliases or direct speech services, import a flow, and configure access. The browser and `/voice` WebSocket share one SSO route.
+Use [local voice assistants](../user-guide/dashboard.md#local-voice-assistants) to select one verified LiteLLM alias for multiple operations, distinct models or direct speech services, import a flow, and configure access. The browser and `/voice` WebSocket share one SSO route.
+Administrators with instance access can [edit the active conversation](../user-guide/dashboard.md#change-a-conversation), its restricted Python handlers and initial variables. Checking a draft never executes it. Saving updates the instance settings and replaces the voice Pod.

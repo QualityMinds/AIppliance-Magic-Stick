@@ -175,6 +175,7 @@ test('picks separate LiteLLM speech modes and can edit a direct-service Pipecat 
   const saved = {model: 'chat', sttService: 'local-stt:8000', sttModel: 'whisper', ttsService: 'local-tts:8001', voice: 'alloy', language: 'de'};
   const writes: unknown[] = [];
   let audioReady = false;
+  let gatewayBlocked = false;
   await page.route('**/api/**', async route => {
     const request = route.request();
     const pathname = new URL(request.url()).pathname;
@@ -187,7 +188,10 @@ test('picks separate LiteLLM speech modes and can edit a direct-service Pipecat 
     if (pathname === '/api/session') response = {authenticated: true, subject: 'fixture-admin', username: 'admin',
       roles: ['magicstick-admin'], csrfToken: 'synthetic-csrf'};
     if (pathname === '/api/modules') response = modules;
-    if (pathname === '/api/models') response = {models: [{type: 'chat', id: 'chat', provider: 'litellm'}, ...(audioReady ? [
+    if (pathname === '/api/models') response = {models: [{type: 'chat', id: 'chat', provider: 'litellm',
+      speechStatus: gatewayBlocked ? {stt: 'gateway', tts: 'gateway'} : audioReady ? {stt: 'ready', tts: 'ready'} : undefined,
+      supportedEndpoints: audioReady ? ['/v1/chat/completions', '/v1/audio/transcriptions', '/v1/audio/speech'] : [],
+      voices: audioReady ? ['female-german'] : []}, ...(audioReady ? [
       {type: 'audio_transcription', id: 'catalog/stt.v1', provider: 'litellm'},
       {type: 'audio_speech', id: 'catalog/tts.v2', provider: 'litellm'},
       {type: 'realtime', id: 'realtime', provider: 'litellm'},
@@ -215,19 +219,33 @@ test('picks separate LiteLLM speech modes and can edit a direct-service Pipecat 
   await create.getByRole('button', {name: 'Cancel', exact: true}).click();
   expect(writes).toEqual([]);
 
+  gatewayBlocked = true;
+  await page.reload();
+  await open();
+  await expect(choice('STT model')).toHaveAccessibleDescription(/KubeAI cannot forward/);
+  await expect(choice('TTS model')).toBeDisabled();
+  await expect(createButton).toBeDisabled();
+  await create.getByRole('button', {name: 'Cancel', exact: true}).click();
+  gatewayBlocked = false;
   audioReady = true;
   await page.reload();
   await open();
   await expect(choice('Access')).toHaveValue('sso');
   await expect(choice('Access')).toBeDisabled();
   await expect(choice('Model').locator('option[value="catalog/stt.v1"]')).toHaveCount(0);
-  await expect(choice('STT model').locator('option')).toHaveText(['Select STT model', 'catalog/stt.v1']);
-  await expect(choice('TTS model').locator('option')).toHaveText(['Select TTS model', 'catalog/tts.v2']);
+  await expect(choice('STT model').locator('option')).toHaveText(['Select STT model', 'catalog/stt.v1', 'chat']);
+  await expect(choice('TTS model').locator('option')).toHaveText(['Select TTS model', 'catalog/tts.v2', 'chat']);
   await choice('STT model').selectOption('catalog/stt.v1');
   await choice('TTS model').selectOption('catalog/tts.v2');
+  await choice('STT model').selectOption({label: 'chat'});
+  await choice('TTS model').selectOption({label: 'chat'});
+  await expect(choice('STT model')).toHaveValue('chat');
+  await expect(choice('TTS model')).toHaveValue('chat');
+  await expect(create.locator('datalist option[value="female-german"]')).toHaveCount(1);
+  expect(await create.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await expect(create.getByLabel('STT service', {exact: true})).toHaveCount(0);
   await expect(createButton).toBeDisabled();
-  await create.getByRole('textbox', {name: 'Voice', exact: true}).fill('alloy');
+  await create.getByRole('combobox', {name: 'Voice', exact: true}).fill('alloy');
   const language = create.getByRole('textbox', {name: 'Language', exact: true});
   await expect(language).toHaveValue('de');
   await language.fill('pl PL');
@@ -240,8 +258,8 @@ test('picks separate LiteLLM speech modes and can edit a direct-service Pipecat 
   await createButton.click();
   await expect(create).toHaveCount(0);
   expect(writes[0]).toMatchObject({
-    model: 'chat', sttService: 'litellm', sttModel: 'catalog/stt.v1', ttsService: 'litellm',
-    ttsModel: 'catalog/tts.v2', voice: 'alloy', language: 'pl', access: {authentication: 'sso'},
+    model: 'chat', sttService: 'litellm', sttModel: 'chat', ttsService: 'litellm',
+    ttsModel: 'chat', voice: 'alloy', language: 'pl', access: {authentication: 'sso'},
   });
 
   await page.getByRole('button', {name: /Show/}).click();

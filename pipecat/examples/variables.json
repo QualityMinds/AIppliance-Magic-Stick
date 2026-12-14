@@ -1,0 +1,7 @@
+{
+  "food_ordering": {"restaurant_name": "Magic Pizza Demo", "delivery_minutes": 30},
+  "restaurant_reservation": {"restaurant_name": "Magic Table Demo"},
+  "patient_intake": {"practice_name": "Example Practice", "patient_name": "Alex", "demo_birthday": "2000-01-01"},
+  "order_status": {"store_name": "Example Store"},
+  "lead_qualification": {"company_name": "Example Company"}
+}

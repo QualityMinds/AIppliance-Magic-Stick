@@ -1443,6 +1443,7 @@ data:
         requested_kv_cache_type="",
         effective_kv_cache_type="",
         memory_usage=None,
+        speech=None,
         memory_architecture="",
         shared_pool_id="",
         gpu_allocation_mode="",
@@ -1475,6 +1476,7 @@ data:
             "replication": replication,
             "cpuOffloading": bool(((activation.get("spec") or {}).get("local") or {}).get("cpuOffloading")),
             "memoryUsage": memory_usage,
+            "speech": speech,
 
             "memoryArchitecture": memory_architecture,
             "sharedPoolId": shared_pool_id,
@@ -4487,6 +4489,70 @@ data:
         return tracker, None
 
 
+    def observed_ollama_speech(activation, model, namespace):
+        try:
+            return ollama_speech_evidence(activation, model, namespace)
+        except (OSError, ValueError, TypeError, AttributeError, RuntimeError):
+            # Missing optional metadata must not interrupt chat.
+            return None
+
+
+    def ollama_speech_evidence(activation, model, namespace):
+        """Inspect the installed alias, never infer from its spelling or send inference."""
+        meta = model.get("metadata") or {}
+        name = meta.get("name")
+        parent = activation.get("metadata") or {}
+        if not (meta.get("uid") and name and parent.get("uid")
+                and (meta.get("labels") or {}).get("appliance.magicstick.dev/activation-uid") == parent["uid"]):
+            return None
+        selector = urllib.parse.urlencode({"labelSelector": "app=model,model=" + name})
+        pods = list_items(f"/api/v1/namespaces/{namespace}/pods?{selector}")
+        observations = []
+        for pod in pods:
+            pm = pod.get("metadata") or {}
+            if pm.get("deletionTimestamp") or not pod_is_ready(pod):
+                continue
+            if not any(o.get("controller") and o.get("kind") == "Model" and o.get("uid") == meta["uid"]
+                       for o in pm.get("ownerReferences") or []):
+                return None
+            endpoint = ollama_pod_endpoint(pod)
+            if not endpoint:
+                return None
+            tags = ollama_request_json(endpoint, "GET", "/api/tags")
+            def digest_of(alias):
+                return next((row.get("digest") for row in tags.get("models") or []
+                             if ollama_name_is_available(ollama_model_names({"models": [row]}), alias)), None)
+            digest = digest_of(name)
+            source = (model.get("spec") or {}).get("url", "").removeprefix("ollama://").strip("/")
+            if not digest or digest != digest_of(source) or not re.fullmatch(r"(sha256:)?[0-9a-f]{64}", digest):
+                return None
+            version = ollama_request_json(endpoint, "GET", "/api/version").get("version")
+            detail = ollama_request_json(endpoint, "POST", "/api/show", {"model": name})
+            flags = detail.get("capabilities")
+            if not isinstance(flags, list) or not isinstance(version, str):
+                return None
+            voices = detail.get("voices") or []
+            observations.append((digest, version, "audio" in flags, "speech" in flags,
+                                 {v for v in voices if isinstance(v, str) and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.:/-]{0,127}", v)}))
+        ready, _ = kubeai_model_replica_counts(model)
+        if not observations or len(observations) != ready or len({o[:2] for o in observations}) != 1:
+            return None
+        return {"modelUid": meta["uid"], "modelGeneration": meta.get("generation"),
+                "activationUid": parent["uid"], "digest": observations[0][0], "version": observations[0][1],
+                "stt": all(o[2] for o in observations), "tts": all(o[3] for o in observations),
+                "voices": sorted(set.intersection(*(o[4] for o in observations)))[:128]}
+
+
+    def ollama_pod_endpoint(pod):
+        pod_ip = str((pod.get("status") or {}).get("podIP") or "").strip()
+        annotations = (pod.get("metadata") or {}).get("annotations") or {}
+        port = positive_int(annotations.get("model-pod-port")) or 8000
+        if not pod_ip or port > 65535:
+            return None
+        host = "[" + pod_ip + "]" if ":" in pod_ip else pod_ip
+        return "http://" + host + ":" + str(port)
+
+
     def model_pod_endpoints(namespace, model_name):
         selector = urllib.parse.urlencode({"labelSelector": "app=model,model=" + model_name})
         pods = list_items(f"/api/v1/namespaces/{namespace}/pods?{selector}")
@@ -4496,15 +4562,9 @@ data:
             status = pod.get("status") or {}
             if metadata.get("deletionTimestamp") or not pod_is_ready(pod):
                 continue
-            pod_ip = str(status.get("podIP") or "").strip()
-            if not pod_ip:
-                continue
-            annotations = metadata.get("annotations") or {}
-            port = positive_int(annotations.get("model-pod-port")) or 8000
-            if port > 65535:
-                continue
-            host = "[" + pod_ip + "]" if ":" in pod_ip else pod_ip
-            endpoints.append("http://" + host + ":" + str(port))
+            endpoint = ollama_pod_endpoint(pod)
+            if endpoint:
+                endpoints.append(endpoint)
         return endpoints
 
 
@@ -5363,6 +5423,8 @@ data:
                 alias, message = (ensure_ollama_model_alias(namespace, child_name, resource["spec"]["url"])
                                   if replica_runtime["engine"] == "OLlama" else (True, "Model copy is ready."))
                 entry.update(phase="Ready" if alias else "Starting", reason="ReplicaReady" if alias else "WaitingForOllamaAlias", message=message)
+                if alias and replica_runtime["engine"] == "OLlama":
+                    entry["speech"] = observed_ollama_speech(activation, current, namespace)
                 replication["ready"] += int(alias)
             else:
                 tracker, wait = recover_terminal_model_pod(tracker_activation, current, namespace, child_name, replica_name=child_name)
@@ -5477,6 +5539,7 @@ data:
                 requested_kv_cache_type=runtime.get("kvCacheType", ""),
                 effective_kv_cache_type=runtime.get("kvCacheType", "") if runtime.get("runtimeReady") else "",
                 memory_usage=runtime.get("memoryUsage"),
+                speech=runtime.get("speech"),
                 memory_architecture=runtime.get("memoryArchitecture", ""),
                 shared_pool_id=runtime.get("sharedPoolId", ""),
                 gpu_allocation_mode=runtime.get("gpuAllocationMode", ""),
@@ -5727,6 +5790,7 @@ data:
                 if not alias_ready:
                     patch_status("Starting", "WaitingForOllamaAlias", message, name)
                     return "Starting", status_payload("Starting", message, name)
+                runtime["speech"] = observed_ollama_speech(activation, kubeai_model, namespace)
                 if runtime.get("offloading") is not None:
                     runtime["memoryUsage"] = ollama_memory_usage(namespace, name)
 
@@ -6299,7 +6363,7 @@ data:
         return access_status
 
 
-    def reconcile_service_key(owner, definition, enabled=True, delete=False, model=None, models=None):
+    def reconcile_service_key(owner, definition, enabled=True, delete=False, model=None, models=None, operations=None):
         configuration = definition.get("litellmKey") or {}
         if configuration is True:
             configuration = {}
@@ -6322,7 +6386,7 @@ data:
                 if error.code != 404:
                     raise
                 request_json("POST", "/api/v1/namespaces", {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": namespace}})
-        return manager.ensure(identity, namespace, name, enabled=enabled, model=model, models=models)
+        return manager.ensure(identity, namespace, name, enabled=enabled, model=model, models=models, operations=operations)
 
 
     class InvalidAppModelContext(ValueError):
@@ -6333,19 +6397,32 @@ data:
         pass
 
 
-    def pipecat_key_models(values, namespace):
-        selections = [("chat", values.get("model"), "chat")]
-        for kind, mode in (("stt", "audio_transcription"), ("tts", "audio_speech")):
-            if values.get(kind + "Service") == "litellm":
-                selections.append((kind.upper(), values.get(kind + "Model"), mode))
-        available = model_catalog_models(namespace)
-        for label, alias, mode in selections:
-            if (not isinstance(alias, str) or alias == "all-proxy-models"
-                    or not re.fullmatch(r"[A-Za-z0-9._:/-]{1,200}", alias)
-                    or not any(isinstance(entry, dict) and entry.get("type") == mode and entry.get("id") == alias
-                               and (mode == "chat" or entry.get("provider") == "litellm") for entry in available)):
+    def pipecat_operations(values, namespace):
+        """Resolve old selections only against the same activation UID and model digest."""
+        catalog = model_catalog_models(namespace)
+        operations = {}
+        for kind, mode, endpoint in (("", "chat", None), ("stt", "audio_transcription", "/v1/audio/transcriptions"),
+                                     ("tts", "audio_speech", "/v1/audio/speech")):
+            if kind and values.get(kind + "Service") != "litellm":
+                continue
+            field = kind + "Model" if kind else "model"
+            alias = values.get(field)
+            matches = []
+            for entry in catalog:
+                if not isinstance(entry, dict) or (kind and entry.get("provider") != "litellm"):
+                    continue
+                multi = (kind and entry.get("type") == "chat" and endpoint in (entry.get("supportedEndpoints") or [])
+                         and (entry.get("speechStatus") or {}).get(kind) == "ready")
+                if entry.get("type") != mode and not multi:
+                    continue
+                if alias and (entry.get("id") == alias or (multi and (entry.get("legacySpeechIds") or {}).get(kind) == alias)):
+                    matches.append(entry.get("id"))
+            if (len(matches) != 1 or not isinstance(matches[0], str) or matches[0] == "all-proxy-models"
+                    or not re.fullmatch(r"[A-Za-z0-9._:/-]{1,200}", matches[0])):
+                label = kind.upper() or "chat"
                 raise InvalidAppModelContext(f"The selected Pipecat {label} model is unavailable. No replacement model is used.")
-        return [alias for _, alias, _ in selections]
+            values[field] = operations[mode] = matches[0]
+        return operations
 
 
     def app_instance_helmrelease(instance, definition, source, suspend=False, litellm_key=None):
@@ -6691,7 +6768,8 @@ data:
         if enabled and spec.get("application") == "opencode":
             key_options["model"] = release["spec"]["values"]["instance"]["values"]["model"]
         if enabled and spec.get("application") == "pipecat":
-            key_options["models"] = pipecat_key_models(release["spec"]["values"]["instance"]["values"], spec.get("targetNamespace") or "ai")
+            operations = pipecat_operations(release["spec"]["values"]["instance"]["values"], spec.get("targetNamespace") or "ai")
+            key_options.update(models=list(dict.fromkeys(operations.values())), operations=operations)
         ensure_app_instance_finalizer(instance)
         # Remove external access even if key revocation must retry during a
         # LiteLLM management outage. Enabling still waits for a registered key.

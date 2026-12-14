@@ -1,0 +1,135 @@
+diff --git a/components/EditorShell.tsx b/components/EditorShell.tsx
+index 3324116..16411b9 100644
+--- a/components/EditorShell.tsx
++++ b/components/EditorShell.tsx
+@@ -19,4 +19,5 @@ import LabeledEdge from "@/components/edges/LabeledEdge";
+ import SelfLoopEdge from "@/components/edges/SelfLoopEdge";
+ import Toolbar from "@/components/header/Toolbar";
++import { useInstanceFlow } from "@/components/InstanceFlow";
+ import InspectorPanel from "@/components/inspector/InspectorPanel";
+ import BaseNode from "@/components/nodes/BaseNode";
+@@ -370,4 +371,6 @@ export default function EditorShell() {
+   }, [selectedNodeId]);
+
++  const { managed, openDocument } = useInstanceFlow(openFlow, setShowStart, yamlText, showStart, nodes, globalFunctions);
++
+   // Restore the autosaved flow on mount, converting one left by the old
+   // editor if that is all there is, or show the start screen over a blank
+@@ -376,4 +379,5 @@ export default function EditorShell() {
+     if (hydratedRef.current) return; // React's development double mount
+     hydratedRef.current = true;
++    if (managed) return;
+     const saved = loadCurrentFlow();
+     const legacy = saved ? null : readLegacyAutosave();
+@@ -427,6 +431,8 @@ export default function EditorShell() {
+       const { document, initialNode } = useFlowStore.getState();
+       const { text, config } = serializeFlow(nodes, { document, globalFunctions, initialNode });
+-      saveCurrentFlow({ flowName, yaml: text });
+-      savePositions(flowName, positionsFromNodes(nodes));
++      if (!managed) {
++        saveCurrentFlow({ flowName, yaml: text });
++        savePositions(flowName, positionsFromNodes(nodes));
++      }
+       if (!sameConfig(config, paneConfigRef.current)) {
+         paneConfigRef.current = config;
+@@ -708,5 +714,5 @@ export default function EditorShell() {
+         <Toolbar
+           nodes={nodes}
+-          onOpenFlow={openFlow}
++          onOpenFlow={openDocument}
+           onAutoLayout={handleAutoLayout}
+           canUndo={undoManagerRef.current.canUndo()}
+@@ -748,5 +754,5 @@ export default function EditorShell() {
+           readFlowFile(file)
+             .then((text) => {
+-              if (openFlow(text, flowNameFromFileName(file.name))) setShowStart(false);
++              if (openDocument(text, flowNameFromFileName(file.name))) setShowStart(false);
+             })
+             .catch((error: Error) => showToast(error.message, "error"));
+@@ -827,5 +833,5 @@ export default function EditorShell() {
+         {showStart && (
+           <StartScreen
+-            onOpenFlow={(text, flowName) => openFlow(text, flowName)}
++            onOpenFlow={openDocument}
+             onStartFromScratch={() => setShowStart(false)}
+             onDismiss={() => setShowStart(false)}
+diff --git a/components/header/Toolbar.tsx b/components/header/Toolbar.tsx
+index 618ff27..2ce1c56 100644
+--- a/components/header/Toolbar.tsx
++++ b/components/header/Toolbar.tsx
+@@ -40,5 +40,5 @@ import { summarizeIssues } from "@/lib/validation/flowIssues";
+ type Props = {
+   nodes: FlowNode[];
+-  onOpenFlow: (text: string, flowName: string) => void;
++  onOpenFlow: (text: string, flowName: string, example?: boolean) => void;
+   onAutoLayout: () => void;
+   canUndo: boolean;
+@@ -93,5 +93,5 @@ export default function Toolbar({
+   function onLoadExample(example: FlowExample) {
+     fetchExample(example)
+-      .then((text) => onOpenFlow(text, example.id))
++      .then((text) => onOpenFlow(text, example.id, true))
+       .catch((error: unknown) => {
+         console.error("Failed to load example:", error);
+@@ -206,9 +206,9 @@ export default function Toolbar({
+             <Button variant="secondary" size="sm" onClick={onSave} className="hidden md:flex">
+               <Download className="h-4 w-4 md:mr-1.5" />
+-              <span className="sr-only lg:not-sr-only">Save</span>
++              <span className="sr-only lg:not-sr-only">Export YAML</span>
+             </Button>
+           </TooltipTrigger>
+           <TooltipContent>
+-            Save as {flowName}
++            Export as {flowName}
+             {FLOW_FILE_EXTENSION}
+           </TooltipContent>
+@@ -238,5 +238,5 @@ export default function Toolbar({
+             <DropdownMenuItem onClick={onSave}>
+               <Download className="mr-2 h-4 w-4" />
+-              Save
++              Export YAML
+             </DropdownMenuItem>
+             <DropdownMenuItem onClick={() => setSidebarCollapsed(!sidebarCollapsed)}>
+diff --git a/components/start/StartScreen.tsx b/components/start/StartScreen.tsx
+index bb8f375..1e450c8 100644
+--- a/components/start/StartScreen.tsx
++++ b/components/start/StartScreen.tsx
+@@ -13,5 +13,5 @@ import { readFlowFile } from "@/lib/utils/readFlowFile";
+ interface Props {
+   /** Opens YAML text as the current flow; returns whether it opened. */
+-  onOpenFlow: (text: string, flowName: string) => boolean;
++  onOpenFlow: (text: string, flowName: string, example?: boolean) => boolean;
+   /** Keeps the blank flow behind the screen. */
+   onStartFromScratch: () => void;
+@@ -60,5 +60,5 @@ export default function StartScreen({ onOpenFlow, onStartFromScratch, onDismiss
+   const openExample = (example: FlowExample) => {
+     fetchExample(example)
+-      .then((text) => openText(text, example.id))
++      .then((text) => { if (onOpenFlow(text, example.id, true)) onDismiss(); })
+       .catch((error: unknown) => {
+         console.error("Failed to load example:", error);
+diff --git a/components/yaml/YamlPanel.tsx b/components/yaml/YamlPanel.tsx
+index 0a36e65..5ba5747 100644
+--- a/components/yaml/YamlPanel.tsx
++++ b/components/yaml/YamlPanel.tsx
+@@ -1,7 +1,8 @@
+ "use client";
+
+-import Editor, { type BeforeMount, type Monaco, type OnMount } from "@monaco-editor/react";
++import Editor, { loader, type BeforeMount, type Monaco, type OnMount } from "@monaco-editor/react";
+ import { ChevronDown, ChevronUp } from "lucide-react";
+ import type { editor as MonacoEditor } from "monaco-editor";
++loader.config({ paths: { vs: "/monaco/vs" } });
+ import { useTheme } from "next-themes";
+ import { useEffect, useRef, useState } from "react";
+diff --git a/next.config.ts b/next.config.ts
+index 9e2b86e..cb575ff 100644
+--- a/next.config.ts
++++ b/next.config.ts
+@@ -3,4 +3,6 @@ import type { NextConfig } from "next";
+ const nextConfig: NextConfig = {
+   reactStrictMode: true,
++  output: "export",
++  trailingSlash: true,
+   // Turbopack names static chunks by module path, not content, so a chunk
+   // such as globals.css keeps its URL from one build to the next. Vercel

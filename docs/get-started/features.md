@@ -2,7 +2,8 @@
 
 ## What you can do
 
-- Configure [Pipecat voice assistants](../user-guide/dashboard.md#local-voice-assistants) with per-instance access, separate LiteLLM model pickers for transcription and speech generation, and an editable recognition language code. Hardware speech validation is pending.
+- [Edit a Pipecat conversation](../user-guide/dashboard.md#change-a-conversation) visually, try the bundled examples and save its graph, restricted Python handlers and initial variables together.
+- Configure [Pipecat voice assistants](../user-guide/dashboard.md#local-voice-assistants) with per-instance access, separate LiteLLM transcription and speech selections, recognition language codes and voice suggestions. A single LiteLLM entry can fill all three roles when the local model and gateway support them. Full installation acceptance is pending.
 
 - Download a [fixed-version v1.0.0 USB installer](../installation/bare-metal.md)
   with a public checksum and build evidence. Future release delivery includes an

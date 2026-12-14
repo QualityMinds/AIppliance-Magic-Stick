@@ -281,6 +281,18 @@ export interface InstanceSharing {
 
 export interface SharingPrincipal {id: string; name: string}
 
+export interface PipecatProgram {
+  handlers: string;
+  variables: string;
+}
+
+export interface PipecatFlow {
+  flow: string;
+  revision: string;
+  handlers?: string;
+  variables?: string;
+}
+
 export interface InstanceAccessState {
   name: string;
   revision: string;
@@ -614,6 +626,11 @@ export interface ModelActivation {
 }
 
 export interface RegisteredModel {
+  speechFor?: string;
+  supportedEndpoints?: string[];
+  legacySpeechIds?: Partial<Record<'stt' | 'tts', string>>;
+  voices?: string[];
+  speechStatus?: Partial<Record<'stt' | 'tts', 'pending' | 'unsupported' | 'unverified' | 'gateway' | 'registering' | 'ready'>>;
   capabilities?: ModelCapabilities;
   id?: string;
   name?: string;

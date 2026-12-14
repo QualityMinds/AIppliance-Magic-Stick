@@ -39,6 +39,11 @@ def stub_endpoints():
                     "choices": [{"index": 0, "delta": {"role": "assistant", "content": "Hello."},
                                  "finish_reason": "stop"}],
                 }
+                if len(requests) == 1 and json.loads(body).get("tools"):
+                    call = {"index": 0, "id": "call_1", "type": "function",
+                            "function": {"name": "quote", "arguments": '{"count":3}'}}
+                    chunk["choices"][0].update(delta={"role": "assistant", "tool_calls": [call]},
+                                               finish_reason="tool_calls")
                 response = f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n".encode()
             elif self.path == "/v1/audio/speech":
                 content_type = "application/octet-stream"
@@ -106,13 +111,43 @@ class RecognitionTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SessionTests(unittest.TestCase):
+    @patch.dict(os.environ, LITELLM_API_KEY="fixture-instance-key")
+    def test_handler_result_reaches_next_prompt_and_audio(self):
+        program = server.Conversation(dict(flow="""initial_node: first
+nodes:
+  first:
+    task_messages: [{role: developer, content: Use the quote tool}]
+    functions: [{name: quote, transition_to: final}]
+  final:
+    task_messages: [{role: developer, content: "The total is {{ total }}."}]
+""", flowVariables='{"price":8}', flowHandlers="""
+def quote(state, count: int):
+    state["total"] = state["price"] * count
+    return {"total": state["total"]}
+"""))
+        with stub_endpoints() as (gateway, requests), patch.multiple(
+                server, conversation=program, llm_url=gateway, tts_url=gateway), TestClient(server.app) as client:
+            with client.websocket_connect("/voice", headers={"origin": "https://testserver"}) as socket:
+                frame = Frame()
+                frame.message.data = json.dumps(dict(label="rtvi-ai", type="client-ready", id="1",
+                                                     data={"version": "2.3.0"}))
+                socket.send_bytes(frame.SerializeToString())
+                for _ in range(60):
+                    if Frame.FromString(socket.receive_bytes()).HasField("audio"):
+                        break
+                else:
+                    self.fail("No audio after tool call")
+        chats = [json.loads(body) for path, body, _ in requests if path == "/v1/chat/completions"]
+        self.assertEqual(chats[0]["tools"][0]["function"]["name"], "quote")
+        self.assertIn("The total is 24.", json.dumps(chats[-1]["messages"]))
+
     def test_origin_and_endpoint(self):
         with self.assertRaises(ValueError):
             server.endpoint("https://example.com")
         self.assertEqual(server.endpoint("stt:8000"), "http://stt.ai.svc.cluster.local:8000/v1")
         with TestClient(server.app) as client:
             self.assertEqual(client.get("/health").status_code, 200)
-            for path in ("/", "/editor/"):
+            for path in ("/", "/editor/", "/monaco/vs/loader.js", "/monaco-license.txt", "/monaco-notices.txt"):
                 self.assertEqual(client.get(path).status_code, 200)
             with self.assertRaises(WebSocketDisconnect):
                 with client.websocket_connect("/voice", headers={"origin": "https://example.com"}):

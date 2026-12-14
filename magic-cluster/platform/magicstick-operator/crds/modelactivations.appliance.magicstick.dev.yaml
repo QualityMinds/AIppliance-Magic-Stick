@@ -390,6 +390,22 @@ spec:
                   description: Corroborated driver allocation domain; firmware-reserved GPU memory is outside Linux RAM.
                   type: string
                   enum: ["", unknown, firmware-reserved, shared-gtt]
+                speech:
+                  type: object
+                  nullable: true
+                  description: Observed Ollama speech support; not authority to bypass LiteLLM routing.
+                  properties:
+                    activationUid: {type: string}
+                    modelUid: {type: string}
+                    modelGeneration: {type: integer}
+                    version: {type: string}
+                    digest: {type: string}
+                    stt: {type: boolean}
+                    tts: {type: boolean}
+                    voices:
+                      type: array
+                      maxItems: 128
+                      items: {type: string, maxLength: 128}
                 memoryUsage:
                   type: object
                   x-kubernetes-preserve-unknown-fields: true

@@ -5,13 +5,19 @@ import type {InstanceSharing, RegisteredModel} from '@magicstick/dashboard-contr
 export const pipecatSpeechKinds = ['stt', 'tts'] as const;
 export type PipecatSpeechKind = typeof pipecatSpeechKinds[number];
 export type PipecatSpeechSource = 'litellm' | 'direct';
-export type PipecatSpeechOptions = Record<PipecatSpeechKind, string[]>;
+export type PipecatSpeechOptions = Record<PipecatSpeechKind, string[]> & {
+  labels?: Record<string, string>;
+  legacy?: Partial<Record<PipecatSpeechKind, Record<string, string>>>;
+  voices?: Record<string, string[]>;
+  unavailable?: Partial<Record<PipecatSpeechKind, string>>;
+};
 type PipecatSpeechDraft = {
   sttSource: PipecatSpeechSource; sttService: string; sttModel: string; language: string;
   ttsSource: PipecatSpeechSource; ttsService: string; ttsModel: string; voice: string; flow: string;
 };
 
 const speechTypes = {stt: 'audio_transcription', tts: 'audio_speech'} as const;
+const speechEndpoints = {stt: '/v1/audio/transcriptions', tts: '/v1/audio/speech'} as const;
 export const pipecatLanguageMaxLength = 64;
 
 /** Validate the shape, not the language support of an arbitrary speech provider. */
@@ -24,18 +30,47 @@ export const pipecatLanguageProblem = (value: string): string | undefined => {
 /** Audio aliases come from the same gateway-backed catalog as the chat picker. */
 export const pipecatSpeechOptions = (models: RegisteredModel[] = []): PipecatSpeechOptions => {
   const choices = (kind: PipecatSpeechKind) => [...new Set(models.flatMap((model) =>
-    model.provider === 'litellm' && model.type === speechTypes[kind] && typeof model.id === 'string'
+    model.provider === 'litellm' && (model.type === speechTypes[kind] ||
+      (model.type === 'chat' && model.speechStatus?.[kind] === 'ready' && model.supportedEndpoints?.includes(speechEndpoints[kind])))
+      && typeof model.id === 'string'
       && model.id !== 'all-proxy-models' && /^[A-Za-z0-9._:/-]{1,200}$/.test(model.id)
       ? [model.id] : []))].sort();
-  return {stt: choices('stt'), tts: choices('tts')};
+  const result: PipecatSpeechOptions = {stt: choices('stt'), tts: choices('tts')};
+  for (const kind of pipecatSpeechKinds) {
+    for (const alias of result[kind]) {
+      const row = models.find(m => m.id === alias && m.provider === 'litellm');
+      if (!row) continue;
+      if (row.speechFor) (result.labels ??= {})[alias] = row.speechFor;
+      const previous = row.legacySpeechIds?.[kind];
+      if (previous) ((result.legacy ??= {})[kind] ??= {})[previous] = alias;
+      if (kind === 'tts' && row.voices?.length) (result.voices ??= {})[alias] = row.voices;
+    }
+    const reasons = {
+      gateway: 'Ollama supports this task but KubeAI cannot forward it.',
+      unverified: 'This Ollama version has not been verified for this task.',
+      pending: 'Checking the installed model’s speech capabilities.',
+      registering: 'The model has no matching LiteLLM route yet.',
+      ready: 'The speech endpoint is not yet confirmed.',
+      unsupported: 'This model does not offer this speech task.',
+    };
+    const pending = models.filter(m => m.speechStatus?.[kind] && !result[kind].includes(m.id ?? '') && !result[kind].some(id => result.labels?.[id] === m.id));
+    if (pending.length) {
+      (result.unavailable ??= {})[kind] = pending.map(m => m.id + ': ' + reasons[m.speechStatus![kind]!]).join(' ');
+    }
+  }
+  return result;
 };
 
-export const pipecatSpeechDraft = (values?: Record<string, unknown>): PipecatSpeechDraft => {
+export const pipecatSpeechDraft = (values?: Record<string, unknown>, options?: PipecatSpeechOptions): PipecatSpeechDraft => {
   const read = (key: string) => typeof values?.[key] === 'string' ? values[key] as string : '';
   const stt = read('sttService'), tts = read('ttsService');
+  const model = (kind: PipecatSpeechKind) => {
+    const id = read(kind + 'Model');
+    return read(kind + 'Service') === 'litellm' ? options?.legacy?.[kind]?.[id] ?? id : id;
+  };
   return {
-    sttSource: stt && stt !== 'litellm' ? 'direct' : 'litellm', sttService: stt === 'litellm' ? '' : stt, sttModel: read('sttModel'),
-    ttsSource: tts && tts !== 'litellm' ? 'direct' : 'litellm', ttsService: tts === 'litellm' ? '' : tts, ttsModel: read('ttsModel'),
+    sttSource: stt && stt !== 'litellm' ? 'direct' : 'litellm', sttService: stt === 'litellm' ? '' : stt, sttModel: model('stt'),
+    ttsSource: tts && tts !== 'litellm' ? 'direct' : 'litellm', ttsService: tts === 'litellm' ? '' : tts, ttsModel: model('tts'),
     language: read('language') || 'de', voice: read('voice'), flow: read('flow'),
   };
 };

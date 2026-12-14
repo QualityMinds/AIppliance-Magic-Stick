@@ -22,6 +22,7 @@ files, upstream exclusions and proprietary terms before distribution.
 
 - [Browser and CLI production npm dependency notices](licenses/third-party/npm.txt)
 - [Dashboard/Mesh Python package notices](licenses/third-party/python.txt)
+- [KubeAI v0.23.2 speech patch: upstream source, modification notice and Apache-2.0 license](licenses/third-party/kubeai-speech.txt). The feature-branch build applies the patch to the KubeAI manager. The chart and installed CRDs remain upstream v0.23.2.
 
 The collectors under `tools/` preserve original upstream copyright/license texts.
 Image builds retain installed Python metadata and OS package notices, including
@@ -227,5 +228,9 @@ The optional service uses [Pipecat](https://github.com/pipecat-ai/pipecat),
 [Voice UI Kit](https://github.com/pipecat-ai/voice-ui-kit) and the
 [Flows Editor](https://github.com/pipecat-ai/pipecat-flows-editor)
 under BSD-2-Clause. The image builds the editor as a static export and
-includes its license. Review transitive dependencies and model licenses
+includes its license. The pinned editor has a Magic Stick integration for
+instance loading and saving. Handler evaluation uses
+[Pydantic Monty](https://github.com/pydantic/monty) under the MIT license.
+Its bundled [Monaco editor](https://github.com/microsoft/monaco-editor)
+is served locally with its MIT license. Review transitive dependencies and model licenses
 before distribution.

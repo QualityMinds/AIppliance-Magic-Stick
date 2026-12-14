@@ -188,10 +188,20 @@ or select users and groups. SSO is required for every session.
 
 Under **Speech models**, choose an **STT model** for transcription and a
 **TTS model** for speech. With **LiteLLM** selected, each list shows only
-registered aliases for that operation. If a list is empty, register a model
-with the corresponding audio mode in LiteLLM or choose **Direct service
-(advanced)** for that operation. You can mix the two sources. LiteLLM sends
-requests to the provider configured for the selected alias.
+registered aliases for that operation. For a compatible local model, select
+the same alias in all three fields. This uses one LiteLLM entry. Existing
+selections from the previous speech preview resolve to that alias only
+for the same installation and model digest. You can
+also select different models or use **Direct service (advanced)** per task.
+
+Ready for chat does not mean ready for speech. The dialog explains whether
+the local model lacks a capability, discovery or registration is pending,
+or the runtime or gateway is incompatible. Stock KubeAI v0.23.2 lacks the
+required audio routes. On the speech test branch, wait for the patched
+gateway and model discovery before reopening the form. There is no need
+to reinstall an already running model. If the selected model disappears, no substitute is chosen.
+When available, the web form suggests voices from the selected TTS model.
+You can still enter another supported voice ID.
 
 For a direct service, enter `service:port` in the `ai` namespace and its model
 ID. A blank direct TTS model uses `tts-1`. For either source, enter the
@@ -202,8 +212,33 @@ Pipecat requests 24 kHz mono PCM synthesis.
 
 Leave Flow YAML empty for the example. Once Ready, open the HTTPS link and
 allow microphone access to start a session. The transcript stays in this tab.
-Open **Flows Editor** to design a graph, save its YAML and use **Edit Pipecat**
-on the instance to import it. Use prompt nodes and direct transition-only
-functions. Python handlers, actions and state placeholders are unsupported.
-Save and wait for the deployment to roll out before reconnecting. Updates can
-interrupt calls. Removing the instance discards its configuration and flow.
+
+### Change a conversation
+
+1. As an administrator with access to the assistant, open **Services → Pipecat →
+   Show → Flows Editor** next to its name, or use **Flows Editor** in the assistant.
+   If asked, sign in on both sites. The editor loads that instance's saved graph,
+   or the built-in welcome example when no custom flow exists.
+2. Select a node and edit **Messages**, or pick **Load Example → Food Ordering**
+   (**More** on narrow screens). Loading an example replaces the draft, including
+   the example's Python and initial values, without saving it. The eight examples
+   use simulated data only. They do not place orders or contact external systems.
+3. In **Python · handlers.py**, edit the functions used by the graph. For example,
+   change the large pizza price in `select_pizza_order`. In **Variables**, change
+   `restaurant_name` in the JSON object. A prompt can reference it as
+   `{{ restaurant_name }}`. Each call starts with its own copy of this state.
+   Never enter secrets or real customer data. Code and variables are instance
+   configuration, not encrypted credentials. Tool responses may reach the model.
+4. Choose **Check** to validate syntax and references without executing the
+   code. A successful check does not guarantee that the selected chat model can
+   call tools or that every combination of arguments will work.
+5. Check the instance name and choose **Save to instance**. This changes only
+   the conversation, not voice, models or sharing. It can interrupt calls.
+   Wait for **Ready**, then reconnect to try the new conversation.
+
+**Export YAML** downloads the graph only. Copy your Python and variables
+separately before opening another file or reloading a conflicting draft.
+The editor does not merge drafts. Importing a graph in the editor does not
+load any code from disk. For custom tools, see the [handler format](../development/dashboard.md#pipecat-settings).
+**Edit Pipecat → Import YAML file** still works. To restore the example, clear
+**Flow YAML** there and save. Removing the instance discards its configuration and flow.

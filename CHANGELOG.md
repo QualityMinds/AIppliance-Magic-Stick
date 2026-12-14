@@ -8,6 +8,14 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 
 ## Unreleased
 
+- Load the eight Pipecat demos with their handlers and initial values, check the draft and save all three parts to the selected instance.
+
+- Discover local Ollama speech capabilities and explain missing Pipecat options.
+- Open the current Pipecat conversation in Flows Editor and save directly to that instance, with conflict protection and separate YAML export.
+  One LiteLLM entry can serve chat, transcription and speech with
+  independent permissions for each operation. The feature branch tests a patched KubeAI manager with
+  the stock v0.23.2 chart and CRDs.
+
 - Add optional Pipecat voice instances with SSO, a chat alias, separate LiteLLM transcription and speech model pickers or direct local services, free-text STT language codes, and a local Flows Editor.
 
 - Use the same sharing modes for OpenCode as for other services: select users or

@@ -653,3 +653,30 @@ catalog for the two audio selections and routes them to LiteLLM's
 instance-owned key is scoped to the chat alias and only the audio aliases
 selected through LiteLLM. Direct services use their DNS name in `ai` and
 never receive that key. See [configuration](../user-guide/dashboard.md#local-voice-assistants).
+
+For managed Ollama models the operator checks the owning Model, active
+replicas, source and alias digests, version and native capabilities. It
+does not run inference during discovery. The catalog matches those observations
+to the current activation and Model generations. The tested mapping is Ollama
+0.40.21: `audio` for transcription and `speech` for synthesis. Treat other
+versions as unverified. A model name, `TextGeneration` or audio input alone
+does not establish that the gateway can forward the operation.
+
+Each task also requires a positive KubeAI endpoint contract. See the
+[native gateway candidate and verification procedure](../../magic-cluster/platform/ai/kubeai/speech/README.md).
+The feature branch overrides only the chart's manager image. Its native
+Ollama routes provide this contract; stock KubeAI v0.23.2 does not. No new
+CRD features are submitted. Keep one LiteLLM chat deployment per backend.
+Only advertise `supported_endpoints` shared by all live replicas of the same
+activation and model digest. Read back the target and endpoint metadata
+before publishing. Losing an audio capability leaves chat available.
+
+The key manager stores explicit operation-to-alias grants in authenticated
+key metadata (`magicstick_pipecat_operations`, a JSON string). The callback
+checks the pair and the selected local deployment group. A chat grant
+does not authorize audio, nor does an audio grant authorize chat. Changes
+are blocked until read back, even when the alias set stays unchanged.
+Only matching legacy preview bindings are mapped while rendering the
+instance. Stored selections stay intact for rollback; reselect speech in
+the previous UI for new instances created after the change.
+The instance controller degrades an invalid binding and revokes its key.

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "bc7ff04c5c03343635f3c24a095bca3d33dc18ffa73d27c65e332044536942e7",
+  "deploymentReferencesSha256": "bfcc432d7566e5572480d47674b9d2c72f6cb871e83b2d5fcdc6487ea5bc7d75",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -1932,37 +1932,52 @@
     },
     {
       "file": ".github/workflows/build-dashboard-image.yml",
-      "line": 71,
+      "line": 76,
       "reference": "python-version: '3.13'"
     },
     {
       "file": ".github/workflows/build-dashboard-image.yml",
-      "line": 97,
+      "line": 102,
       "reference": "node-version: \"24\""
     },
     {
       "file": ".github/workflows/build-dashboard-image.yml",
-      "line": 101,
+      "line": 106,
       "reference": "python3 -m pip install pyyaml"
     },
     {
       "file": ".github/workflows/build-dashboard-image.yml",
-      "line": 148,
+      "line": 153,
       "reference": "python3 -m pip install -r dashboard/apps/api/requirements.txt pyyaml"
     },
     {
       "file": ".github/workflows/build-dashboard-image.yml",
-      "line": 179,
+      "line": 184,
       "reference": "org.opencontainers.image.source=https://github.com/QualityMinds/AIppliance-Magic-Stick"
     },
     {
       "file": ".github/workflows/build-dashboard-image.yml",
-      "line": 194,
+      "line": 199,
       "reference": "org.opencontainers.image.source=https://github.com/QualityMinds/AIppliance-Magic-Stick"
     },
     {
       "file": ".github/workflows/build-dashboard-image.yml",
-      "line": 209,
+      "line": 214,
+      "reference": "org.opencontainers.image.source=https://github.com/QualityMinds/AIppliance-Magic-Stick"
+    },
+    {
+      "file": ".github/workflows/build-dashboard-image.yml",
+      "line": 283,
+      "reference": "repository: kubeai-project/kubeai"
+    },
+    {
+      "file": ".github/workflows/build-dashboard-image.yml",
+      "line": 289,
+      "reference": "go-version: '1.26.12'"
+    },
+    {
+      "file": ".github/workflows/build-dashboard-image.yml",
+      "line": 330,
       "reference": "org.opencontainers.image.source=https://github.com/QualityMinds/AIppliance-Magic-Stick"
     },
     {
@@ -2094,6 +2109,11 @@
       "file": ".github/workflows/build-omni-rocm-image.yml",
       "line": 191,
       "reference": "subject-digest: ${{ steps.publish.outputs.digest }}"
+    },
+    {
+      "file": ".github/workflows/build-pipecat-image.yml",
+      "line": 51,
+      "reference": "with: {node-version: \"24\"}"
     },
     {
       "file": ".github/workflows/dashboard-browser-smoke.yml",
@@ -2578,7 +2598,7 @@
     {
       "file": "magic-cluster/apps/dashboard/api-deployment.yaml",
       "line": 35,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-e04ab88e6df90776b322912bc3f7702bdfa39057@sha256:a7b2bf738ef0136c77dcac92c361c07ff9c8d2b4a7af25df9bec3fde42124302"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-eb07b8d32d53a1f8bcdbd4cb3a97e2ad33742b21@sha256:7053e828e2875ec5c27fca9e30ebe677dc9bcea68750d32e04115f4e00e61a20"
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
@@ -2587,18 +2607,18 @@
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
-      "line": 7109,
+      "line": 7150,
       "reference": "raise ValueError(\"Realtime requires a Hugging Face repository: hf://organization/model\")"
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
-      "line": 7146,
+      "line": 7187,
       "reference": "if image:"
     },
     {
       "file": "magic-cluster/apps/dashboard/deployment.yaml",
       "line": 32,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-e04ab88e6df90776b322912bc3f7702bdfa39057@sha256:f43d6eaee2a1e3e558afe8cd7eeb794990e81f57e63264684e7330d0135821c8"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-eb07b8d32d53a1f8bcdbd4cb3a97e2ad33742b21@sha256:faa8af2b5cf019d0c493d721209cda283231055a6ab67422cad97c2839800db1"
     },
     {
       "file": "magic-cluster/apps/dashboard/test_regression_api.py",
@@ -2828,7 +2848,7 @@
     {
       "file": "magic-cluster/apps/instances/pipecat/values.yaml",
       "line": 2,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:pipecat-sha-e04ab88e6df90776b322912bc3f7702bdfa39057@sha256:b4c48725217be43f02a48c8b3592d1f6a5dcebc119d4c57088a5dc49b16c520a"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:pipecat-sha-eb07b8d32d53a1f8bcdbd4cb3a97e2ad33742b21@sha256:7b2072d4e58dec6c72359d2dc3ecaf59417e1ce2a26cd1782c50990bc9c60bdf"
     },
     {
       "file": "magic-cluster/apps/regression/reports.yaml",
@@ -2916,6 +2936,21 @@
       "reference": "version: \"0.23.2\""
     },
     {
+      "file": "magic-cluster/platform/ai/kubeai/base/helmrelease.yaml",
+      "line": 42,
+      "reference": "image:"
+    },
+    {
+      "file": "magic-cluster/platform/ai/kubeai/base/helmrelease.yaml",
+      "line": 43,
+      "reference": "repository: ghcr.io/qualityminds/magicstick-dashboard"
+    },
+    {
+      "file": "magic-cluster/platform/ai/kubeai/base/helmrelease.yaml",
+      "line": 44,
+      "reference": "tag: \"kubeai-speech-sha-87a22af737afad5d0c76e988ad306f5eb37f47c1@sha256:6fc9791803ac0071b188536e096d3432048d9059e0c8afa3a6b605fe25cf9a3d\""
+    },
+    {
       "file": "magic-cluster/platform/ai/kubeai/base/test_vllm_wrapper.py",
       "line": 103,
       "reference": "backport[\"distribution\"] = lambda name, version=version: types.SimpleNamespace(version=version)"
@@ -2929,6 +2964,11 @@
       "file": "magic-cluster/platform/ai/kubeai/base/vllm-wrapper-configmap.yaml",
       "line": 433,
       "reference": "die(f\"Cannot interpret the installed vLLM runtime version: {version!r}\")"
+    },
+    {
+      "file": "magic-cluster/platform/ai/kubeai/speech/Dockerfile",
+      "line": 3,
+      "reference": "FROM gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
     },
     {
       "file": "magic-cluster/platform/ai/openclaw-operator/helmrelease.yaml",
@@ -3292,18 +3332,28 @@
     },
     {
       "file": "magic-cluster/platform/magicstick-operator/controller-configmap.yaml",
-      "line": 3832,
+      "line": 3834,
       "reference": "raise ValueError(\"Realtime requires a Hugging Face repository: hf://organization/model\")"
     },
     {
       "file": "magic-cluster/platform/magicstick-operator/controller-configmap.yaml",
-      "line": 3869,
+      "line": 3871,
       "reference": "if image:"
     },
     {
       "file": "magic-cluster/platform/magicstick-operator/controller-configmap.yaml",
-      "line": 4740,
+      "line": 4800,
       "reference": "if not image:"
+    },
+    {
+      "file": "magic-cluster/platform/magicstick-operator/crds/modelactivations.appliance.magicstick.dev.yaml",
+      "line": 401,
+      "reference": "version: {type: string}"
+    },
+    {
+      "file": "magic-cluster/platform/magicstick-operator/crds/modelactivations.appliance.magicstick.dev.yaml",
+      "line": 402,
+      "reference": "digest: {type: string}"
     },
     {
       "file": "magic-cluster/platform/magicstick-operator/crds/regressionruns.appliance.magicstick.dev.yaml",

@@ -64,7 +64,7 @@ const CreateInstanceDialog = ({open, initialType, editing, applications, models,
       draft.name = editing.name.replace(/^pipecat-/, '');
       draft.role = spec?.access?.role ?? 'user';
       draft.exposure = spec?.access?.exposure ?? 'local';
-      draft.speech = pipecatSpeechDraft(values);
+      draft.speech = pipecatSpeechDraft(values, speechModels);
       return draft;
     }
     const firstAvailable = applications.find((item) => !item.missing.length)?.id ?? '';
@@ -158,11 +158,11 @@ const CreateInstanceDialog = ({open, initialType, editing, applications, models,
                     onChange={event => edit({speech: {...draft.speech, [modelKey]: event.target.value}})}>
                     <option value="">{choices.length ? `Select ${label} model` : `No ${label} models available`}</option>
                     {value && missing && <option value={value} disabled>{value} · unavailable</option>}
-                    {choices.map(alias => <option key={alias} value={alias}>{alias}</option>)}
+                    {choices.map(alias => <option key={alias} value={alias}>{speechModels.labels?.[alias] ?? alias}</option>)}
                   </select></Field>
-                  {(!choices.length || (value && missing)) && <small className="muted" id={`${speechHintId}-${kind}`}>
-                    {choices.length ? 'The saved model is no longer available. Select another model.'
-                      : `Register an ${label} model in LiteLLM or choose Direct service.`}
+                  {(!choices.length || (value && missing) || speechModels.unavailable?.[kind]) && <small className="muted" id={`${speechHintId}-${kind}`}>
+                    {value && missing ? 'The saved model is no longer available. Select another model.'
+                      : speechModels.unavailable?.[kind] ?? `Register an ${label} model in LiteLLM or choose Direct service.`}
                   </small>}
                 </> : <>
                   <Field label={`${label} service`}><input required value={draft.speech[service]} placeholder="service:port"
@@ -179,7 +179,12 @@ const CreateInstanceDialog = ({open, initialType, editing, applications, models,
                     {languageProblem ?? 'Use a language code supported by the selected STT model or service.'}
                   </small>
                 </> : <Field label="Voice"><input required value={draft.speech.voice}
-                  onChange={event => edit({speech: {...draft.speech, voice: event.target.value}})} /></Field>}
+                  list={draft.speech.ttsSource === 'litellm' && speechModels.voices?.[draft.speech.ttsModel]?.length ? `${speechHintId}-voices` : undefined}
+                  onChange={event => edit({speech: {...draft.speech, voice: event.target.value}})} />
+                  <datalist id={`${speechHintId}-voices`}>
+                    {speechModels.voices?.[draft.speech.ttsModel]?.map(voice => <option key={voice} value={voice} />)}
+                  </datalist>
+                </Field>}
               </div>;
             })}
           </div>
@@ -191,7 +196,7 @@ const CreateInstanceDialog = ({open, initialType, editing, applications, models,
           }} /></Field>
           <Field label="Flow YAML"><textarea rows={6} placeholder="Leave empty for the example flow" value={draft.speech.flow}
             onChange={event => edit({speech: {...draft.speech, flow: event.target.value}})} /></Field>
-          <p>Paste YAML from the local Flows Editor. Use prompt nodes and direct transitions only.</p>
+          <p>Import a standalone graph here. Use Flows Editor after creation to add Python handlers and variables.</p>
         </fieldset> : <details className="details-panel form-details"><summary><span><strong>Configure</strong><small>Storage and runtime limits</small></span><span>Show</span></summary><div className="form-grid details-content">
           <Field label="Storage"><input value={storage} onChange={(event) => edit({storage: event.target.value})} /></Field>
           {type === 'paperclip' && <><Field label="Postgres"><input value={postgresStorage} onChange={(event) => edit({postgresStorage: event.target.value})} /></Field><Field label="Parallel Agents"><input type="number" min="1" max="10" value={maxConcurrentAgents} onChange={(event) => edit({maxConcurrentAgents: Number(event.target.value)})} /></Field></>}
@@ -323,6 +328,8 @@ export const ServicesPage = ({session}: {session: Session}) => {
     const workspace = item.type === 'opencode';
     return <article className="service-instance" key={item.name}><div className="service-row"><div><strong>{item.name}</strong><small>{item.value.spec?.targetNamespace ?? 'ai'} · {access}</small></div><div className="actions"><StatusBadge phase={phase} />
       {admin && item.type === 'pipecat' && revision && enabled && <Button variant="ghost" onClick={() => setCreate({open: true, type: item.type, editing: item})}>Edit Pipecat</Button>}
+      {admin && item.type === 'pipecat' && revision && enabled &&
+        <a target="_blank" rel="noopener noreferrer" href={'/?pipecat-flow=' + encodeURIComponent(item.name.replace(/^pipecat-/, ''))}>Flows Editor ↗</a>}
       {credentialsAvailable && mutable && <Button variant="ghost" onClick={async () => { try { const result = await api.instanceCredentials(item.name); setCredentials({title: result.title ?? item.name, entries: result.credentials ?? []}); } catch (reason) { setOperationError(reason); } }}>Credentials</Button>}
       {admin && String(phase).toLowerCase() !== 'removing' && <Button variant="ghost" onClick={() => setSharingTarget(item.name)}>Sharing</Button>}
       {workspace && String(phase).toLowerCase() !== 'removing' && <Button variant="ghost" onClick={() => setToolPermissionsTarget(item.name)}>Tool permissions</Button>}

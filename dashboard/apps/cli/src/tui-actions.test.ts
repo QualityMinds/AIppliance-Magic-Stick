@@ -160,16 +160,16 @@ describe('terminal dashboard actions shared with the browser', () => {
     } finally { await io.close(); }
   });
 
-  it('creates Pipecat with separate LiteLLM audio aliases in the terminal', async () => {
+  it('creates Pipecat with one verified LiteLLM alias for all operations in the terminal', async () => {
     const {runtime, calls} = await liveRuntime();
     const modules = await runtime.api.modules();
     modules.catalogJson!.applications = {pipecat: {displayName: 'Pipecat', requiredModules: ['pipecat']}};
     modules.modules.pipecat = {enabled: true, activationMode: 'moduleactivation', status: {phase: 'Ready'}};
     const models = await runtime.api.models();
-    models.models!.push(
-      {id: 'catalog/stt.v1', type: 'audio_transcription', provider: 'litellm'},
-      {id: 'catalog/tts.v2', type: 'audio_speech', provider: 'litellm'},
-    );
+    Object.assign(models.models!.find(model => model.id === 'demo-chat')!, {
+      provider: 'litellm', speechStatus: {stt: 'ready', tts: 'ready'},
+      supportedEndpoints: ['/v1/chat/completions', '/v1/audio/transcriptions', '/v1/audio/speech'],
+    });
     const io = await started(runtime);
     try {
       await io.key('3');
@@ -180,10 +180,10 @@ describe('terminal dashboard actions shared with the browser', () => {
       await io.click('STT model: < Select STT model >');
       await io.key(' ');
       expect(io.screen()).not.toContain('catalog/tts.v2');
-      await io.click('● catalog/stt.v1');
+      await io.click('● demo-chat');
       await io.click('TTS model: < Select TTS model >');
       await io.key(' ');
-      await io.click('● catalog/tts.v2');
+      await io.click('● demo-chat');
       await io.click('Language *: de');
       await io.key('\x15');
       await io.key('pl');
@@ -191,8 +191,8 @@ describe('terminal dashboard actions shared with the browser', () => {
       await io.key('alloy');
       await io.key('\x13');
       expect(calls.createInstance).toHaveBeenCalledExactlyOnceWith('pipecat', expect.objectContaining({
-        model: 'demo-chat', sttService: 'litellm', sttModel: 'catalog/stt.v1',
-        ttsService: 'litellm', ttsModel: 'catalog/tts.v2', voice: 'alloy', language: 'pl',
+        model: 'demo-chat', sttService: 'litellm', sttModel: 'demo-chat',
+        ttsService: 'litellm', ttsModel: 'demo-chat', voice: 'alloy', language: 'pl',
       }));
     } finally { await io.close(); }
   });

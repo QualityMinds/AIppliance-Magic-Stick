@@ -17,6 +17,8 @@ import {
   type GpuSharingRequest,
   type InstanceAccessState,
   type InstanceSharing,
+  type PipecatFlow,
+  type PipecatProgram,
   type OpenCodeToolPermissionState,
   type OpenCodeToolPermissionUpdate,
   type SharingPrincipal,
@@ -183,6 +185,19 @@ export class MagicStickApi {
   appliance() { return this.request<Appliance>('/api/appliance'); }
   modules() { return this.request<ModulesPayload>('/api/modules'); }
   instances() { return this.request<InstancesPayload>('/api/instances'); }
+  pipecatFlow(name: string) {
+    return this.request<PipecatFlow>(`/api/instances/${encodeURIComponent(name)}/pipecat-flow`);
+  }
+  checkPipecatFlow(name: string, flow: string, expectedRevision: string, program: PipecatProgram) {
+    return this.request<{valid: boolean}>(`/api/instances/${encodeURIComponent(name)}/pipecat-flow/check`, {
+      method: 'POST', body: JSON.stringify({flow, expectedRevision, ...program}),
+    });
+  }
+  savePipecatFlow(name: string, flow: string, expectedRevision: string, program?: PipecatProgram) {
+    return this.request<PipecatFlow>(`/api/instances/${encodeURIComponent(name)}/pipecat-flow`, {
+      method: 'PUT', body: JSON.stringify({flow, expectedRevision, ...program}),
+    });
+  }
   instanceAccess(name: string) { return this.request<InstanceAccessState>(`/api/instances/${encodeURIComponent(name)}/access`); }
   updateInstanceAccess(name: string, sharing: InstanceSharing, expectedRevision: string) {
     return this.request<InstanceAccessState>(`/api/instances/${encodeURIComponent(name)}/access`, {
