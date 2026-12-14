@@ -71,6 +71,31 @@ test('instance editor requires an explicit save and preserves a conflicting draf
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test('only an instance label can open the editor', async ({page}) => {
+  const requests: string[] = [];
+  await page.route('**/api/instances/**', route => {
+    requests.push(route.request().url());
+    return route.abort();
+  });
+  for (const value of ['desk.example.local', '-desk', 'x'.repeat(46)]) {
+    await page.goto(host + '/?pipecat-flow=' + encodeURIComponent(value));
+    await expect(page.getByRole('alert')).toContainText('Open the editor from a Pipecat instance');
+    await expect(page.locator('iframe')).toHaveCount(0);
+    await expect(page.getByRole('link', {name:'Open Pipecat'})).toHaveCount(0);
+  }
+  expect(requests).toEqual([]);
+});
+
+test('the editor and its fallback link use the same Pipecat origin', async ({page}) => {
+  await page.clock.install();
+  await page.route(path, route => route.fulfill({json: {flow:'', revision:'v1'}}));
+  await page.route(editor + '/editor/', route => route.fulfill({contentType:'text/html', body:'Waiting'}));
+  await page.goto(url);
+  await expect(page.locator('iframe')).toHaveAttribute('src', editor + '/editor/');
+  await page.clock.fastForward(13000);
+  await expect(page.getByRole('link', {name:'Open Pipecat'})).toHaveAttribute('href', editor);
+});
+
 test('denied access never mounts the editor', async ({page}) => {
   await page.route(path, route => route.fulfill({status:403, json:{error:'Administrator required'}}));
   await page.goto(url);

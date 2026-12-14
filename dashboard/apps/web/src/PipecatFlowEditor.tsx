@@ -8,6 +8,21 @@ type Draft = {text: string; valid: boolean; changed: boolean};
 // Keep the full editor on its own SSO origin. Only this top-level dashboard
 // and its explicit Save action can mutate the instance. Never forward a token.
 export function PipecatFlowEditor({name}: {name: string}) {
+  if (window !== window.top || !/^[a-z0-9]([-a-z0-9]{0,43}[a-z0-9])?$/.test(name)) {
+    return <p role="alert">Open the editor from a Pipecat instance.</p>;
+  }
+  // Only set a DNS label, never parse the query as a URL or authority.
+  const target = new URL(location.origin);
+  const hostname = name + '.pipecat.' + location.hostname;
+  target.protocol = 'https:';
+  target.hostname = hostname;
+  if (target.protocol !== 'https:' || target.hostname !== hostname) {
+    return <p role="alert">Open the editor from the dashboard hostname.</p>;
+  }
+  return <InstanceEditor key={name} name={name} origin={target.origin} />;
+}
+
+function InstanceEditor({name, origin}: {name: string; origin: string}) {
   const frame = useRef<HTMLIFrameElement>(null);
   const channel = useRef<MessagePort | null>(null);
   const saved = useRef<PipecatFlow | null>(null);
@@ -33,13 +48,8 @@ export function PipecatFlowEditor({name}: {name: string}) {
     } catch { return true; }
   })();
   const canCheck = !!draft?.valid && !invalidVariables && !busy;
-  const origin = `https://${name}.pipecat.${location.host}`;
 
   useEffect(() => {
-    if (window !== window.top || !/^[a-z0-9]([-a-z0-9]{0,43}[a-z0-9])?$/.test(name)) {
-      setError('Open the editor from a Pipecat instance.');
-      return;
-    }
     let active = true;
     api.pipecatFlow('pipecat-' + name).then(state => {
       if (!state?.revision || typeof state.flow !== 'string') throw new Error('Sign in to the dashboard and reload.');
