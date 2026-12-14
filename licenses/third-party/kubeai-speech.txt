@@ -1,16 +1,17 @@
-KubeAI v0.23.2 speech proposal
+KubeAI v0.23.2 speech candidate
 
 SPDX-License-Identifier: Apache-2.0
 Source: https://github.com/kubeai-project/kubeai/tree/1fe298de72c1c8b840c5e903f66aa1f2213fb29a
 Upstream license: https://github.com/kubeai-project/kubeai/blob/1fe298de72c1c8b840c5e903f66aa1f2213fb29a/LICENSE
 Upstream notice in api/k8s/v1/model_types.go: Copyright 2024.
 
-Modification notice: The Magic Stick proposal in
+Modification notice: The Magic Stick patch in
 magic-cluster/platform/ai/kubeai/speech/kubeai-v0.23.2-audio.patch
 changes multipart transcription routing, adds the speech endpoint, extends
 the feature schema and includes proxy tests. The patch incorporates upstream
-source context. It is not applied by the deployment manifests. This notice
-covers upstream-derived portions, not the Magic Stick application as a whole.
+source context. The candidate manager is patched at build time. The chart
+and installed CRDs remain upstream. This notice covers upstream-derived
+portions, not the Magic Stick application as a whole.
 
                                  Apache License
                            Version 2.0, January 2004

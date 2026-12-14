@@ -35,6 +35,11 @@ on:
       - tools/collect_*notices*
   workflow_dispatch:
     inputs:
+      kubeai_speech:
+        description: "Also build and test the patched KubeAI manager (feature branches only)"
+        type: boolean
+        required: false
+        default: false
       skip_tests:
         description: "Build images without test suites for an explicitly requested manual rollout"
         type: boolean
@@ -254,6 +259,87 @@ jobs:
           cache-to: type=gha,mode=max,scope=magicstick-dashboard-api
           provenance: mode=max
           sbom: true
+
+  kubeai-speech:
+    name: KubeAI speech candidate
+    if: github.event_name == 'workflow_dispatch' && inputs.kubeai_speech && !inputs.skip_tests && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      KUBEAI_REF: 1fe298de72c1c8b840c5e903f66aa1f2213fb29a
+      SPEECH_DIR: magic-cluster/platform/ai/kubeai/speech
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check source licensing and report open reviews
+        shell: bash
+        run: python3 tools/license_audit.py --review 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/checkout@v4
+        with:
+          repository: kubeai-project/kubeai
+          ref: ${{ env.KUBEAI_REF }}
+          path: .build/kubeai
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+          cache-dependency-path: .build/kubeai/go.sum
+      - name: Patch and test the original manager sources
+        working-directory: .build/kubeai
+        run: |
+          test "$(git rev-parse HEAD)" = "$KUBEAI_REF"
+          patch="$GITHUB_WORKSPACE/$SPEECH_DIR/kubeai-v0.23.2-audio.patch"
+          git apply --check "$patch"
+          git apply "$patch"
+          go test -mod=readonly ./internal/apiutils ./internal/openaiserver ./internal/modelproxy
+      - name: Cross-compile the manager without the trial allocator
+        working-directory: .build/kubeai
+        run: |
+          out="$GITHUB_WORKSPACE/.build/kubeai-image"
+          mkdir -p "$out/notices" "$out/amd64" "$out/arm64"
+          cp LICENSE "$out/notices/KubeAI-LICENSE"
+          cp "$GITHUB_WORKSPACE"/{LICENSE,LICENSE-RELEASE.json,LICENSING.md,THIRD_PARTY_NOTICES.md,licenses/third-party/kubeai-speech.txt} "$out/notices/"
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -mod=readonly -trimpath -o "$out/$arch/manager" ./cmd
+          done
+          go mod verify
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish only a source-specific candidate
+        id: manager
+        uses: docker/build-push-action@v6
+        with:
+          context: .build/kubeai-image
+          file: ${{ env.SPEECH_DIR }}/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          sbom: true
+          provenance: mode=max
+          tags: ${{ env.IMAGE_NAME }}:kubeai-speech-sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.title=MagicStick KubeAI speech candidate
+            org.opencontainers.image.source=https://github.com/QualityMinds/AIppliance-Magic-Stick
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=0.23.2-speech
+            org.opencontainers.image.licenses=Apache-2.0 AND BUSL-1.1
+            org.kubeai.upstream.revision=${{ env.KUBEAI_REF }}
+      - name: Verify the two published manager entrypoints without network access
+        env:
+          INDEX: ${{ steps.manager.outputs.digest }}
+        run: |
+          for arch in amd64 arm64; do
+            docker run --pull=always --rm --platform "linux/$arch" --network none "$IMAGE_NAME@$INDEX" --help
+          done
+          echo "KubeAI speech candidate: $IMAGE_NAME@$INDEX" >> "$GITHUB_STEP_SUMMARY"
 
   # A separate trusted workflow coordinates Web/API/CLI and runner candidates
   # into a normal reviewed PR. This builder never pushes deployment pins.

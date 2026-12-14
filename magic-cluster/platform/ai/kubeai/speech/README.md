@@ -1,4 +1,4 @@
-# Native KubeAI speech proposal (not a deployment overlay)
+# Native KubeAI speech candidate
 
 The patch targets kubeai-project/kubeai v0.23.2, commit
 `1fe298de72c1c8b840c5e903f66aa1f2213fb29a`. In a clean, disposable checkout
@@ -17,6 +17,23 @@ requires `OPTIONS /openai/v1/audio/{transcriptions,speech}` to return 204 and
 `KubeAI-Audio-Contract: model-preserved-v1` for the respective operation.
 Do not enable a gateway by injecting the header. If upstream adopts another
 contract, requalify the endpoints before updating discovery.
+
+## Feature-branch build and rollback
+
+Dispatch **Build MagicStick dashboard clients** on a feature branch with
+`kubeai_speech=true` and tests enabled. The job checks out that exact
+upstream commit, applies only the patch and builds the regular manager for
+Linux AMD64 and ARM64. It publishes a source-specific
+`kubeai-speech-sha-<commit>` tag, not a moving alias. Pin the verified index
+digest in the KubeAI HelmRelease alongside the three dashboard image pins.
+The chart and installed CRDs remain upstream v0.23.2. Managed Ollama models
+retain their original features; speech availability comes from the operator
+observations and gateway contract, not a new Kubernetes enum.
+
+For a full rollback select the previous software revision. To test gateway
+withdrawal alone in a development branch, remove the manager image override.
+After reconciliation the stock gateway lacks the contract, so the catalog
+must remove generated audio routes without removing the chat alias.
 
 ## Opt-in appliance test, separate from installation
 
@@ -53,7 +70,7 @@ workload settings or recorded speech.
    routes are deleted, the chat response still succeeds and the original
    model Pod UID remains ready. Remove test keys, Pod, policy and secret by UID.
 
-Before changing production pins, require a reviewed gateway release including
+Before production promotion, require a reviewed gateway release including
 compatible CRDs and multi-architecture images. Recheck through the real
 Service, normal operator reconciliation and an authenticated browser session,
 including disconnect/reconnect, instance removal and rollback. A successful

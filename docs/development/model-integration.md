@@ -664,8 +664,9 @@ does not establish that the gateway can forward the operation.
 
 Each task also requires a positive KubeAI endpoint contract. See the
 [native gateway candidate and verification procedure](../../magic-cluster/platform/ai/kubeai/speech/README.md).
-The pinned gateway lacks that contract. No production image is replaced by
-the candidate. Matching replicas get separate LiteLLM deployments per task
+The feature branch overrides only the chart's manager image. Its native
+Ollama routes provide this contract; stock KubeAI v0.23.2 does not. No new
+CRD features are submitted. Matching replicas get separate LiteLLM deployments per task
 in a group keyed by activation UID, digest and task. The gateway still sees
 the original local alias. The LiteLLM callback rejects a managed chat alias
 for audio and prevents cross-task use. Without current evidence the controller

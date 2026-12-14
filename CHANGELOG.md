@@ -10,8 +10,8 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 
 - Discover local Ollama speech capabilities and explain missing Pipecat options.
   The same visible model can serve chat, transcription and speech via separate
-  LiteLLM routes. Local speech requires a compatible KubeAI release; this
-  change does not replace the pinned gateway.
+  LiteLLM routes. The feature branch tests a patched KubeAI manager with
+  the stock v0.23.2 chart and CRDs.
 
 - Add optional Pipecat voice instances with SSO, a chat alias, separate LiteLLM transcription and speech model pickers or direct local services, free-text STT language codes, and a local Flows Editor.
 

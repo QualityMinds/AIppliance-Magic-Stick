@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "f580749f084985aa6abd2f56acb346242a14167f5bc518707d9bfe9a6ad9fa72",
+  "deploymentReferencesSha256": "e32ec4455a475c96e3fd9afdd52b3bbf5b2664907977c675539190da06fb19f5",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -1932,37 +1932,52 @@
     },
     {
       "file": ".github/workflows/build-dashboard-image.yml",
-      "line": 71,
+      "line": 76,
       "reference": "python-version: '3.13'"
     },
     {
       "file": ".github/workflows/build-dashboard-image.yml",
-      "line": 97,
+      "line": 102,
       "reference": "node-version: \"24\""
     },
     {
       "file": ".github/workflows/build-dashboard-image.yml",
-      "line": 101,
+      "line": 106,
       "reference": "python3 -m pip install pyyaml"
     },
     {
       "file": ".github/workflows/build-dashboard-image.yml",
-      "line": 148,
+      "line": 153,
       "reference": "python3 -m pip install -r dashboard/apps/api/requirements.txt pyyaml"
     },
     {
       "file": ".github/workflows/build-dashboard-image.yml",
-      "line": 179,
+      "line": 184,
       "reference": "org.opencontainers.image.source=https://github.com/QualityMinds/AIppliance-Magic-Stick"
     },
     {
       "file": ".github/workflows/build-dashboard-image.yml",
-      "line": 194,
+      "line": 199,
       "reference": "org.opencontainers.image.source=https://github.com/QualityMinds/AIppliance-Magic-Stick"
     },
     {
       "file": ".github/workflows/build-dashboard-image.yml",
-      "line": 209,
+      "line": 214,
+      "reference": "org.opencontainers.image.source=https://github.com/QualityMinds/AIppliance-Magic-Stick"
+    },
+    {
+      "file": ".github/workflows/build-dashboard-image.yml",
+      "line": 283,
+      "reference": "repository: kubeai-project/kubeai"
+    },
+    {
+      "file": ".github/workflows/build-dashboard-image.yml",
+      "line": 289,
+      "reference": "go-version: '1.26.12'"
+    },
+    {
+      "file": ".github/workflows/build-dashboard-image.yml",
+      "line": 330,
       "reference": "org.opencontainers.image.source=https://github.com/QualityMinds/AIppliance-Magic-Stick"
     },
     {
@@ -2929,6 +2944,11 @@
       "file": "magic-cluster/platform/ai/kubeai/base/vllm-wrapper-configmap.yaml",
       "line": 433,
       "reference": "die(f\"Cannot interpret the installed vLLM runtime version: {version!r}\")"
+    },
+    {
+      "file": "magic-cluster/platform/ai/kubeai/speech/Dockerfile",
+      "line": 3,
+      "reference": "FROM gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
     },
     {
       "file": "magic-cluster/platform/ai/openclaw-operator/helmrelease.yaml",
