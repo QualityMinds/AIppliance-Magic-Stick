@@ -336,8 +336,14 @@ jobs:
         env:
           INDEX: ${{ steps.manager.outputs.digest }}
         run: |
+          # Classic Docker cannot store two local platform images at one index digest.
+          index=$(docker buildx imagetools inspect "$IMAGE_NAME@$INDEX" --raw)
           for arch in amd64 arm64; do
-            docker run --pull=always --rm --platform "linux/$arch" --network none "$IMAGE_NAME@$INDEX" --help
+            manifest=$(jq -er --arg arch "$arch" '
+              [.manifests[] | select(.platform.os == "linux" and .platform.architecture == $arch) | .digest]
+              | select(length == 1) | .[0] | select(test("^sha256:[0-9a-f]{64}$"))
+            ' <<< "$index")
+            docker run --pull=always --rm --platform "linux/$arch" --network none "$IMAGE_NAME@$manifest" --help
           done
           echo "KubeAI speech candidate: $IMAGE_NAME@$INDEX" >> "$GITHUB_STEP_SUMMARY"
 
