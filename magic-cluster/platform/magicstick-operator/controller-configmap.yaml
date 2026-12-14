@@ -6363,7 +6363,7 @@ data:
         return access_status
 
 
-    def reconcile_service_key(owner, definition, enabled=True, delete=False, model=None, models=None):
+    def reconcile_service_key(owner, definition, enabled=True, delete=False, model=None, models=None, operations=None):
         configuration = definition.get("litellmKey") or {}
         if configuration is True:
             configuration = {}
@@ -6386,7 +6386,7 @@ data:
                 if error.code != 404:
                     raise
                 request_json("POST", "/api/v1/namespaces", {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": namespace}})
-        return manager.ensure(identity, namespace, name, enabled=enabled, model=model, models=models)
+        return manager.ensure(identity, namespace, name, enabled=enabled, model=model, models=models, operations=operations)
 
 
     class InvalidAppModelContext(ValueError):
@@ -6397,19 +6397,32 @@ data:
         pass
 
 
-    def pipecat_key_models(values, namespace):
-        selections = [("chat", values.get("model"), "chat")]
-        for kind, mode in (("stt", "audio_transcription"), ("tts", "audio_speech")):
-            if values.get(kind + "Service") == "litellm":
-                selections.append((kind.upper(), values.get(kind + "Model"), mode))
-        available = model_catalog_models(namespace)
-        for label, alias, mode in selections:
-            if (not isinstance(alias, str) or alias == "all-proxy-models"
-                    or not re.fullmatch(r"[A-Za-z0-9._:/-]{1,200}", alias)
-                    or not any(isinstance(entry, dict) and entry.get("type") == mode and entry.get("id") == alias
-                               and (mode == "chat" or entry.get("provider") == "litellm") for entry in available)):
+    def pipecat_operations(values, namespace):
+        """Resolve old selections only against the same activation UID and model digest."""
+        catalog = model_catalog_models(namespace)
+        operations = {}
+        for kind, mode, endpoint in (("", "chat", None), ("stt", "audio_transcription", "/v1/audio/transcriptions"),
+                                     ("tts", "audio_speech", "/v1/audio/speech")):
+            if kind and values.get(kind + "Service") != "litellm":
+                continue
+            field = kind + "Model" if kind else "model"
+            alias = values.get(field)
+            matches = []
+            for entry in catalog:
+                if not isinstance(entry, dict) or (kind and entry.get("provider") != "litellm"):
+                    continue
+                multi = (kind and entry.get("type") == "chat" and endpoint in (entry.get("supportedEndpoints") or [])
+                         and (entry.get("speechStatus") or {}).get(kind) == "ready")
+                if entry.get("type") != mode and not multi:
+                    continue
+                if alias and (entry.get("id") == alias or (multi and (entry.get("legacySpeechIds") or {}).get(kind) == alias)):
+                    matches.append(entry.get("id"))
+            if (len(matches) != 1 or not isinstance(matches[0], str) or matches[0] == "all-proxy-models"
+                    or not re.fullmatch(r"[A-Za-z0-9._:/-]{1,200}", matches[0])):
+                label = kind.upper() or "chat"
                 raise InvalidAppModelContext(f"The selected Pipecat {label} model is unavailable. No replacement model is used.")
-        return [alias for _, alias, _ in selections]
+            values[field] = operations[mode] = matches[0]
+        return operations
 
 
     def app_instance_helmrelease(instance, definition, source, suspend=False, litellm_key=None):
@@ -6755,7 +6768,8 @@ data:
         if enabled and spec.get("application") == "opencode":
             key_options["model"] = release["spec"]["values"]["instance"]["values"]["model"]
         if enabled and spec.get("application") == "pipecat":
-            key_options["models"] = pipecat_key_models(release["spec"]["values"]["instance"]["values"], spec.get("targetNamespace") or "ai")
+            operations = pipecat_operations(release["spec"]["values"]["instance"]["values"], spec.get("targetNamespace") or "ai")
+            key_options.update(models=list(dict.fromkeys(operations.values())), operations=operations)
         ensure_app_instance_finalizer(instance)
         # Remove external access even if key revocation must retry during a
         # LiteLLM management outage. Enabling still waits for a registered key.

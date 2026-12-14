@@ -666,9 +666,17 @@ Each task also requires a positive KubeAI endpoint contract. See the
 [native gateway candidate and verification procedure](../../magic-cluster/platform/ai/kubeai/speech/README.md).
 The feature branch overrides only the chart's manager image. Its native
 Ollama routes provide this contract; stock KubeAI v0.23.2 does not. No new
-CRD features are submitted. Matching replicas get separate LiteLLM deployments per task
-in a group keyed by activation UID, digest and task. The gateway still sees
-the original local alias. The LiteLLM callback rejects a managed chat alias
-for audio and prevents cross-task use. Without current evidence the controller
-withdraws generated speech routes, preserving the original chat deployment.
+CRD features are submitted. Keep one LiteLLM chat deployment per backend.
+Only advertise `supported_endpoints` shared by all live replicas of the same
+activation and model digest. Read back the target and endpoint metadata
+before publishing. Losing an audio capability leaves chat available.
+
+The key manager stores explicit operation-to-alias grants in authenticated
+key metadata (`magicstick_pipecat_operations`, a JSON string). The callback
+checks the pair and the selected local deployment group. A chat grant
+does not authorize audio, nor does an audio grant authorize chat. Changes
+are blocked until read back, even when the alias set stays unchanged.
+Only matching legacy preview bindings are mapped while rendering the
+instance. Stored selections stay intact for rollback; reselect speech in
+the previous UI for new instances created after the change.
 The instance controller degrades an invalid binding and revokes its key.

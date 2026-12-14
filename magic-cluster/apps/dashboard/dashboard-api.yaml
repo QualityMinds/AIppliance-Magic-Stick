@@ -3725,10 +3725,21 @@ data:
 
 
     def catalog_model_available(alias, model_type, models):
-        return (isinstance(alias, str) and alias != "all-proxy-models"
-                and re.fullmatch(r"[A-Za-z0-9._:/-]{1,200}", alias)
-                and any(isinstance(entry, dict) and entry.get("type") == model_type and entry.get("id") == alias
-                        and (model_type == "chat" or entry.get("provider") == "litellm") for entry in models))
+        if not isinstance(alias, str) or alias == "all-proxy-models" or not re.fullmatch(r"[A-Za-z0-9._:/-]{1,200}", alias):
+            return False
+        matches = [entry for entry in models if isinstance(entry, dict) and entry.get("id") == alias]
+        if len(matches) != 1:
+            return False
+        entry = matches[0]
+        if model_type == "chat":
+            return entry.get("type") == "chat"
+        if entry.get("provider") != "litellm":
+            return False
+        kind, endpoint = {"audio_transcription": ("stt", "/v1/audio/transcriptions"),
+                          "audio_speech": ("tts", "/v1/audio/speech")}[model_type]
+        return entry.get("type") == model_type or (
+            entry.get("type") == "chat" and (entry.get("speechStatus") or {}).get(kind) == "ready"
+            and endpoint in (entry.get("supportedEndpoints") or []))
 
 
     def catalog_chat_model_available(alias):

@@ -349,4 +349,4 @@ successful inference response. Verify inference with a small request after insta
 
 ## Pipecat
 
-Use [local voice assistants](../user-guide/dashboard.md#local-voice-assistants) to select separate LiteLLM audio aliases or direct speech services, import a flow, and configure access. The browser and `/voice` WebSocket share one SSO route.
+Use [local voice assistants](../user-guide/dashboard.md#local-voice-assistants) to select one verified LiteLLM alias for multiple operations, distinct models or direct speech services, import a flow, and configure access. The browser and `/voice` WebSocket share one SSO route.

@@ -59,6 +59,8 @@ class Fixture(ServiceKeys):
             return {'key':body['key']}
         if path == '/key/update':
             self.keys[body['key']]['blocked'] = body['blocked']
+            if 'metadata' in body and self.failure != 'ignored-grants':
+                self.keys[body['key']]['metadata'] = copy.deepcopy(body['metadata'])
             if 'models' in body and self.failure != 'ignored-model-update':
                 self.keys[body['key']]['models'] = copy.deepcopy(body['models'])
             return copy.deepcopy(self.keys[body['key']])
@@ -95,6 +97,20 @@ class ServiceKeyLifecycleTests(unittest.TestCase):
         self.assertTrue(all(body['key_type'] == 'llm_api' for body in bodies))
         self.assertNotIn('synthetic-admin-credential', json.dumps(self.manager.secrets))
         self.assertNotIn('sk-', json.dumps(first))
+
+    def test_role_change_without_an_alias_change_is_verified_before_unblock(self):
+        def apply(roles):
+            self.manager.ensure(self.owner, 'ai', 'hermes-a-litellm', models=['one'], operations=roles)
+        apply(dict(chat='one', audio_speech='one'))
+        record, = self.manager.keys.values()
+        self.manager.failure = 'ignored-grants'
+        with self.assertRaisesRegex(KeyError, 'not confirmed'):
+            apply(dict(chat='one'))
+        self.assertTrue(record['blocked'])
+        self.manager.failure = ''
+        apply(dict(chat='one'))
+        self.assertFalse(record['blocked'])
+        self.assertEqual(json.loads(record['metadata']['magicstick_pipecat_operations']), {'chat': 'one'})
 
     def test_scoped_app_secret_only_uses_the_selected_model_including_when_rotated(self):
         account = owner("workspace-uid", "opencode-fixture")

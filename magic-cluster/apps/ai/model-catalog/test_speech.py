@@ -27,13 +27,16 @@ class SpeechCatalogTests(unittest.TestCase):
 
     def test_one_alias_three_roles(self):
         desired = self.c["desired_deployments"]()
-        self.assertEqual(len(desired), 3)
+        self.assertEqual(list(desired), ["voice"])
         self.assertEqual({r["litellm_params"]["model"] for r in desired.values()}, {"openai/voice"})
         self.assertEqual({r["litellm_params"]["api_base"] for r in desired.values()}, {self.c["KUBEAI_API_BASE"]})
-        self.assertEqual(len({r["model_name"] for r in desired.values()}), 3)
+        self.assertEqual(desired["voice"]["model_info"]["mode"], "chat")
         self.assertEqual(desired, self.c["desired_deployments"]())
-        self.assertEqual(sorted(r["type"] for r in self.entries()), ["audio_speech", "audio_transcription", "chat"])
-        self.assertEqual(next(r for r in self.entries() if r["type"]=="audio_speech")["voices"], ["example"])
+        entry, = self.entries()
+        self.assertEqual(entry["type"], "chat")
+        self.assertEqual(entry["supportedEndpoints"], ["/v1/chat/completions", "/v1/audio/transcriptions", "/v1/audio/speech"])
+        self.assertEqual(entry["voices"], ["example"])
+        self.assertTrue(entry["legacySpeechIds"]["stt"].startswith("ms-audio-stt-"))
         chat = desired["voice"]
         chat["model_info"]["mode"] = "audio_speech"
         self.assertEqual(self.c["catalog_entry"](chat)["type"], "chat")
@@ -42,9 +45,9 @@ class SpeechCatalogTests(unittest.TestCase):
         for changes in (dict(stt=False, tts=False), dict(version="unknown"), dict(modelGeneration=2),
                         dict(activationUid="old"), dict(modelUid="old"), dict(digest="")):
             with self.subTest(changes=changes), patch.dict(self.speech, changes):
-                self.assertEqual([r["type"] for r in self.entries()], ["chat"])
+                self.assertEqual(self.entries()[0]["supportedEndpoints"], ["/v1/chat/completions"])
         self.c["speech_gateway_support"] = lambda endpoint: endpoint == "speech"
-        self.assertEqual([r["type"] for r in self.entries()], ["audio_speech", "chat"])
+        self.assertEqual(self.entries()[0]["supportedEndpoints"], ["/v1/chat/completions", "/v1/audio/speech"])
         self.assertEqual(self.entries()[-1]["speechStatus"]["stt"], "gateway")
         self.parent["metadata"]["generation"] += 1
         self.assertEqual([r["type"] for r in self.entries()], ["chat"])
@@ -54,7 +57,7 @@ class SpeechCatalogTests(unittest.TestCase):
     def test_foreign_audio_route_not_adopted(self):
         desired = self.c["desired_deployments"]()
         rows = list(desired.values())
-        route = next(row for row in rows if row["model_info"]["mode"] == "audio_speech")
+        route = desired["voice"]
         other = copy.deepcopy(route)
         other["model_info"] = {"id": "foreign", "mode": "audio_speech"}
         self.c["fetch_litellm_models"] = lambda: rows+[other]
@@ -64,6 +67,33 @@ class SpeechCatalogTests(unittest.TestCase):
         self.assertNotIn(route["model_name"], [r["model_name"] for r in result])
         self.assertFalse(any("foreign" in str(call) for call in calls))
         self.assertFalse(any(route["model_info"]["id"] in str(call) for call in calls))
+
+    def test_retire_verified_legacy_routes_but_preserve_foreign_ones(self):
+        chat = self.c["desired_deployments"]()["voice"]
+        identity = chat["model_info"]["magicstick_speech_identity"]
+        group = "ms-audio-stt-" + identity
+        old_id = "ai-appliance-" + group + "-voice"
+        old = copy.deepcopy(chat)
+        old["model_name"] = group
+        old["model_info"].update(id=old_id, magicstick_speech_for="voice", magicstick_speech_owner="a",
+                                 ai_appliance_type="audio_transcription", mode="audio_transcription")
+        foreign = copy.deepcopy(old)
+        foreign["model_info"]["id"] = "foreign"
+        calls = []
+        self.c.update(fetch_litellm_models=lambda: [old, foreign, chat],
+                      litellm_request=lambda *args: calls.append(args))
+        self.assertEqual(self.c["sync_litellm"](), [chat])
+        self.assertEqual([body for _, path, body in calls if path == "/model/delete"], [{"id": old_id}])
+
+    def test_require_readback_and_unanimous_replicas(self):
+        chat = self.c["desired_deployments"]()["voice"]
+        stale = copy.deepcopy(chat)
+        stale["model_info"]["supported_endpoints"] = []
+        self.c.update(fetch_litellm_models=lambda: [stale], litellm_request=lambda *args: None)
+        actual = self.c["sync_litellm"]()[0]
+        self.assertEqual(self.c["catalog_entry"](actual)["supportedEndpoints"], ["/v1/chat/completions"])
+        self.c["consistent_speech"]([chat, stale])
+        self.assertEqual(chat["model_info"]["supported_endpoints"], ["/v1/chat/completions"])
 
     def test_speech_change_does_not_restart_chat_consumers(self):
         def render():

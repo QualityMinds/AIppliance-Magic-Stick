@@ -98,7 +98,7 @@ def main():
     assert settings["sttService"] == settings["ttsService"] == "litellm"
     assert settings["language"] == "de"
     chat, stt, tts = (settings[key] for key in ("model", "sttModel", "ttsModel"))
-    assert len({chat, stt, tts}) == 3
+    assert chat and chat == stt == tts
     client = OpenAI(api_key=os.environ["LITELLM_API_KEY"], base_url=BASE, max_retries=0, timeout=60)
     restricted = OpenAI(api_key=os.environ["TEST_CHAT_ONLY_KEY"], base_url=BASE, max_retries=0, timeout=60)
     for connection in (client, restricted):
@@ -110,12 +110,10 @@ def main():
     sample = downsample(client.audio.speech.create(model=tts, **params).content)
     words = transcribe(client, stt, sample)
     assert "farbe" in words and "banane" in words
-    for target in (chat, tts):
-        with forbidden():
-            restricted.audio.speech.create(model=target, **params)
-    for target in (chat, stt):
-        with forbidden():
-            transcribe(restricted, target, sample)
+    with forbidden():
+        restricted.audio.speech.create(model=chat, **params)
+    with forbidden():
+        transcribe(restricted, chat, sample)
     print("Chat, synthesis, recognition and key isolation passed")
 
     # The shipped application loads its flow from the environment at import time.

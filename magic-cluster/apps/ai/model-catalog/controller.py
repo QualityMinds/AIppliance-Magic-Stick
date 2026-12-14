@@ -535,7 +535,8 @@ def replicated_deployment(model, parents):
     return deployment
 
 
-SPEECH_MODES = {"stt": ("audio_transcription", "transcriptions"), "tts": ("audio_speech", "speech")}
+CHAT_ENDPOINT = "/v1/chat/completions"
+SPEECH_ENDPOINTS = {"stt": "/v1/audio/transcriptions", "tts": "/v1/audio/speech"}
 
 
 def speech_gateway_support(endpoint):
@@ -549,7 +550,7 @@ def speech_gateway_support(endpoint):
         return False
 
 
-def speech_routes(model, parent, chat, supported):
+def add_speech_endpoints(model, parent, chat, supported):
     meta, pm = model.get("metadata") or {}, parent.get("metadata") or {}
     labels = meta.get("labels") or {}
     status = parent.get("status") or {}
@@ -560,85 +561,117 @@ def speech_routes(model, parent, chat, supported):
             or labels.get("app.kubernetes.io/managed-by") != "magicstick-operator"
             or model.get("spec", {}).get("engine") != "OLlama"
             or chat["model_info"]["ai_appliance_type"] != "chat"):
-        return []
+        return
     evidence = status.get("speech") or {}
     if chat["model_info"].get("magicstick_replica_parent"):
         evidence = next((row.get("speech") or {} for row in (status.get("replication") or {}).get("instances", [])
                          if row.get("modelUid") == meta["uid"] and row.get("phase") == "Ready"), {})
     info = chat["model_info"]
-    # LiteLLM's shared cost metadata may infer the last audio mode for this
-    # upstream model. Preserve this deployment's explicit chat contract.
-    info["mode"] = "chat"
+    # Explicit empty values withdraw old capabilities on a LiteLLM PATCH.
+    info.update(mode="chat", supported_endpoints=[CHAT_ENDPOINT],
+                magicstick_speech_identity="", magicstick_voices=[])
     info["ai_appliance_unknown_capabilities"].sort()
     state = info["magicstick_speech_status"] = {"stt": "pending", "tts": "pending"}
     if (not pm.get("generation") or status.get("observedGeneration") != pm["generation"]
             or evidence.get("activationUid") != pm["uid"] or evidence.get("modelUid") != meta["uid"]
             or not meta.get("generation") or evidence.get("modelGeneration") != meta["generation"]
             or not re.fullmatch(r"(sha256:)?[0-9a-f]{64}", str(evidence.get("digest")))):
-        return []
-    name = chat["model_name"]
-    identity = hashlib.sha256((pm["uid"] + ":" + evidence["digest"]).encode()).hexdigest()[:24]
-    routes = []
-    for kind, (mode, endpoint) in SPEECH_MODES.items():
+        return
+    info["magicstick_speech_identity"] = hashlib.sha256(
+        (pm["uid"] + ":" + evidence["digest"]).encode()).hexdigest()[:24]
+    for kind, endpoint in SPEECH_ENDPOINTS.items():
         if evidence.get(kind) is not True:
             state[kind] = "unsupported"
-            continue
-        if evidence.get("version") != "0.40.21":
+        elif evidence.get("version") != "0.40.21":
             state[kind] = "unverified"
+        else:
+            if kind not in supported:
+                supported[kind] = speech_gateway_support(endpoint.rsplit("/", 1)[1])
+            state[kind] = "ready" if supported[kind] else "gateway"
+            if supported[kind]:
+                info["supported_endpoints"].append(endpoint)
+                if kind == "tts":
+                    info["magicstick_voices"] = evidence.get("voices") or []
+
+
+def withdraw_speech(info, kind):
+    if info["magicstick_speech_status"].get(kind) == "ready":
+        info["magicstick_speech_status"][kind] = "registering"
+    info["supported_endpoints"] = [p for p in info["supported_endpoints"] if p != SPEECH_ENDPOINTS[kind]]
+    if kind == "tts":
+        info["magicstick_voices"] = []
+
+
+def consistent_speech(deployments):
+    """Any deployment in a group can receive the request. Advertise only their intersection."""
+    for row in deployments:
+        info = row["model_info"]
+        if "magicstick_speech_status" not in info:
             continue
-        if kind not in supported:
-            supported[kind] = speech_gateway_support(endpoint)
-        if not supported[kind]:
-            state[kind] = "gateway"
-            continue
-        state[kind] = "registering"
-        group = "ms-audio-" + kind + "-" + identity
-        audio_info = {"id": safe_id("ai-appliance-" + group, meta["name"]),
-                      "ai_appliance_managed": True, "ai_appliance_source": "kubeai",
-                      "source": "kubeai", "order": 0, "ai_appliance_type": mode, "mode": mode,
-                      "magicstick_speech_for": name, "magicstick_speech_owner": pm["uid"],
-                      "ai_appliance_unknown_capabilities": []}
-        if kind == "tts":
-            audio_info["magicstick_voices"] = evidence.get("voices") or []
-        routes.append({"model_name": group, "model_info": audio_info,
-                       "litellm_params": dict(chat["litellm_params"])})
-    return routes
+        peers = [d["model_info"] for d in deployments if d["model_name"] == row["model_name"]]
+        for kind, endpoint in SPEECH_ENDPOINTS.items():
+            if any(peer.get("magicstick_speech_identity") != info["magicstick_speech_identity"]
+                   or endpoint not in (peer.get("supported_endpoints") or [])
+                   or (kind == "tts" and peer.get("magicstick_voices") != info["magicstick_voices"])
+                   for peer in peers):
+                withdraw_speech(info, kind)
 
 
-def speech_route_owned(row, desired):
-    info, wanted = row.get("model_info") or {}, desired["model_info"]
-    return (is_managed(row) and not info.get("magicstick_mesh_owner")
-            and info.get("magicstick_speech_owner") == wanted["magicstick_speech_owner"]
-            and info.get("magicstick_speech_for") == wanted["magicstick_speech_for"]
-            and row.get("model_name") == desired["model_name"]
-            and deployment_id(row) == deployment_id(desired))
+def legacy_speech_owned(row):
+    """Only retire the previous controller's explicitly managed, deterministic routes."""
+    info = row.get("model_info") or {}
+    name = row.get("model_name") or ""
+    params = row.get("litellm_params") or {}
+    upstream = params.get("model") or ""
+    match = re.fullmatch(r"ms-audio-(stt|tts)-[0-9a-f]{24}", name)
+    return bool(match and is_managed(row) and info.get("source") == info.get("ai_appliance_source") == "kubeai"
+                and info.get("magicstick_speech_for") and info.get("magicstick_speech_owner")
+                and not info.get("magicstick_mesh_owner") and upstream.startswith("openai/")
+                and params.get("api_base") == KUBEAI_API_BASE
+                and info.get("ai_appliance_type") == ("audio_transcription" if match[1] == "stt" else "audio_speech")
+                and deployment_id(row) == safe_id("ai-appliance-" + name, upstream.removeprefix("openai/")))
 
 
-def verified_speech_groups(desired, actual, *, registering=False):
-    """Filter entire conflicting groups; do not adopt, update or publish a foreign route."""
-    expected = {deployment_id(d): d for d in desired.values() if d["model_info"].get("magicstick_speech_for")}
+def speech_conflicts(desired, actual):
+    expected = {deployment_id(d): d for d in desired.values() if "magicstick_speech_status" in d["model_info"]}
+    groups = {d["model_name"] for d in expected.values()}
     blocked = set()
-    if not expected:
-        return blocked
-    for target in expected.values():
-        group = target["model_name"]
-        if any(d["model_name"] == group and deployment_id(d) not in expected for d in desired.values()):
-            blocked.add(group)
-        for row in actual:
-            identifier = deployment_id(row)
-            if row.get("model_name") != group and identifier != deployment_id(target):
-                continue
-            spec = expected.get(identifier)
-            if not spec or spec["model_name"] != group or not speech_route_owned(row, spec):
-                blocked.add(group)
-            elif not registering:
-                params = row.get("litellm_params") or {}
-                if (row["model_info"].get("mode") != spec["model_info"]["mode"]
-                        or any(params.get(k) != spec["litellm_params"][k] for k in ("model", "api_base"))):
-                    blocked.add(group)
-        if not registering and not any(deployment_id(r) == deployment_id(target) for r in actual):
-            blocked.add(group)
+    for row in actual:
+        name, info = row.get("model_name"), row.get("model_info") or {}
+        target = expected.get(deployment_id(row))
+        if not target and name not in groups:
+            continue
+        if not (target and target["model_name"] == name and is_managed(row)
+                and info.get("ai_appliance_source") == "kubeai" and not info.get("magicstick_mesh_owner")
+                and not info.get("magicstick_speech_for")):
+            if target:
+                blocked.add(target["model_name"])
+            if name in groups:
+                blocked.add(name)
     return blocked
+
+
+def verified_speech(rows, desired):
+    """Read back every deployment. Retain chat even if the gateway has stale endpoint metadata."""
+    for name in {d["model_name"] for d in desired.values() if "magicstick_speech_status" in d["model_info"]}:
+        group = [r for r in rows if r.get("model_name") == name]
+        targets = {deployment_id(d): d for d in desired.values() if d["model_name"] == name}
+        confirmed = len(group) == len(targets) and {deployment_id(r) for r in group} == set(targets)
+        for row in group:
+            target = targets.get(deployment_id(row))
+            if not target or any(row["model_info"].get(field) != target["model_info"].get(field)
+                                 for field in ("mode", "ai_appliance_type", "magicstick_speech_identity",
+                                               "magicstick_speech_status", "magicstick_voices", "supported_endpoints")):
+                confirmed = False
+            if not target or any((row.get("litellm_params") or {}).get(k) != target["litellm_params"][k]
+                                 for k in ("model", "api_base")):
+                confirmed = False
+        if not confirmed:
+            for row in group:
+                row["model_info"] = dict(row["model_info"], supported_endpoints=[CHAT_ENDPOINT],
+                                         magicstick_speech_status={"stt": "registering", "tts": "registering"},
+                                         magicstick_speech_identity="", magicstick_voices=[])
+    return rows
 
 
 def desired_deployments():
@@ -661,14 +694,14 @@ def desired_deployments():
             if deployment:
                 deployments.append(deployment)
                 parent = parents[deployment["model_name"]]
-                deployments.extend(speech_routes(model, parent, deployment, supported))
+                add_speech_endpoints(model, parent, deployment, supported)
             continue  # Never leak internal replica names as public models.
         if parents.get(name, {}).get("spec", {}).get("local", {}).get("gpuDeployment") == "replicated":
             continue  # Retiring legacy single/split runtime.
         if name and kubeai_ready_replicas(model) > 0:
             chat = kubeai_deployment(model)
             deployments.append(chat)
-            deployments.extend(speech_routes(model, parent, chat, supported))
+            add_speech_endpoints(model, parent, chat, supported)
     for item in read_external_models():
         if item.get("enabled", True) is False:
             continue
@@ -689,16 +722,8 @@ def desired_deployments():
         deployment = direct_runtime_deployment(activation)
         if deployment:
             deployments.append(deployment)
-    # KubeAI replicas sharing one logical name must agree about the task
-    # and digest. Never randomly mix a different modality or a remote target.
-    for route in list(deployments):
-        parent = route["model_info"].get("magicstick_speech_for")
-        if parent and (sum(d["model_name"] == parent for d in deployments)
-                       != sum(d["model_name"] == route["model_name"] and
-                              d["model_info"].get("magicstick_speech_for") == parent for d in deployments)):
-            deployments.remove(route)
+    consistent_speech(deployments)
     return {("replica:" + deployment_id(d) if d["model_info"].get("magicstick_replica_parent")
-             else "speech:" + deployment_id(d) if d["model_info"].get("magicstick_speech_for")
              else d["model_name"]): d for d in deployments}
 
 
@@ -719,7 +744,7 @@ def is_managed(model):
 def sync_litellm():
     desired = desired_deployments()
     existing = fetch_litellm_models()
-    blocked = verified_speech_groups(desired, existing, registering=True)
+    blocked = speech_conflicts(desired, existing)
     existing_by_name = {model.get("model_name"): model for model in existing
                         if model.get("model_name") and not (model.get("model_info") or {}).get("magicstick_mesh_owner")
                         and not (model.get("model_info") or {}).get("magicstick_replica_parent")
@@ -729,7 +754,7 @@ def sync_litellm():
 
     for deployment in desired.values():
         name = deployment["model_name"]
-        speech = deployment["model_info"].get("magicstick_speech_for")
+        speech = "magicstick_speech_status" in deployment["model_info"]
         if name in blocked:
             continue
         replica = bool(deployment["model_info"].get("magicstick_replica_parent"))
@@ -770,6 +795,8 @@ def sync_litellm():
         if (deployment_id(model) in retained or not is_managed(model) or name in blocked
                 or (model.get("model_info") or {}).get("magicstick_mesh_owner")):
             continue
+        if ((model.get("model_info") or {}).get("magicstick_speech_for") or str(name).startswith("ms-audio-")) and not legacy_speech_owned(model):
+            continue
         model_id = deployment_id(model)
         if not model_id:
             log("skipping managed model without id: " + str(name))
@@ -778,10 +805,10 @@ def sync_litellm():
         log("deleted LiteLLM model " + name)
 
     observed = fetch_litellm_models()
-    blocked.update(verified_speech_groups(desired, observed))
-    return [row for row in observed if row.get("model_name") not in blocked and
-            (not (row.get("model_info") or {}).get("magicstick_speech_for")
-             or deployment_id(row) in retained)]
+    blocked.update(speech_conflicts(desired, observed))
+    return verified_speech([row for row in observed if row.get("model_name") not in blocked
+                            and not (row.get("model_info") or {}).get("magicstick_speech_for")
+                            and not str(row.get("model_name")).startswith("ms-audio-")], desired)
 
 
 def first_positive(mapping, keys):
@@ -821,12 +848,18 @@ def catalog_entry(model):
         entry["contextWindow"] = context_window
     if max_output_tokens:
         entry["maxOutputTokens"] = max_output_tokens
-    if is_managed(model) and info.get("source") == "kubeai":
-        if info.get("magicstick_speech_for"):
-            entry["speechFor"] = info["magicstick_speech_for"]
-            entry["voices"] = info.get("magicstick_voices") or []
-        elif info.get("magicstick_speech_status"):
-            entry["speechStatus"] = info["magicstick_speech_status"]
+    if (is_managed(model) and info.get("source") == "kubeai" and model_type == "chat"
+            and info.get("magicstick_speech_status")):
+        entry["speechStatus"] = info["magicstick_speech_status"]
+        entry["supportedEndpoints"] = [CHAT_ENDPOINT]
+        identity = info.get("magicstick_speech_identity") or ""
+        for kind, endpoint in SPEECH_ENDPOINTS.items():
+            if (info.get("mode") == "chat" and re.fullmatch(r"[a-f0-9]{24}", identity)
+                    and entry["speechStatus"].get(kind) == "ready" and endpoint in (info.get("supported_endpoints") or [])):
+                entry["supportedEndpoints"].append(endpoint)
+                entry.setdefault("legacySpeechIds", {})[kind] = "ms-audio-" + kind + "-" + identity
+                if kind == "tts":
+                    entry["voices"] = info.get("magicstick_voices") or []
     unknown = info.get("ai_appliance_unknown_capabilities") or []
     known = {key: info[field] for key, field in CAPABILITY_FIELDS.items()
              if key not in unknown and type(info.get(field)) is bool}
@@ -988,8 +1021,8 @@ def build_catalog(litellm_models):
     catalog_hash = hashlib.sha256(json.dumps(hash_input, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
     # Publishing or withdrawing a speech binding must not restart chat consumers.
-    consumers = [{k: v for k, v in model.items() if k != "speechStatus"}
-                 for model in models if not model.get("speechFor")]
+    audio_fields = {"speechStatus", "supportedEndpoints", "legacySpeechIds", "voices"}
+    consumers = [{k: v for k, v in model.items() if k not in audio_fields} for model in models]
     consumer_hash = hashlib.sha256(json.dumps(dict(hash_input, models=consumers), sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
     openclaw_models = [openclaw_model(model) for model in chat_models]

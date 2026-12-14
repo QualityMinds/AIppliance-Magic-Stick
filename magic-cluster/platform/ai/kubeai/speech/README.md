@@ -33,7 +33,7 @@ observations and gateway contract, not a new Kubernetes enum.
 For a full rollback select the previous software revision. To test gateway
 withdrawal alone in a development branch, remove the manager image override.
 After reconciliation the stock gateway lacks the contract, so the catalog
-must remove generated audio routes without removing the chat alias.
+must withdraw both audio endpoints without removing the chat alias.
 
 ## Opt-in appliance test, separate from installation
 
@@ -58,16 +58,16 @@ workload settings or recorded speech.
    a test snapshot of the activation, a new empty LiteLLM database on
    loopback and the normal LiteLLM callback. Point the test catalog to
    `http://127.0.0.1:18080/openai/v1`. Reconcile twice; verify one chat
-   deployment and one per supported task, with stable IDs.
-3. Issue a disposable key for just the three resolved IDs and a chat-only
-   control key. Use the Pipecat image and `verify_voice.py` with local
+   deployment, one ID and all supported endpoints.
+3. Issue a disposable key with all three operation grants mapped to one ID
+   and a chat-only control key for that same ID. Use the Pipecat image and `verify_voice.py` with local
    LiteLLM on port 4000, the application directory on the Python import
    path and the instance settings in `SETTINGS`. Supply the two keys
    through temporary secret references `LITELLM_API_KEY` and
    `TEST_CHAT_ONLY_KEY`. This is a German synthetic conversation fixture,
    not a generic model score. Never print keys or save speech.
 4. Withdraw the speech observation from the snapshot. Verify both audio
-   routes are deleted, the chat response still succeeds and the original
+   endpoints are unavailable, the chat response still succeeds and the original
    model Pod UID remains ready. Remove test keys, Pod, policy and secret by UID.
 
 Before production promotion, require a reviewed gateway release including

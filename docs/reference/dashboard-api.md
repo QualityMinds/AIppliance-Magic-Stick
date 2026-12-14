@@ -646,10 +646,12 @@ runtime Secrets, or optional external overlays.
 Admin-only `POST /api/instances/pipecat` accepts `name`, `model` (chat alias),
 `sttService`, `sttModel`, `language`, `ttsService`, `voice`, `ttsModel` and
 `flow` (YAML up to 16 KiB). Set either service field to `litellm` to choose
-an exact catalog alias with mode `audio_transcription` for STT or
-`audio_speech` for TTS. The model is required for either LiteLLM-backed field.
-Use the corresponding model's `id`, not its optional `speechFor` display
-alias. The latter can be the same for all three fields while the IDs differ.
+the exact catalog `id`. A managed chat model can supply all three fields:
+use the same ID in `model`, `sttModel` and `ttsModel` when the catalog confirms
+both speech operations. STT requires `/v1/audio/transcriptions` and TTS requires
+`/v1/audio/speech` in `supportedEndpoints` with the corresponding status
+`ready`. Dedicated LiteLLM aliases with mode `audio_transcription` or
+`audio_speech` remain valid. Either LiteLLM-backed field requires a model.
 Otherwise use a direct `service:port` in `ai`; only direct TTS permits an
 omitted or blank model (default `tts-1`). The two sources are independent.
 The required `language` is an STT code, not a catalog choice. It starts with

@@ -76,30 +76,66 @@ def start_metrics_server():
 
 SPEECH_CALLS = {"aspeech": "audio_speech", "speech": "audio_speech",
                 "atranscription": "audio_transcription", "transcription": "audio_transcription"}
+SPEECH_ENDPOINTS = {"audio_transcription": ("stt", "/v1/audio/transcriptions"),
+                    "audio_speech": ("tts", "/v1/audio/speech")}
 
 
-def enforce_speech_mode(data, call_type, deployments):
-    """Use only the server's registered metadata, never a request's model_info."""
-    alias = data.get("model")
+def enforce_operation(data, call_type, metadata):
+    """Treat the authenticated key's grants as a relation, not aliases x operations."""
+    name = data.get("model")
+    if str(name).startswith(("ms-audio-", "ai-appliance-ms-audio-")):
+        raise HTTPException(status_code=403, detail="Retired audio route.")
     mode = SPEECH_CALLS.get(call_type)
-    reserved = str(alias).startswith(("ms-audio-", "ai-appliance-ms-audio-"))
-    verified = False
-    for row in deployments:
-        if alias != row.get("model_name") and alias != (row.get("model_info") or {}).get("id"):
-            continue
-        info = row.get("model_info") or {}
-        if info.get("ai_appliance_source") != "kubeai" or info.get("ai_appliance_managed") is not True:
-            if reserved:
-                raise HTTPException(status_code=403, detail="Invalid audio deployment.")
-            continue
-        if mode or reserved or info.get("magicstick_speech_for"):
-            if not mode or mode != info.get("ai_appliance_type") or not info.get("magicstick_speech_for"):
-                raise HTTPException(status_code=403, detail="Choose a registered route for this speech operation.")
-            for key in ("api_base", "base_url", "api_key", "fallbacks", "model_list", "deployment_id"):
-                data.pop(key, None)
-            verified = True
-    if reserved and not verified:
+    scoped = "magicstick_pipecat_operations" in metadata
+    if scoped:
+        operation = "chat" if call_type in ("completion", "acompletion") else mode
+        try:
+            grants = json.loads(metadata["magicstick_pipecat_operations"])
+        except (ValueError, TypeError):
+            grants = None
+        if not (operation and name and isinstance(grants, dict) and grants.get(operation) == name):
+            raise HTTPException(status_code=403, detail="Operation is not enabled for this model.")
+        for bag in (data, data.get("extra_body")):
+            if isinstance(bag, dict):
+                for key in ("api_base", "base_url", "api_key", "fallbacks", "model_list", "deployment_id",
+                            "custom_llm_provider", "model_info", "allowed_model_region", "mock_response"):
+                    bag.pop(key, None)
+        if isinstance(data.get("extra_body"), dict):
+            data["extra_body"].pop("model", None)
+    if not mode:
+        return
+    from litellm.proxy.proxy_server import llm_router
+    if llm_router is None:
+        raise HTTPException(status_code=503, detail="Audio routing is not ready.")
+    rows = [r for r in llm_router.model_list
+            if name in (r.get("model_name"), (r.get("model_info") or {}).get("id"))]
+    if not name or not rows:
         raise HTTPException(status_code=403, detail="Audio route is not registered.")
+    kind, endpoint = SPEECH_ENDPOINTS[mode]
+    local = [r for r in rows if (r.get("model_info") or {}).get("ai_appliance_source") == "kubeai"]
+    if not local:
+        # Keep dedicated, independently administered speech providers usable.
+        if scoped and any((r.get("model_info") or {}).get("mode") != mode for r in rows):
+            raise HTTPException(status_code=403, detail="Mismatched audio route.")
+        return
+    if not scoped or len(local) != len(rows):
+        raise HTTPException(status_code=403, detail="An explicit audio grant is required.")
+    identities = set()
+    for row in local:
+        info = row["model_info"]
+        params = row.get("litellm_params") or {}
+        target = info.get("magicstick_replica_model") or name
+        if not (row.get("model_name") == name and info.get("ai_appliance_managed") is True
+                and info.get("ai_appliance_type") == info.get("mode") == "chat"
+                and info.get("magicstick_speech_identity")
+                and (info.get("magicstick_speech_status") or {}).get(kind) == "ready"
+                and endpoint in (info.get("supported_endpoints") or [])
+                and params.get("api_base") == "http://kubeai.ai.svc.cluster.local/openai/v1"
+                and params.get("model") == "openai/" + target):
+            raise HTTPException(status_code=403, detail="Unverified local speech endpoint.")
+        identities.add(info["magicstick_speech_identity"])
+    if len(identities) != 1:
+        raise HTTPException(status_code=403, detail="Ambiguous local speech endpoint.")
 
 
 class MeshQoS(CustomLogger):
@@ -114,13 +150,10 @@ class MeshQoS(CustomLogger):
         extra = data.get("extra_body")
         if isinstance(extra, dict):
             extra.pop("priority", None)
-        remote = (getattr(user_api_key_dict, "metadata", None) or {}).get("magicstick_traffic_class") == "MESH_REMOTE"
+        metadata = getattr(user_api_key_dict, "metadata", None) or {}
+        remote = metadata.get("magicstick_traffic_class") == "MESH_REMOTE"
         model = str(data.get("model", ""))
-        if call_type in SPEECH_CALLS or model.startswith(("ms-audio-", "ai-appliance-ms-audio-")):
-            from litellm.proxy.proxy_server import llm_router
-            if llm_router is None:
-                raise HTTPException(status_code=503, detail="Audio routing is not ready.")
-            enforce_speech_mode(data, call_type, llm_router.model_list)
+        enforce_operation(data, call_type, metadata)
         if model.startswith("share/") != remote:
             raise HTTPException(status_code=403, detail="This key cannot use the requested model namespace.")
         if model.startswith(("local/", "mesh/", "share/")):

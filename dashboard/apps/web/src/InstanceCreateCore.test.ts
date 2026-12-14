@@ -100,6 +100,21 @@ it('keeps speech choices scoped to the Pipecat instance and requires SSO', () =>
   expect(instanceCreatePayload(switchInstanceDraftApplication({...draft, speech}, 'hermes', 'chat'), '')).not.toHaveProperty('voice');
 });
 
+it('uses one verified alias and resolves legacy selections only for LiteLLM', () => {
+  const options = pipecatSpeechOptions([
+    {type: 'chat', id: 'one', provider: 'litellm', speechStatus: {stt: 'ready', tts: 'ready'},
+      supportedEndpoints: ['/v1/audio/speech', '/v1/audio/transcriptions'], voices: ['voice'],
+      legacySpeechIds: {stt: 'ms-audio-stt-old', tts: 'ms-audio-tts-old'}},
+    {type: 'chat', id: 'unknown', provider: 'litellm', supportedEndpoints: ['/v1/audio/speech']},
+  ]);
+  expect(options.stt).toEqual(['one']);
+  expect(options.tts).toEqual(['one']);
+  expect(options.voices?.one).toEqual(['voice']);
+  expect(pipecatSpeechDraft({sttService: 'litellm', sttModel: 'ms-audio-stt-old',
+    ttsService: 'svc:9000', ttsModel: 'ms-audio-tts-old'}, options))
+    .toMatchObject({sttModel: 'one', ttsModel: 'ms-audio-tts-old'});
+});
+
 it('selects only known LiteLLM audio aliases and never sends hidden direct-service values', () => {
   const local = pipecatSpeechOptions([
     {type: 'chat', id: 'local', provider: 'litellm', speechStatus: {stt: 'gateway', tts: 'registering'}},

@@ -64,7 +64,7 @@ const CreateInstanceDialog = ({open, initialType, editing, applications, models,
       draft.name = editing.name.replace(/^pipecat-/, '');
       draft.role = spec?.access?.role ?? 'user';
       draft.exposure = spec?.access?.exposure ?? 'local';
-      draft.speech = pipecatSpeechDraft(values);
+      draft.speech = pipecatSpeechDraft(values, speechModels);
       return draft;
     }
     const firstAvailable = applications.find((item) => !item.missing.length)?.id ?? '';

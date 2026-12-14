@@ -188,8 +188,10 @@ or select users and groups. SSO is required for every session.
 
 Under **Speech models**, choose an **STT model** for transcription and a
 **TTS model** for speech. With **LiteLLM** selected, each list shows only
-registered aliases for that operation. One local model may appear under the
-same name for chat, STT and TTS. This does not load three copies. You can
+registered aliases for that operation. For a compatible local model, select
+the same alias in all three fields. This uses one LiteLLM entry. Existing
+selections from the previous speech preview resolve to that alias only
+for the same installation and model digest. You can
 also select different models or use **Direct service (advanced)** per task.
 
 Ready for chat does not mean ready for speech. The dialog explains whether

@@ -63,7 +63,8 @@ class HelmAppInstanceTests(unittest.TestCase):
     def test_pipecat_scope_only_grants_registered_aliases_of_the_selected_type(self):
         catalog = [{"type": "chat", "id": "chat"}, {"type": "audio_transcription", "id": "stt", "provider": "litellm"},
                    {"type": "audio_speech", "id": "tts", "provider": "litellm"}]
-        scoped = self.controller["pipecat_key_models"]
+        def scoped(values, namespace):
+            return list(self.controller["pipecat_operations"](values, namespace).values())
         with patch.dict(self.controller, model_catalog_models=lambda namespace: catalog):
             self.assertEqual(scoped({"model": "chat", "sttService": "direct:8000", "sttModel": "other"}, "ai"), ["chat"])
             self.assertEqual(scoped({"model": "chat", "sttService": "litellm", "sttModel": "stt",
@@ -71,6 +72,21 @@ class HelmAppInstanceTests(unittest.TestCase):
             for value in ("stt", "", "missing", "all-proxy-models"):
                 with self.subTest(value=value), self.assertRaisesRegex(self.controller["InvalidAppModelContext"], "Pipecat TTS"):
                     scoped({"model": "chat", "ttsService": "litellm", "ttsModel": value}, "ai")
+
+    def test_pipecat_maps_only_proven_legacy_bindings_and_keeps_mixed_chat(self):
+        catalog = [{"type": "chat", "id": "qwen"}, {"type": "chat", "id": "lfm", "provider": "litellm",
+                    "supportedEndpoints": ["/v1/audio/transcriptions", "/v1/audio/speech"],
+                    "speechStatus": {"stt": "ready", "tts": "ready"},
+                    "legacySpeechIds": {"stt": "old-stt", "tts": "old-tts"}}]
+        values = dict(model="qwen", sttService="litellm", sttModel="old-stt", ttsService="litellm", ttsModel="old-tts")
+        scoped = self.controller["pipecat_operations"]
+        with patch.dict(self.controller, model_catalog_models=lambda _: catalog):
+            self.assertEqual(scoped(values, "ai"), {"chat": "qwen", "audio_transcription": "lfm", "audio_speech": "lfm"})
+            self.assertEqual((values["model"], values["sttModel"], values["ttsModel"]), ("qwen", "lfm", "lfm"))
+            self.assertEqual(set(scoped(dict(values, model="lfm"), "ai").values()), {"lfm"})
+            for bad in ["old-stt", "old-model-tts", "qwen"]:
+                with self.assertRaises(self.controller["InvalidAppModelContext"]):
+                    scoped(dict(values, ttsModel=bad), "ai")
 
     def test_pipecat_reconciliation_scopes_the_key_and_fences_a_removed_alias(self):
         instance = {"metadata": {"name": "pipecat-desk", "uid": "fixture-pipecat", "generation": 2},
@@ -98,7 +114,8 @@ class HelmAppInstanceTests(unittest.TestCase):
             self.assertEqual(reconcile(instance, {}, app_catalog, {})[0], "Reconciling")
             catalog.pop()
             self.assertEqual(reconcile(instance, {}, app_catalog, {})[0], "Degraded")
-        self.assertEqual(keys, [{"enabled": True, "models": ["chat", "tts"]}, {"enabled": False}])
+        self.assertEqual(keys, [{"enabled": True, "models": ["chat", "tts"],
+                                 "operations": {"chat": "chat", "audio_speech": "tts"}}, {"enabled": False}])
         self.assertEqual(routes, [True, False])
         self.assertEqual(len(releases), 1)
 

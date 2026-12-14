@@ -189,9 +189,9 @@ test('picks separate LiteLLM speech modes and can edit a direct-service Pipecat 
       roles: ['magicstick-admin'], csrfToken: 'synthetic-csrf'};
     if (pathname === '/api/modules') response = modules;
     if (pathname === '/api/models') response = {models: [{type: 'chat', id: 'chat', provider: 'litellm',
-      speechStatus: gatewayBlocked ? {stt: 'gateway', tts: 'gateway'} : undefined}, ...(audioReady ? [
-      {type: 'audio_speech', id: 'ms-audio-tts-123', speechFor: 'chat', provider: 'litellm', voices: ['female-german']},
-      {type: 'audio_transcription', id: 'ms-audio-stt-123', speechFor: 'chat', provider: 'litellm'},
+      speechStatus: gatewayBlocked ? {stt: 'gateway', tts: 'gateway'} : audioReady ? {stt: 'ready', tts: 'ready'} : undefined,
+      supportedEndpoints: audioReady ? ['/v1/chat/completions', '/v1/audio/transcriptions', '/v1/audio/speech'] : [],
+      voices: audioReady ? ['female-german'] : []}, ...(audioReady ? [
       {type: 'audio_transcription', id: 'catalog/stt.v1', provider: 'litellm'},
       {type: 'audio_speech', id: 'catalog/tts.v2', provider: 'litellm'},
       {type: 'realtime', id: 'realtime', provider: 'litellm'},
@@ -239,8 +239,8 @@ test('picks separate LiteLLM speech modes and can edit a direct-service Pipecat 
   await choice('TTS model').selectOption('catalog/tts.v2');
   await choice('STT model').selectOption({label: 'chat'});
   await choice('TTS model').selectOption({label: 'chat'});
-  await expect(choice('STT model')).toHaveValue('ms-audio-stt-123');
-  await expect(choice('TTS model')).toHaveValue('ms-audio-tts-123');
+  await expect(choice('STT model')).toHaveValue('chat');
+  await expect(choice('TTS model')).toHaveValue('chat');
   await expect(create.locator('datalist option[value="female-german"]')).toHaveCount(1);
   expect(await create.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await expect(create.getByLabel('STT service', {exact: true})).toHaveCount(0);
@@ -258,8 +258,8 @@ test('picks separate LiteLLM speech modes and can edit a direct-service Pipecat 
   await createButton.click();
   await expect(create).toHaveCount(0);
   expect(writes[0]).toMatchObject({
-    model: 'chat', sttService: 'litellm', sttModel: 'ms-audio-stt-123', ttsService: 'litellm',
-    ttsModel: 'ms-audio-tts-123', voice: 'alloy', language: 'pl', access: {authentication: 'sso'},
+    model: 'chat', sttService: 'litellm', sttModel: 'chat', ttsService: 'litellm',
+    ttsModel: 'chat', voice: 'alloy', language: 'pl', access: {authentication: 'sso'},
   });
 
   await page.getByRole('button', {name: /Show/}).click();
