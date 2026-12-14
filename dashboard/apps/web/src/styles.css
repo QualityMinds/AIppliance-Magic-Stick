@@ -44,6 +44,16 @@ code { overflow-wrap: anywhere; }
 .pipecat-editor p { padding: .25rem 1rem .65rem; margin: 0; color: var(--muted); font-size: .9rem; }
 .pipecat-editor [role="alert"] { color: var(--red); }
 .pipecat-editor iframe { flex: 1; width: 100%; min-height: 0; border: 0; border-top: 1px solid var(--line); }
+.pipecat-editor .flow-tools, .pipecat-editor .flow-tools div {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .4rem;
+}
+.pipecat-editor .flow-tools { padding: .25rem 1rem; justify-content: space-between; }
+.pipecat-editor .flow-tools button { font-size: .9rem; padding: .42rem .65rem; }
+.pipecat-editor .flow-tools [aria-pressed="true"] { border-color: var(--cyan); color: var(--cyan); }
+.pipecat-editor .flow-code { display: flex; flex: 1; flex-direction: column; min-height: 8rem; gap: .55rem; padding: 0 1rem 1rem; }
+.pipecat-editor .flow-code textarea { flex: 1; font: .95rem/1.6 ui-monospace, monospace; tab-size: 4; resize: none; }
+.pipecat-editor p { overflow-wrap: anywhere; }
+.pipecat-editor small { color: var(--muted); }
 
 .page { width: min(1480px, calc(100% - 2rem)); margin: 0 auto; padding: 2rem 0 1.5rem; }
 .boot { min-height: 100vh; display: grid; place-items: center; padding: 2rem; }

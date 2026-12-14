@@ -8,6 +8,8 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 
 ## Unreleased
 
+- Load the eight Pipecat demos with their handlers and initial values, check the draft and save all three parts to the selected instance.
+
 - Discover local Ollama speech capabilities and explain missing Pipecat options.
 - Open the current Pipecat conversation in Flows Editor and save directly to that instance, with conflict protection and separate YAML export.
   One LiteLLM entry can serve chat, transcription and speech with

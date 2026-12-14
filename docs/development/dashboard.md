@@ -343,4 +343,22 @@ SSO-protected editor using a dedicated message channel after checking the exact
 window and HTTPS origin. Only flow data crosses the channel. The instance never
 receives dashboard credentials and does not restore browser autosaves. A local
 export remains available. The [flow API](../reference/dashboard-api.md#pipecat-instances)
-is independent of the existing full configuration editor.
+is independent of the existing full configuration editor. YAML export contains
+only the graph. Only an explicit example selection supplies a bundled program.
+
+Use synchronous Python functions with a first argument named `state` and
+typed tool arguments (`str`, `int`, `float`, `bool`, `dict` or `list`). A docstring
+describes the tool. Return JSON data; a conditional transition reads its field
+from the returned object. Actions receive `state, action: dict`. A custom action
+without an explicit handler uses its type as the function name.
+
+```python
+def quote(state, count: int):
+    """Quote a number of items."""
+    state["total"] = count * state["price"]
+    return {"total": state["total"], "available": count <= 5}
+```
+
+Set `{"price": 8}` in Variables for this example. The syntax check is static.
+Handlers run in a limited interpreter without imports or host callbacks,
+not a general Python environment. Only successfully returned state is applied.

@@ -229,6 +229,8 @@ The optional service uses [Pipecat](https://github.com/pipecat-ai/pipecat),
 [Flows Editor](https://github.com/pipecat-ai/pipecat-flows-editor)
 under BSD-2-Clause. The image builds the editor as a static export and
 includes its license. The pinned editor has a Magic Stick integration for
-instance loading and saving. Its bundled [Monaco editor](https://github.com/microsoft/monaco-editor)
+instance loading and saving. Handler evaluation uses
+[Pydantic Monty](https://github.com/pydantic/monty) under the MIT license.
+Its bundled [Monaco editor](https://github.com/microsoft/monaco-editor)
 is served locally with its MIT license. Review transitive dependencies and model licenses
 before distribution.

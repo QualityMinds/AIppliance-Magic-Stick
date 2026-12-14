@@ -7,6 +7,7 @@ import {useFlowStore} from "@/lib/store/flowStore";
 import type {FlowConfigFunction} from "@/lib/schema/flowConfig";
 import type {FlowNode} from "@/lib/types/flowTypes";
 import example from "./instance-example.json";
+import bundles from "./flow-examples.json";
 
 function canonical(value: unknown): string {
   return JSON.stringify(value, (_, part) =>
@@ -44,7 +45,7 @@ export function useInstanceFlow(
         showStart(false);
         setBaseline(canonical(flow));
         port.onmessage = ({data}) => {
-          if (data?.type === "saved") setBaseline(canonical(JSON.parse(data.flow)));
+          if (data?.type === "saved") setBaseline(canonical(parse(data.flow)));
         };
       } catch {
         port.postMessage({type: "error"});
@@ -72,5 +73,19 @@ export function useInstanceFlow(
       changed: starting || config !== baseline || canvas !== baseline});
   }, [text, starting, baseline, nodes, globals]);
 
-  return !!match;
+  const reset = (id?: string) => {
+    const bundle = id && Object.hasOwn(bundles, id) ? bundles[id as keyof typeof bundles] : null;
+    channel.current?.postMessage({type: "program", example: id,
+      handlers: bundle?.handlers ?? "", variables: JSON.stringify(bundle?.variables ?? {}, null, 2)});
+  };
+  useEffect(() => {
+    if (starting && baseline) reset();
+  }, [starting, baseline]);
+
+  function openDocument(text: string, fileName: string, isExample = false) {
+    if (!open(text, fileName)) return false;
+    reset(isExample ? fileName : undefined);
+    return true;
+  }
+  return {managed: !!match, openDocument};
 }

@@ -10,6 +10,7 @@ on:
       - LICENSE-RELEASE.json
       - THIRD_PARTY_NOTICES.md
       - pipecat/**
+      - dashboard/apps/api/pipecat_contract.py
       - '!pipecat/README.md'
   pull_request:
     paths: *pipecat-inputs

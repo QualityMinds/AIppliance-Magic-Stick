@@ -1,9 +1,13 @@
 import json
+import sys
 import unittest
+from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
 from test_dashboard_api import load_server
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "dashboard/apps/api"))
 
 
 class PipecatTests(unittest.TestCase):
@@ -94,6 +98,55 @@ class PipecatTests(unittest.TestCase):
             service.can_use.assert_called_once()
         self.assertEqual(handler.send_auth_error.call_count, 4)
         handler.send_json.assert_not_called()
+
+    def test_program_check_save_and_redaction(self):
+        item = self.create()
+        item["metadata"].update(uid="desk-id", generation=3, resourceVersion="11")
+        route = self.api["pipecat_flow"]
+        def persist(method, path, body, content_type):
+            self.assertEqual(body["metadata"], {"resourceVersion": "11"})
+            self.assertEqual(set(body["spec"]["values"]), {"flow", "flowHandlers", "flowVariables"})
+            item["spec"]["values"].update(body["spec"]["values"])
+            item["metadata"].update(resourceVersion="12", generation=4)
+            return item
+        write = Mock(side_effect=persist)
+        with patch.dict(self.api, app_instance=lambda name: item, request_json=write, app_instances=lambda: [item]):
+            revision = route("pipecat-desk", {})["revision"]
+            payload = dict(expectedRevision=revision, flow="""initial_node: a
+nodes:
+  a:
+    task_messages: [{role: developer, content: "Welcome to {{ restaurant_name }}"}]
+    pre_actions: [{type: function, handler: prepare}]
+    functions: [{name: order, transition_to: {field: ok, cases: {true: b}, default: a}}]
+  b:
+    task_messages: [{role: developer, content: Confirm}]
+    post_actions: [{type: end_conversation}]
+""", handlers='def prepare(state, action: dict):\n    pass\n\ndef order(state, size: int):\n    return {"ok": True}',
+                           variables='{"restaurant_name": "Test Pizza"}')
+            self.assertEqual(route("pipecat-desk", {}, payload, check_only=True), {"valid": True})
+            for change in (dict(handlers="def bad("), dict(handlers="import os"), dict(handlers=""),
+                           dict(handlers=payload["handlers"] + "\n    open('file')"),
+                           dict(variables="{}"), dict(variables='{"a":1,"a":2}'),
+                           dict(variables="[]"), dict(variables={"a": 1}),
+                           dict(flow=payload["flow"].replace("default: a", "default: missing"))):
+                with self.subTest(field=next(iter(change))), self.assertRaises(ValueError):
+                    route("pipecat-desk", {}, {**payload, **change})
+            write.assert_not_called()
+            saved = route("pipecat-desk", {}, payload)
+            write.assert_called_once()
+            self.assertEqual(saved, route("pipecat-desk", {}))
+            self.assertEqual(saved["handlers"], payload["handlers"])
+            self.assertEqual(saved["variables"], payload["variables"])
+            with self.assertRaises(self.api["RequestError"]) as stale:
+                route("pipecat-desk", {}, payload, check_only=True)
+            self.assertEqual(stale.exception.status, 409)
+            for kind, data in (("instances", {"items": [item]}), ("status", {"appInstances": [item]})):
+                response = self.api["instance_scoped_response"](kind, data, {})
+                self.assertNotIn("flowHandlers", json.dumps(response))
+                self.assertNotIn("Test Pizza", json.dumps(response))
+            self.assertEqual(saved, route("pipecat-desk", {}))
+            with self.assertRaises(ValueError):
+                self.create(flowHandlers=payload["handlers"])
 
     def test_scoped_settings(self):
         flow = """initial_node: start

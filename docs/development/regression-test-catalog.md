@@ -725,7 +725,11 @@ APP-02 and ACL-01/02: [browser checks](../../dashboard/apps/web/e2e/pipecat-flow
 exercise explicit saves, reverted drafts, authorization failures and conflicts
 at desktop and mobile widths. Set `PIPECAT_EDITOR_DIR` to the built editor
 assets to include a real graph edit and reload. [API checks](../../magic-cluster/apps/dashboard/test_pipecat.py)
-cover the flow-only update, SSO access, revision fences and name reuse.
+cover atomic program updates, check without writing, SSO access, revision
+fences and name reuse. The browser case edits and reopens Food Ordering.
+[Offline runtime checks](../../pipecat/test_flows.py) bind all eight examples,
+exercise actions, global tools, branching and failed calls, and check worker
+environment and per-call state. These tests do not establish model tool support.
 These fixtures do not certify the full installed application campaign.
 
 ### 2026-11-23 — terminal dashboard at feature parity with the browser

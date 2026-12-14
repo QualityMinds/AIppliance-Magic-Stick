@@ -119,3 +119,64 @@ if (assets) test('pinned editor opens the example, updates the actual graph and 
   await expect(message).toHaveValue('Greet the caller in German');
   await expect(save).toBeDisabled();
 });
+
+if (assets) test('Food Ordering loads handlers and variables and saves one complete draft', async ({page, isMobile}) => {
+  let state = {revision:'v1', flow:'', handlers:'', variables:'{}'};
+  let checks = 0;
+  await page.route(path + '/check', route => {
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().postDataJSON().handlers).toContain('select_pizza_order');
+    checks++;
+    return route.fulfill({json: {valid:true}});
+  });
+  await page.route(path, route => {
+    if (route.request().method() === 'PUT') {
+      const {flow, handlers, variables, expectedRevision} = route.request().postDataJSON();
+      expect(expectedRevision).toEqual('v1');
+      expect(flow).toContain('select_pizza_order');
+      state = {revision:'v2', flow, handlers, variables};
+    }
+    return route.fulfill({json:state});
+  });
+  await page.route(editor + '/**', route => {
+    const url = new URL(route.request().url());
+    const file = resolve(assets, '.' + decodeURIComponent(url.pathname) + (url.pathname.endsWith('/') ? 'index.html' : ''));
+    return file.startsWith(resolve(assets) + sep) ? route.fulfill({path:file}) : route.abort();
+  });
+  await page.goto(url);
+  const frame = page.frameLocator('iframe');
+  const save = page.getByRole('button', {name:'Save to instance'});
+  const python = page.getByRole('button', {name:/Python/});
+  const vars = page.getByRole('button', {name:'Variables'});
+  const field = page.locator('#flow-program');
+  await expect(page.getByRole('status')).toHaveText('Instance flow loaded');
+  await frame.getByRole('button', {name:isMobile ? 'More' : 'Load Example', exact:true}).click();
+  await frame.getByRole('menuitem', {name:'Food Ordering'}).click();
+  await expect(save).toBeEnabled();
+  await python.click();
+  await expect(field).toHaveValue(/def select_pizza_order/);
+  const code = (await field.inputValue()).replace('"large": 20', '"large": 23');
+  expect(code).toContain('"large": 23');
+  await field.fill(code);
+  await vars.click();
+  await expect(field).toHaveValue(/Magic Pizza Demo/);
+  const variables = (await field.inputValue()).replace('Magic Pizza Demo', 'Local Pizza');
+  await field.fill('{');
+  await expect(save).toBeDisabled();
+  await field.fill(variables);
+  await page.getByRole('button', {name:'Check',exact:true}).click();
+  await expect(page.getByRole('status')).toContainText('Nothing saved');
+  expect(checks).toEqual(1);
+  expect(state.revision).toEqual('v1');
+  await save.click();
+  await expect(page.getByRole('status')).toContainText('Saved.');
+  await expect(save).toBeDisabled();
+  await page.reload();
+  await expect(page.getByRole('status')).toHaveText('Instance flow loaded');
+  await expect(frame.locator('.react-flow__node[data-id="choose_pizza"]')).toBeVisible();
+  await python.click();
+  await expect(field).toHaveValue(code);
+  await vars.click();
+  await expect(field).toHaveValue(variables);
+  await expect(save).toBeDisabled();
+});

@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import type {PipecatFlow} from '@magicstick/dashboard-contracts';
+import type {PipecatFlow, PipecatProgram} from '@magicstick/dashboard-contracts';
 import {api} from './api';
 import {Button} from './components';
 
@@ -17,6 +17,22 @@ export function PipecatFlowEditor({name}: {name: string}) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [waiting, setWaiting] = useState(false);
+  const [tab, setTab] = useState<'graph' | 'handlers' | 'variables'>('graph');
+  const [program, setProgram] = useState<PipecatProgram>({handlers:'', variables:'{}'});
+  const [example, setExample] = useState('');
+  const programChanged = program.handlers !== (saved.current?.handlers ?? '') ||
+    program.variables !== (saved.current?.variables ?? '{}');
+  const dirty = programChanged || Boolean(draft?.changed);
+  const [checked, setChecked] = useState('');
+  const fingerprint = JSON.stringify([draft?.text, program]);
+  const checkMatches = checked === fingerprint;
+  const invalidVariables = (() => {
+    try {
+      const value = JSON.parse(program.variables);
+      return !value || Array.isArray(value) || typeof value !== 'object';
+    } catch { return true; }
+  })();
+  const canCheck = !!draft?.valid && !invalidVariables && !busy;
   const origin = `https://${name}.pipecat.${location.host}`;
 
   useEffect(() => {
@@ -29,6 +45,7 @@ export function PipecatFlowEditor({name}: {name: string}) {
       if (!state?.revision || typeof state.flow !== 'string') throw new Error('Sign in to the dashboard and reload.');
       if (active) {
         saved.current = state;
+        setProgram({handlers: state.handlers ?? '', variables: state.variables ?? '{}'});
         setLoaded(true);
       }
     }).catch(reason => { if (active) setError(reason.message); });
@@ -50,6 +67,14 @@ export function PipecatFlowEditor({name}: {name: string}) {
           setError('The saved flow cannot be opened. Check Flow YAML in Edit Pipecat.');
           return;
         }
+        if (data?.type === 'program' && typeof data.handlers === 'string' && typeof data.variables === 'string') {
+          setProgram({handlers:data.handlers, variables:data.variables});
+          setExample(typeof data.example === 'string' ? data.example : '');
+          setError('');
+          setMessage('');
+          setChecked('');
+          return;
+        }
         if (data?.type !== 'draft' || typeof data.text !== 'string') return;
         clearTimeout(timer);
         setWaiting(false);
@@ -66,25 +91,37 @@ export function PipecatFlowEditor({name}: {name: string}) {
   }, [origin, loaded]);
 
   useEffect(() => {
-    if (!draft?.changed) return;
+    if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => {event.preventDefault(); event.returnValue = true;};
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [draft?.changed]);
+  }, [dirty]);
 
-  async function save() {
-    if (!saved.current || busy || !draft?.changed || !draft.valid) return;
+  async function submit(checkOnly: boolean) {
+    if (!saved.current || !draft || !canCheck || (!checkOnly && !dirty)) return;
     setBusy(true);
     setError('');
     setMessage('');
+    setChecked(fingerprint);
     try {
-      const result = await api.savePipecatFlow('pipecat-' + name, draft.text, saved.current.revision);
-      if (!result?.revision || !result.flow) throw new Error('Save not confirmed. Export your draft and reload.');
+      const revision = saved.current.revision;
+      if (checkOnly) {
+        const response = await api.checkPipecatFlow('pipecat-' + name, draft.text, revision, program);
+        if (!response?.valid) throw new Error('Could not verify this draft.');
+        setMessage('Graph, Python syntax and references checked. Nothing saved.');
+        return;
+      }
+      const result = await api.savePipecatFlow('pipecat-' + name, draft.text, revision,
+        programChanged || saved.current.handlers !== undefined ? program : undefined);
+      if (!result?.revision || !result.flow ||
+          (result.handlers ?? '') !== program.handlers || (result.variables ?? '{}') !== program.variables) {
+        throw new Error('Save not confirmed. Export your draft and reload.');
+      }
       saved.current = result;
       channel.current?.postMessage({type: 'saved', flow: result.flow});
       setMessage('Saved. Wait for the instance to be Ready before reconnecting.');
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Save not confirmed. Export your draft and reload.');
+      setError(reason instanceof Error ? reason.message : 'Could not verify the draft.');
     } finally {setBusy(false);}
   }
 
@@ -92,15 +129,39 @@ export function PipecatFlowEditor({name}: {name: string}) {
     <header>
       <a href="/#/services">Services</a>
       <strong>Flows Editor · {name}</strong>
-      <Button variant="primary" disabled={!draft?.valid || !draft.changed || busy} onClick={save}>
-        {busy ? 'Saving…' : 'Save to instance'}
+      <Button disabled={!canCheck} onClick={() => submit(true)}>Check</Button>
+      <Button variant="primary" disabled={!canCheck || !dirty} onClick={() => submit(false)}>
+        {busy ? 'Working…' : 'Save to instance'}
       </Button>
-      <small>Saving may interrupt calls. Use prompt nodes and direct transitions only.</small>
     </header>
-    {error && <p role="alert">{error}</p>}
-    {!error && <p role="status">{!draft ? 'Loading instance flow…' :
-      !draft.valid ? 'Fix the flow errors before saving.' : draft.changed ? 'Unsaved changes' : message || 'Instance flow loaded'}</p>}
+    <div className="flow-tools">
+      <div role="group" aria-label="Flow workspace">
+        {(['graph','handlers','variables'] as const).map(key =>
+          <Button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>
+            {{graph:'Flow',handlers:'Python · handlers.py',variables:'Variables'}[key]}
+          </Button>)}
+      </div>
+      <small>Saving may interrupt calls.{example && ' Demo only · no external actions.'}</small>
+    </div>
+    {error && (!checked || checkMatches) ? <p role="alert">{error}</p> :
+      <p role="status">{!draft ? 'Loading instance flow…' :
+      invalidVariables ? 'Variables must be a JSON object.' :
+      !draft.valid ? 'Fix the flow errors before saving.' :
+      checkMatches && message ? message : dirty ? 'Unsaved changes' : 'Instance flow loaded'}</p>}
     {waiting && !draft && <p>Editor not connected. <a href={origin} target="_blank" rel="noopener noreferrer">Open Pipecat</a> to check access, then reload this tab.</p>}
-    {loaded && <iframe ref={frame} title="Pipecat flow canvas" src={origin + '/editor/'} referrerPolicy="no-referrer" />}
+    {loaded && tab !== 'graph' && <section className="flow-code">
+      <label htmlFor="flow-program">{tab === 'handlers' ? 'handlers.py' : 'Initial variables · JSON'}</label>
+      <small id="flow-help">{tab === 'handlers'
+        ? 'Use def tool(state, value: str) or def action_name(state, action: dict). Return JSON data. Isolated Python: no imports, files or network.'
+        : 'A fresh copy is used for each call. Reference a value in your prompts with {{ name }}.'} Do not enter secrets.</small>
+      <textarea key={tab} id="flow-program" aria-describedby="flow-help" readOnly={busy} spellCheck={false}
+        autoComplete="off" autoCapitalize="none" autoCorrect="off" wrap="off"
+        placeholder={tab === 'handlers' ? 'def greet(state, name: str):\n    state["name"] = name\n    return {"greeting": "Hello " + name}' : '{"name":"Alex"}'}
+        value={program[tab]} onChange={event => {
+          setProgram({...program, [tab]: event.target.value});
+          setMessage('');
+        }} />
+    </section>}
+    {loaded && <iframe hidden={tab !== 'graph'} ref={frame} title="Pipecat flow canvas" src={origin + '/editor/'} referrerPolicy="no-referrer" />}
   </main>;
 }

@@ -219,14 +219,26 @@ allow microphone access to start a session. The transcript stays in this tab.
    Show → Flows Editor** next to its name, or use **Flows Editor** in the assistant.
    If asked, sign in on both sites. The editor loads that instance's saved graph,
    or the built-in welcome example when no custom flow exists.
-2. Select a node, open **Messages** and edit its instructions. Use prompt nodes
-   and direct transition-only functions. Python handlers, actions and state
-   placeholders are unsupported. Editing the graph does not change a running call.
-3. Check the instance name and choose **Save to instance**. This changes only
+2. Select a node and edit **Messages**, or pick **Load Example → Food Ordering**
+   (**More** on narrow screens). Loading an example replaces the draft, including
+   the example's Python and initial values, without saving it. The eight examples
+   use simulated data only. They do not place orders or contact external systems.
+3. In **Python · handlers.py**, edit the functions used by the graph. For example,
+   change the large pizza price in `select_pizza_order`. In **Variables**, change
+   `restaurant_name` in the JSON object. A prompt can reference it as
+   `{{ restaurant_name }}`. Each call starts with its own copy of this state.
+   Never enter secrets or real customer data. Code and variables are instance
+   configuration, not encrypted credentials. Tool responses may reach the model.
+4. Choose **Check** to validate syntax and references without executing the
+   code. A successful check does not guarantee that the selected chat model can
+   call tools or that every combination of arguments will work.
+5. Check the instance name and choose **Save to instance**. This changes only
    the conversation, not voice, models or sharing. It can interrupt calls.
    Wait for **Ready**, then reconnect to try the new conversation.
 
-**Export YAML** downloads a file without deploying it. If someone changed the
-instance, export your draft before reloading. The editor does not merge drafts.
+**Export YAML** downloads the graph only. Copy your Python and variables
+separately before opening another file or reloading a conflicting draft.
+The editor does not merge drafts. Importing a graph in the editor does not
+load any code from disk. For custom tools, see the [handler format](../development/dashboard.md#pipecat-settings).
 **Edit Pipecat → Import YAML file** still works. To restore the example, clear
 **Flow YAML** there and save. Removing the instance discards its configuration and flow.

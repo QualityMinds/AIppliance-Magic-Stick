@@ -664,9 +664,15 @@ retain sharing. Change grants through the access API.
 
 The instance editor uses administrator-only `GET` and `PUT` at
 `/api/instances/pipecat-<name>/pipecat-flow`. The caller must also have
-access to the enabled instance. GET returns only `flow` (empty means the
-bundled example) and an opaque `revision`. PUT accepts exactly `flow` and
-`expectedRevision`, checks same-origin mutation protection and current admin
-rights, validates the graph and patches only `spec.values.flow`. A stale
+access to the enabled instance. GET returns `flow` (empty means the bundled
+welcome graph), `handlers` (Python source), `variables` (a JSON object encoded
+as a string) and an opaque `revision`. PUT accepts `flow` and `expectedRevision`
+plus the optional pair `handlers` and `variables`. Omitting both preserves them.
+POST to the same URL with `/check` appended accepts the same payload and
+returns `{"valid":true}` without executing or saving it. Both check same-origin
+mutation protection, current admin rights, revision, graph, syntax and references.
+Limits are 16 KiB each for graph and Python, 8 KiB for variables and 64 KiB for
+the whole request. One merge patch updates only the changed `spec.values`
+fields (`flow`, `flowHandlers`, `flowVariables`). A stale
 configuration, replacement or write conflict returns 409. Status-only changes
 between opening and saving do not invalidate the editor revision.

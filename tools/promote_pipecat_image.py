@@ -18,7 +18,7 @@ PIN_PATTERN = re.escape(PREFIX) + "(" + SOURCE + ")@(" + DIGEST + ")"
 
 
 def source_changed(paths):
-    inputs = {".github/workflows/" + WORKFLOW, ".dockerignore", "LICENSE",
+    inputs = {".github/workflows/" + WORKFLOW, ".dockerignore", "LICENSE", "dashboard/apps/api/pipecat_contract.py",
               "LICENSING.md", "LICENSE-RELEASE.json", "THIRD_PARTY_NOTICES.md"}
     return any(path in inputs
                or (path.startswith("pipecat/") and path != "pipecat/README.md") for path in paths)

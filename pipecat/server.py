@@ -1,13 +1,13 @@
 import json
 import os
 import re
-from pathlib import Path
+from flow_runtime import Conversation
 
 from fastapi import FastAPI, WebSocket
 from fastapi.staticfiles import StaticFiles
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.frames.frames import TTSAudioRawFrame, ErrorFrame
-from pipecat.flows import Flow, FlowConfig, FlowManager
+from pipecat.flows import FlowManager
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineWorker, PipelineParams
 from pipecat.processors.aggregators.llm_context import LLMContext
@@ -59,8 +59,8 @@ stt_url = None if settings["sttService"] == "litellm" else endpoint(settings["st
 tts_url = None if settings["ttsService"] == "litellm" else endpoint(settings["ttsService"])
 if settings["ttsService"] == "litellm" and not settings.get("ttsModel"):
     raise ValueError("A LiteLLM TTS model must be selected")
-config = FlowConfig.from_yaml(settings.get("flow") or Path("example.yaml").read_text())
-Flow(config, handlers={})
+conversation = Conversation(settings)
+conversation.bind()
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
@@ -102,9 +102,10 @@ async def voice(socket: WebSocket):
     worker = PipelineWorker(Pipeline([
         transport.input(), stt, pair.user(), llm, tts, transport.output(), pair.assistant(),
     ]), params=PipelineParams(audio_in_sample_rate=16000, audio_out_sample_rate=24000))
-    flow = Flow(config, handlers={})
+    flow, handlers = conversation.bind()
     manager = FlowManager(worker=worker, llm=llm, context_aggregator=pair,
                           global_functions=flow.global_functions)
+    conversation.initialize(manager, handlers)
 
     @worker.rtvi.event_handler("on_client_ready")
     async def ready(rtvi):

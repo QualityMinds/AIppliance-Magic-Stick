@@ -196,7 +196,7 @@ const CreateInstanceDialog = ({open, initialType, editing, applications, models,
           }} /></Field>
           <Field label="Flow YAML"><textarea rows={6} placeholder="Leave empty for the example flow" value={draft.speech.flow}
             onChange={event => edit({speech: {...draft.speech, flow: event.target.value}})} /></Field>
-          <p>Paste YAML from the local Flows Editor. Use prompt nodes and direct transitions only.</p>
+          <p>Import a standalone graph here. Use Flows Editor after creation to add Python handlers and variables.</p>
         </fieldset> : <details className="details-panel form-details"><summary><span><strong>Configure</strong><small>Storage and runtime limits</small></span><span>Show</span></summary><div className="form-grid details-content">
           <Field label="Storage"><input value={storage} onChange={(event) => edit({storage: event.target.value})} /></Field>
           {type === 'paperclip' && <><Field label="Postgres"><input value={postgresStorage} onChange={(event) => edit({postgresStorage: event.target.value})} /></Field><Field label="Parallel Agents"><input type="number" min="1" max="10" value={maxConcurrentAgents} onChange={(event) => edit({maxConcurrentAgents: Number(event.target.value)})} /></Field></>}
