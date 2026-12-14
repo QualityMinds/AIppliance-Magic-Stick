@@ -29,7 +29,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: web
-          image: ghcr.io/qualityminds/magicstick-dashboard:sha-b7c496f6883464db4e8783b13503305e49580ccb@sha256:33889e638f8392c3dd1bd5fa08c4e147d0c63470fa60c490b6bc00a5b0bb8bee
+          image: ghcr.io/qualityminds/magicstick-dashboard:sha-0a49280908e410455dbf3422b820f004659cf73e@sha256:72215b7d58e96dd08588186b0f6583afac77ed561b934e477711612d64b09f37
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
