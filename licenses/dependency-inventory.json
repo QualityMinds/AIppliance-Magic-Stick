@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "ac7e0e323037ab9ed7536c15e1f769d2b8deb944bbbbdc5eae02167eb8e0bc6d",
+  "deploymentReferencesSha256": "ec0dab9785a1f31659a6ab00ac5aca3b9648137a50a5eacfa555449fbad10911",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2598,7 +2598,7 @@
     {
       "file": "magic-cluster/apps/dashboard/api-deployment.yaml",
       "line": 35,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-4ef88f3a21055e2ca83a52f404d8ecbecfb01a5e@sha256:1817d0f47439b17e18fb2a1539a263a84121242b8d904339d26b99f484258e56"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-4f7f3b9346469bc4fa17f887b4d7d7cb9bf798f4@sha256:e69b17c1fb515b674065b5adf01e757e95476bc83d5ea089150b43fa3c4e67ff"
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
@@ -2618,7 +2618,7 @@
     {
       "file": "magic-cluster/apps/dashboard/deployment.yaml",
       "line": 32,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-4ef88f3a21055e2ca83a52f404d8ecbecfb01a5e@sha256:b69d7a25039b4213615de0a80591a907caa9549bf467b08e4054d9fac7e756cc"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-4f7f3b9346469bc4fa17f887b4d7d7cb9bf798f4@sha256:6c4423f0cc1bd78e27a5c3dc65cc678427985243c6a1f5fdce5eb3aca7f40d02"
     },
     {
       "file": "magic-cluster/apps/dashboard/test_regression_api.py",
@@ -2848,7 +2848,7 @@
     {
       "file": "magic-cluster/apps/instances/pipecat/values.yaml",
       "line": 2,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:pipecat-sha-e04ab88e6df90776b322912bc3f7702bdfa39057@sha256:b4c48725217be43f02a48c8b3592d1f6a5dcebc119d4c57088a5dc49b16c520a"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:pipecat-sha-4f7f3b9346469bc4fa17f887b4d7d7cb9bf798f4@sha256:0db49670ddedf00e98db08010a10609df045553567415a335def010e4f68ce42"
     },
     {
       "file": "magic-cluster/apps/regression/reports.yaml",
