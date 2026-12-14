@@ -460,8 +460,8 @@ const openCreateInstance = (ctx: TuiContext, initialType?: string) => {
             choices: [{value: 'litellm', label: 'LiteLLM'}, {value: 'direct', label: 'Direct service (advanced)'}],
             onChange: value => {draft.speech = switchPipecatSpeechSource(draft.speech, kind, value === 'direct' ? 'direct' : 'litellm');}});
           if (draft.speech[source] === 'litellm') items.push({kind: 'choice', id: modelKey, label: `${label} model`, value: draft.speech[modelKey],
-            choices: [{value: '', label: `Select ${label} model`, disabled: 'Select a model.'}, ...availableSpeech[kind].map(value => ({value, label: value}))],
-            disabled: availableSpeech[kind].length ? undefined : `Register an ${label} model in LiteLLM or choose Direct service.`,
+            choices: [{value: '', label: `Select ${label} model`, disabled: 'Select a model.'}, ...availableSpeech[kind].map(value => ({value, label: availableSpeech.labels?.[value] ?? value}))],
+            disabled: availableSpeech[kind].length ? undefined : availableSpeech.unavailable?.[kind] ?? `Register an ${label} model in LiteLLM or choose Direct service.`,
             onChange: value => {draft.speech[modelKey] = value;}});
           else items.push(
             {kind: 'text', id: service, label: `${label} service:port`, value: draft.speech[service], required: true,

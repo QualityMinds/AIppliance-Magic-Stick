@@ -15,8 +15,8 @@ class PipecatTests(unittest.TestCase):
                        ttsService="tts:8001", voice="test", language="de")
         with patch.dict(self.api, generated_model_catalog=lambda: {"models": [
             {"type": "chat", "id": "chat", "provider": "litellm"},
-            {"type": "audio_transcription", "id": "speech/stt.v1", "provider": "litellm"},
-            {"type": "audio_speech", "id": "speech/tts.v2", "provider": "litellm"},
+            {"type": "audio_transcription", "id": "speech/stt.v1", "provider": "litellm", "speechFor": "chat"},
+            {"type": "audio_speech", "id": "speech/tts.v2", "provider": "litellm", "speechFor": "chat"},
             {"type": "audio_speech", "id": "not-a-gateway-model", "provider": "other"},
         ]}):
             return self.api["app_instance_payload"]("pipecat", {**payload, **overrides})

@@ -1,0 +1,340 @@
+diff --git a/api/k8s/v1/model_types.go b/api/k8s/v1/model_types.go
+index 31a515c..f99db98 100644
+--- a/api/k8s/v1/model_types.go
++++ b/api/k8s/v1/model_types.go
+@@ -143,15 +143,15 @@ type ModelSpec struct {
+ 	PriorityClassName string `json:"priorityClassName,omitempty"`
+ }
+
+-// +kubebuilder:validation:Enum=TextGeneration;TextEmbedding;Reranking;SpeechToText
++// +kubebuilder:validation:Enum=TextGeneration;TextEmbedding;Reranking;SpeechToText;TextToSpeech
+ type ModelFeature string
+
+ const (
+ 	ModelFeatureTextGeneration = "TextGeneration"
+ 	ModelFeatureTextEmbedding  = "TextEmbedding"
+ 	ModelFeatureReranking      = "Reranking"
+-	// TODO (samos123): Add validation that Speech to Text only supports Faster Whisper.
+-	ModelFeatureSpeechToText = "SpeechToText"
++	ModelFeatureSpeechToText   = "SpeechToText"
++	ModelFeatureTextToSpeech   = "TextToSpeech"
+ )
+
+ const (
+diff --git a/charts/kubeai/templates/crds/kubeai.org_models.yaml b/charts/kubeai/templates/crds/kubeai.org_models.yaml
+index 8d0abf4..86981a3 100644
+--- a/charts/kubeai/templates/crds/kubeai.org_models.yaml
++++ b/charts/kubeai/templates/crds/kubeai.org_models.yaml
+@@ -149,6 +149,7 @@ spec:
+                   - TextEmbedding
+                   - Reranking
+                   - SpeechToText
++                  - TextToSpeech
+                   type: string
+                 type: array
+               files:
+diff --git a/internal/apiutils/request.go b/internal/apiutils/request.go
+index 500be4d..9841822 100644
+--- a/internal/apiutils/request.go
++++ b/internal/apiutils/request.go
+@@ -38,6 +38,7 @@ type inferenceRequest interface {
+ type Request struct {
+ 	Body         []byte
+ 	modelRequest modelRequest
++	engine       string
+
+ 	Selectors []string
+
+@@ -88,9 +89,30 @@ func ParseRequest(ctx context.Context, client ModelClient, body io.Reader, path
+ 	switch mediaType {
+ 	// Multipart form data is used for endpoints that accept file uploads:
+ 	case "multipart/form-data":
+-		if err := r.readyMultiPartBody(body, mediaParams); err != nil {
++		if path == "/v1/audio/speech" {
++			return nil, fmt.Errorf("%w: speech requires JSON", ErrBadRequest)
++		}
++		var buf bytes.Buffer
++		mw := multipart.NewWriter(&buf)
++		if err := r.readMultipart(body, mediaParams["boundary"], mw); err != nil {
+ 			return nil, fmt.Errorf("%w: reading multipart form data: %w", ErrBadRequest, err)
+ 		}
++		if err := r.lookupModel(ctx, client, path); err != nil {
++			return nil, err
++		}
++		// FasterWhisper rejects the routing name (fedirz/faster-whisper-server#71).
++		// Other transcription backends, including Ollama, require it.
++		if path == "/v1/audio/transcriptions" && r.engine != k8sv1.FasterWhisperEngine {
++			if err := mw.WriteField("model", r.RequestedModel); err != nil {
++				return nil, err
++			}
++		}
++		if err := mw.Close(); err != nil {
++			return nil, err
++		}
++		r.Body = buf.Bytes()
++		r.ContentLength = int64(len(r.Body))
++		return r, nil
+
+ 	// Assume "application/json":
+ 	default:
+@@ -106,17 +128,11 @@ func ParseRequest(ctx context.Context, client ModelClient, body io.Reader, path
+ 	return r, nil
+ }
+
+-func (r *Request) readyMultiPartBody(body io.Reader, mediaParams map[string]string) error {
+-	boundary := mediaParams["boundary"]
+-	if boundary == "" {
+-		return fmt.Errorf("no boundary specified in multipart form data")
++func (r *Request) readMultipart(body io.Reader, boundary string, mw *multipart.Writer) error {
++	if err := mw.SetBoundary(boundary); err != nil {
++		return err
+ 	}
+
+-	var buf bytes.Buffer
+-	mw := multipart.NewWriter(&buf)
+-	// Keep the same boundary as the initial request (probably not necessary)
+-	mw.SetBoundary(boundary)
+-
+ 	// Iterate over the parts of the multipart form data:
+ 	// - If the part is named "model", save the value to the proxy request.
+ 	// - Otherwise, just copy the part to the new multipart writer.
+@@ -135,11 +151,11 @@ func (r *Request) readyMultiPartBody(body io.Reader, mediaParams map[string]stri
+ 			if err != nil {
+ 				return fmt.Errorf("reading multipart form value: %w", err)
+ 			}
++			if r.RequestedModel != "" || len(value) == 0 || p.FileName() != "" {
++				return errors.New("expected exactly one non-empty model field")
++			}
+ 			r.Model, r.Adapter = SplitModelAdapter(string(value))
+ 			r.RequestedModel = string(value)
+-			// WORKAROUND ALERT:
+-			// Omit the "model" field from the proxy request to avoid FasterWhisper validation issues:
+-			// See https://github.com/fedirz/faster-whisper-server/issues/71
+ 			continue
+ 		}
+
+@@ -153,13 +169,9 @@ func (r *Request) readyMultiPartBody(body io.Reader, mediaParams map[string]stri
+ 		}
+ 	}
+
+-	// Fully write to buffer.
+-	if err := mw.Close(); err != nil {
+-		return fmt.Errorf("closing multipart writer: %w", err)
++	if r.Model == "" {
++		return errors.New("missing 'model' field")
+ 	}
+-	r.Body = buf.Bytes()
+-	// Set a new content length based on the new body - which had the "model" field removed.
+-	r.ContentLength = int64(len(r.Body))
+
+ 	return nil
+ }
+@@ -170,6 +182,8 @@ func (r *Request) readJSONBody(body io.Reader, path string) error {
+ 		r.modelRequest = &openaiv1.CompletionRequest{}
+ 	case "/v1/chat/completions":
+ 		r.modelRequest = &openaiv1.ChatCompletionRequest{}
++	case "/v1/audio/speech":
++		r.modelRequest = &openaiv1.SpeechRequest{}
+ 	case "/v1/embeddings":
+ 		r.modelRequest = &openaiv1.EmbeddingRequest{}
+ 	case "/v1/rerank":
+@@ -215,6 +229,7 @@ func (r *Request) lookupModel(ctx context.Context, client ModelClient, path stri
+ 		return fmt.Errorf("%w: %q", ErrModelNotFound, r.RequestedModel)
+ 	}
+
++	r.engine = model.Spec.Engine
+ 	r.LoadBalancing = model.Spec.LoadBalancing
+
+ 	if infReq, ok := r.modelRequest.(inferenceRequest); ok {
+diff --git a/internal/openaiserver/handler.go b/internal/openaiserver/handler.go
+index c505109..58d9b7b 100644
+--- a/internal/openaiserver/handler.go
++++ b/internal/openaiserver/handler.go
+@@ -39,7 +39,14 @@ func NewHandler(k8sClient client.Client, modelProxy *modelproxy.Handler) *Handle
+ 	handle("/openai/v1/completions", http.StripPrefix("/openai", modelProxy))
+ 	handle("/openai/v1/embeddings", http.StripPrefix("/openai", modelProxy))
+ 	handle("/openai/v1/rerank", http.StripPrefix("/openai", modelProxy))
+-	handle("/openai/v1/audio/transcriptions", http.StripPrefix("/openai", modelProxy))
++	for _, path := range []string{"/openai/v1/audio/transcriptions", "/openai/v1/audio/speech"} {
++		handle("POST "+path, http.StripPrefix("/openai", modelProxy))
++		handle("OPTIONS "+path, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
++			w.Header().Set("Allow", "POST, OPTIONS")
++			w.Header().Set("KubeAI-Audio-Contract", "model-preserved-v1")
++			w.WriteHeader(http.StatusNoContent)
++		}))
++	}
+ 	handle("/openai/v1/responses", http.StripPrefix("/openai", modelProxy))
+ 	handle("/openai/v1/models", http.HandlerFunc(h.getModels))
+
+diff --git a/manifests/crds/kubeai.org_models.yaml b/manifests/crds/kubeai.org_models.yaml
+index d897bca..417ae34 100644
+--- a/manifests/crds/kubeai.org_models.yaml
++++ b/manifests/crds/kubeai.org_models.yaml
+@@ -148,6 +148,7 @@ spec:
+                   - TextEmbedding
+                   - Reranking
+                   - SpeechToText
++                  - TextToSpeech
+                   type: string
+                 type: array
+               files:
+diff --git a/api/openai/v1/speech.go b/api/openai/v1/speech.go
+new file mode 100644
+index 0000000..656cc67
+--- /dev/null
++++ b/api/openai/v1/speech.go
+@@ -0,0 +1,13 @@
++package v1
++
++import "github.com/go-json-experiment/json/jsontext"
++
++// SpeechRequest only interprets the routing field. Preserve voice, input,
++// response_format and backend-specific options unchanged.
++type SpeechRequest struct {
++	Model   string         `json:"model"`
++	Unknown jsontext.Value `json:",unknown"`
++}
++
++func (r *SpeechRequest) GetModel() string      { return r.Model }
++func (r *SpeechRequest) SetModel(model string) { r.Model = model }
+diff --git a/internal/openaiserver/speech_test.go b/internal/openaiserver/speech_test.go
+new file mode 100644
+index 0000000..cb6df89
+--- /dev/null
++++ b/internal/openaiserver/speech_test.go
+@@ -0,0 +1,135 @@
++package openaiserver
++
++import (
++	"bytes"
++	"context"
++	"io"
++	"mime/multipart"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++	"time"
++
++	v1 "github.com/kubeai-project/kubeai/api/k8s/v1"
++	"github.com/kubeai-project/kubeai/internal/apiutils"
++	"github.com/kubeai-project/kubeai/internal/metrics/metricstest"
++	"github.com/kubeai-project/kubeai/internal/modelproxy"
++	"github.com/stretchr/testify/require"
++)
++
++type speechBackend struct{ target, engine string }
++
++func (b speechBackend) LookupModel(_ context.Context, model, adapter string, _ []string) (*v1.Model, error) {
++	if model != "voice" || adapter != "" {
++		return nil, nil
++	}
++	m := &v1.Model{}
++	m.Spec.Engine = b.engine
++	return m, nil
++}
++func (speechBackend) ScaleAtLeastOneReplica(context.Context, string) error { return nil }
++func (b speechBackend) AwaitBestAddress(context.Context, *apiutils.Request) (string, func(), error) {
++	return b.target, func() {}, nil
++}
++
++func TestSpeechProxy(t *testing.T) {
++	metricstest.Init(t)
++	for _, engine := range []string{v1.OLlamaEngine, v1.FasterWhisperEngine} {
++		t.Run(engine, func(t *testing.T) {
++			received := make(chan *http.Request, 1)
++			release := make(chan struct{})
++			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++				switch r.URL.Path {
++				case "/v1/audio/transcriptions":
++					if err := r.ParseMultipartForm(1024); err != nil {
++						t.Error(err)
++					}
++					received <- r
++					w.Write([]byte("{}"))
++				case "/v1/audio/speech":
++					body, err := io.ReadAll(r.Body)
++					if err != nil {
++						t.Error(err)
++					}
++					r.Body = io.NopCloser(bytes.NewReader(body))
++					received <- r
++					w.Header().Set("Content-Type", "audio/pcm")
++					w.Write([]byte{1, 2})
++					w.(http.Flusher).Flush()
++					select {
++					case <-release:
++						w.Write([]byte{3, 4})
++					case <-r.Context().Done():
++					}
++				default:
++					t.Error(r.URL.Path)
++				}
++			}))
++			defer target.Close()
++			backend := speechBackend{strings.TrimPrefix(target.URL, "http://"), engine}
++			proxy := httptest.NewServer(NewHandler(nil, modelproxy.NewHandler(backend, backend, 0, nil)))
++			defer proxy.Close()
++			client := &http.Client{Timeout: 4 * time.Second}
++			url := proxy.URL + "/openai/v1/audio/"
++			var buf bytes.Buffer
++			writer := multipart.NewWriter(&buf)
++			part, err := writer.CreateFormFile("file", "input.wav")
++			require.NoError(t, err)
++			_, err = part.Write([]byte("sample"))
++			require.NoError(t, err)
++			require.NoError(t, writer.WriteField("language", "de"))
++			require.NoError(t, writer.WriteField("model", "voice"))
++			require.NoError(t, writer.Close())
++			res, err := client.Post(url+"transcriptions", writer.FormDataContentType(), &buf)
++			require.NoError(t, err)
++			res.Body.Close()
++			require.Equal(t, 200, res.StatusCode)
++			r := <-received
++			if engine == v1.OLlamaEngine {
++				require.Equal(t, []string{"voice"}, r.MultipartForm.Value["model"])
++			} else {
++				require.Empty(t, r.MultipartForm.Value["model"])
++			}
++			require.Equal(t, "de", r.FormValue("language"))
++			file, _, err := r.FormFile("file")
++			require.NoError(t, err)
++			defer file.Close()
++			data, err := io.ReadAll(file)
++			require.NoError(t, err)
++			require.Equal(t, "sample", string(data))
++			if engine != v1.OLlamaEngine {
++				return
++			}
++			payload := `{"model":"voice","input":"Hallo","voice":"test","response_format":"pcm"}`
++			res, err = client.Post(url+"speech", "application/json", strings.NewReader(payload))
++			require.NoError(t, err)
++			defer res.Body.Close()
++			require.Equal(t, 200, res.StatusCode)
++			require.Equal(t, "audio/pcm", res.Header.Get("Content-Type"))
++			data, err = io.ReadAll((<-received).Body)
++			require.NoError(t, err)
++			require.JSONEq(t, payload, string(data))
++			data = make([]byte, 2)
++			_, err = io.ReadFull(res.Body, data)
++			require.NoError(t, err)
++			require.Equal(t, []byte{1, 2}, data)
++			close(release)
++			data, err = io.ReadAll(res.Body)
++			require.NoError(t, err)
++			require.Equal(t, []byte{3, 4}, data)
++			for _, path := range []string{"speech", "transcriptions"} {
++				req, err := http.NewRequest("OPTIONS", url+path, nil)
++				require.NoError(t, err)
++				res, err := client.Do(req)
++				require.NoError(t, err)
++				res.Body.Close()
++				require.Equal(t, "model-preserved-v1", res.Header.Get("KubeAI-Audio-Contract"))
++			}
++			res, err = client.Post(url+"other", "application/json", strings.NewReader(payload))
++			require.NoError(t, err)
++			res.Body.Close()
++			require.Equal(t, 404, res.StatusCode)
++		})
++	}
++}

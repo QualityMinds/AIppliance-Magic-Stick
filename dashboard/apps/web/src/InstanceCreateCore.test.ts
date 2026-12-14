@@ -101,6 +101,14 @@ it('keeps speech choices scoped to the Pipecat instance and requires SSO', () =>
 });
 
 it('selects only known LiteLLM audio aliases and never sends hidden direct-service values', () => {
+  const local = pipecatSpeechOptions([
+    {type: 'chat', id: 'local', provider: 'litellm', speechStatus: {stt: 'gateway', tts: 'registering'}},
+    {type: 'audio_speech', id: 'route-tts', provider: 'litellm', speechFor: 'local', voices: ['local-voice']},
+  ]);
+  expect(local.unavailable?.stt).toContain('KubeAI');
+  expect(local.unavailable?.tts).toBeUndefined();
+  expect(local.labels?.['route-tts']).toBe('local');
+  expect(local.voices?.['route-tts']).toEqual(['local-voice']);
   const speechModels = pipecatSpeechOptions([
     {type: 'chat', id: 'chat', provider: 'litellm'},
     {type: 'audio_transcription', id: 'catalog/stt.v1', provider: 'litellm'},

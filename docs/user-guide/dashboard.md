@@ -188,10 +188,17 @@ or select users and groups. SSO is required for every session.
 
 Under **Speech models**, choose an **STT model** for transcription and a
 **TTS model** for speech. With **LiteLLM** selected, each list shows only
-registered aliases for that operation. If a list is empty, register a model
-with the corresponding audio mode in LiteLLM or choose **Direct service
-(advanced)** for that operation. You can mix the two sources. LiteLLM sends
-requests to the provider configured for the selected alias.
+registered aliases for that operation. One local model may appear under the
+same name for chat, STT and TTS. This does not load three copies. You can
+also select different models or use **Direct service (advanced)** per task.
+
+Ready for chat does not mean ready for speech. The dialog explains whether
+the local model lacks a capability, discovery or registration is pending,
+or the runtime or gateway is incompatible. The currently pinned KubeAI
+cannot forward local Ollama speech correctly. Reinstalling the model does
+not fix that. If the selected model disappears, no substitute is chosen.
+When available, the web form suggests voices from the selected TTS model.
+You can still enter another supported voice ID.
 
 For a direct service, enter `service:port` in the `ai` namespace and its model
 ID. A blank direct TTS model uses `tts-1`. For either source, enter the

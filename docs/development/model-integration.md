@@ -653,3 +653,21 @@ catalog for the two audio selections and routes them to LiteLLM's
 instance-owned key is scoped to the chat alias and only the audio aliases
 selected through LiteLLM. Direct services use their DNS name in `ai` and
 never receive that key. See [configuration](../user-guide/dashboard.md#local-voice-assistants).
+
+For managed Ollama models the operator checks the owning Model, active
+replicas, source and alias digests, version and native capabilities. It
+does not run inference during discovery. The catalog matches those observations
+to the current activation and Model generations. The tested mapping is Ollama
+0.40.21: `audio` for transcription and `speech` for synthesis. Treat other
+versions as unverified. A model name, `TextGeneration` or audio input alone
+does not establish that the gateway can forward the operation.
+
+Each task also requires a positive KubeAI endpoint contract. See the
+[native gateway candidate and verification procedure](../../magic-cluster/platform/ai/kubeai/speech/README.md).
+The pinned gateway lacks that contract. No production image is replaced by
+the candidate. Matching replicas get separate LiteLLM deployments per task
+in a group keyed by activation UID, digest and task. The gateway still sees
+the original local alias. The LiteLLM callback rejects a managed chat alias
+for audio and prevents cross-task use. Without current evidence the controller
+withdraws generated speech routes, preserving the original chat deployment.
+The instance controller degrades an invalid binding and revokes its key.

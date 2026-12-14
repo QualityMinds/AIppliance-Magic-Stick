@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "bc7ff04c5c03343635f3c24a095bca3d33dc18ffa73d27c65e332044536942e7",
+  "deploymentReferencesSha256": "f580749f084985aa6abd2f56acb346242a14167f5bc518707d9bfe9a6ad9fa72",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -3292,18 +3292,28 @@
     },
     {
       "file": "magic-cluster/platform/magicstick-operator/controller-configmap.yaml",
-      "line": 3832,
+      "line": 3834,
       "reference": "raise ValueError(\"Realtime requires a Hugging Face repository: hf://organization/model\")"
     },
     {
       "file": "magic-cluster/platform/magicstick-operator/controller-configmap.yaml",
-      "line": 3869,
+      "line": 3871,
       "reference": "if image:"
     },
     {
       "file": "magic-cluster/platform/magicstick-operator/controller-configmap.yaml",
-      "line": 4740,
+      "line": 4800,
       "reference": "if not image:"
+    },
+    {
+      "file": "magic-cluster/platform/magicstick-operator/crds/modelactivations.appliance.magicstick.dev.yaml",
+      "line": 401,
+      "reference": "version: {type: string}"
+    },
+    {
+      "file": "magic-cluster/platform/magicstick-operator/crds/modelactivations.appliance.magicstick.dev.yaml",
+      "line": 402,
+      "reference": "digest: {type: string}"
     },
     {
       "file": "magic-cluster/platform/magicstick-operator/crds/regressionruns.appliance.magicstick.dev.yaml",

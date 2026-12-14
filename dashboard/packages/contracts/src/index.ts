@@ -614,6 +614,9 @@ export interface ModelActivation {
 }
 
 export interface RegisteredModel {
+  speechFor?: string;
+  voices?: string[];
+  speechStatus?: Partial<Record<'stt' | 'tts', 'pending' | 'unsupported' | 'unverified' | 'gateway' | 'registering'>>;
   capabilities?: ModelCapabilities;
   id?: string;
   name?: string;

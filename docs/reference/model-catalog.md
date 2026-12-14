@@ -28,6 +28,7 @@ used. If no model of that type exists, the default is an empty string.
 |---|---|
 | `AI_APPLIANCE_MODEL_CATALOG_READY` | `true` after the controller has published a real catalog. |
 | `AI_APPLIANCE_MODEL_CATALOG_HASH` | Short hash of models and selected defaults. |
+| `AI_APPLIANCE_CONSUMER_CATALOG_HASH` | Restart decision for existing consumers, excluding generated speech routes and speech diagnostics. |
 | `AI_APPLIANCE_DEFAULT_CHAT_MODEL` | Selected chat model id. |
 | `AI_APPLIANCE_DEFAULT_EMBEDDING_MODEL` | Selected embedding model id. |
 | `defaults.env` | Shell-style ready flag, hash, defaults, and model counts. |
@@ -41,6 +42,12 @@ used. If no model of that type exists, the default is an empty string.
 | `paperclip-opencode-providers.json` | Paperclip-specific OpenCode provider map with additional context headroom for long agent prompts. |
 | `paperclip-adapter-models.json` | Paperclip model-picker entries for OpenCode adapters in `litellm/<model-id>` form. |
 | `AI_APPLIANCE_DEFAULT_OPENCODE_MODEL` | Selected chat default in `litellm/<model-id>` form. |
+
+Managed local chat entries can include `speechStatus` with `stt` and `tts`
+diagnostics. Only an actual, verified LiteLLM entry of the corresponding
+audio type is selectable. Its `speechFor` is the chat alias to display;
+its `id` is the task-specific selection and grant. Optional `voices` are
+suggestions, not an exhaustive allowlist. See [local speech](../development/model-integration.md#local-speech-for-pipecat).
 
 `catalog.json` uses this shape:
 

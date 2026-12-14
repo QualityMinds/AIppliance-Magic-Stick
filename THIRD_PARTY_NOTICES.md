@@ -22,6 +22,7 @@ files, upstream exclusions and proprietary terms before distribution.
 
 - [Browser and CLI production npm dependency notices](licenses/third-party/npm.txt)
 - [Dashboard/Mesh Python package notices](licenses/third-party/python.txt)
+- [KubeAI v0.23.2 speech patch: upstream source, modification notice and Apache-2.0 license](licenses/third-party/kubeai-speech.txt). The proposed patch is included for review and isolated tests, not applied to the deployed chart.
 
 The collectors under `tools/` preserve original upstream copyright/license texts.
 Image builds retain installed Python metadata and OS package notices, including

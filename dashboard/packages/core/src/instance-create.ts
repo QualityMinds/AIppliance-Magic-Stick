@@ -5,7 +5,11 @@ import type {InstanceSharing, RegisteredModel} from '@magicstick/dashboard-contr
 export const pipecatSpeechKinds = ['stt', 'tts'] as const;
 export type PipecatSpeechKind = typeof pipecatSpeechKinds[number];
 export type PipecatSpeechSource = 'litellm' | 'direct';
-export type PipecatSpeechOptions = Record<PipecatSpeechKind, string[]>;
+export type PipecatSpeechOptions = Record<PipecatSpeechKind, string[]> & {
+  labels?: Record<string, string>;
+  voices?: Record<string, string[]>;
+  unavailable?: Partial<Record<PipecatSpeechKind, string>>;
+};
 type PipecatSpeechDraft = {
   sttSource: PipecatSpeechSource; sttService: string; sttModel: string; language: string;
   ttsSource: PipecatSpeechSource; ttsService: string; ttsModel: string; voice: string; flow: string;
@@ -27,7 +31,27 @@ export const pipecatSpeechOptions = (models: RegisteredModel[] = []): PipecatSpe
     model.provider === 'litellm' && model.type === speechTypes[kind] && typeof model.id === 'string'
       && model.id !== 'all-proxy-models' && /^[A-Za-z0-9._:/-]{1,200}$/.test(model.id)
       ? [model.id] : []))].sort();
-  return {stt: choices('stt'), tts: choices('tts')};
+  const result: PipecatSpeechOptions = {stt: choices('stt'), tts: choices('tts')};
+  for (const kind of pipecatSpeechKinds) {
+    for (const alias of result[kind]) {
+      const row = models.find(m => m.id === alias && m.type === speechTypes[kind]);
+      if (!row?.speechFor) continue;
+      (result.labels ??= {})[alias] = row.speechFor;
+      if (kind === 'tts' && row.voices?.length) (result.voices ??= {})[alias] = row.voices;
+    }
+    const reasons = {
+      gateway: 'Ollama supports this task but KubeAI cannot forward it.',
+      unverified: 'This Ollama version has not been verified for this task.',
+      pending: 'Checking the installed model’s speech capabilities.',
+      registering: 'The model has no matching LiteLLM route yet.',
+      unsupported: 'This model does not offer this speech task.',
+    };
+    const pending = models.filter(m => m.speechStatus?.[kind] && !result[kind].some(id => result.labels?.[id] === m.id));
+    if (pending.length) {
+      (result.unavailable ??= {})[kind] = pending.map(m => m.id + ': ' + reasons[m.speechStatus![kind]!]).join(' ');
+    }
+  }
+  return result;
 };
 
 export const pipecatSpeechDraft = (values?: Record<string, unknown>): PipecatSpeechDraft => {

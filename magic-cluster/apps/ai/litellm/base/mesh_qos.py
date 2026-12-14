@@ -74,6 +74,34 @@ def start_metrics_server():
     threading.Thread(target=server.serve_forever, name='mesh-metrics', daemon=True).start()
 
 
+SPEECH_CALLS = {"aspeech": "audio_speech", "speech": "audio_speech",
+                "atranscription": "audio_transcription", "transcription": "audio_transcription"}
+
+
+def enforce_speech_mode(data, call_type, deployments):
+    """Use only the server's registered metadata, never a request's model_info."""
+    alias = data.get("model")
+    mode = SPEECH_CALLS.get(call_type)
+    reserved = str(alias).startswith(("ms-audio-", "ai-appliance-ms-audio-"))
+    verified = False
+    for row in deployments:
+        if alias != row.get("model_name") and alias != (row.get("model_info") or {}).get("id"):
+            continue
+        info = row.get("model_info") or {}
+        if info.get("ai_appliance_source") != "kubeai" or info.get("ai_appliance_managed") is not True:
+            if reserved:
+                raise HTTPException(status_code=403, detail="Invalid audio deployment.")
+            continue
+        if mode or reserved or info.get("magicstick_speech_for"):
+            if not mode or mode != info.get("ai_appliance_type") or not info.get("magicstick_speech_for"):
+                raise HTTPException(status_code=403, detail="Choose a registered route for this speech operation.")
+            for key in ("api_base", "base_url", "api_key", "fallbacks", "model_list", "deployment_id"):
+                data.pop(key, None)
+            verified = True
+    if reserved and not verified:
+        raise HTTPException(status_code=403, detail="Audio route is not registered.")
+
+
 class MeshQoS(CustomLogger):
     async def async_log_success_event(self, kwargs, response_obj, start_time, end_time):
         traffic_metrics.record(kwargs, start_time, end_time, False)
@@ -88,6 +116,11 @@ class MeshQoS(CustomLogger):
             extra.pop("priority", None)
         remote = (getattr(user_api_key_dict, "metadata", None) or {}).get("magicstick_traffic_class") == "MESH_REMOTE"
         model = str(data.get("model", ""))
+        if call_type in SPEECH_CALLS or model.startswith(("ms-audio-", "ai-appliance-ms-audio-")):
+            from litellm.proxy.proxy_server import llm_router
+            if llm_router is None:
+                raise HTTPException(status_code=503, detail="Audio routing is not ready.")
+            enforce_speech_mode(data, call_type, llm_router.model_list)
         if model.startswith("share/") != remote:
             raise HTTPException(status_code=403, detail="This key cannot use the requested model namespace.")
         if model.startswith(("local/", "mesh/", "share/")):

@@ -158,11 +158,11 @@ const CreateInstanceDialog = ({open, initialType, editing, applications, models,
                     onChange={event => edit({speech: {...draft.speech, [modelKey]: event.target.value}})}>
                     <option value="">{choices.length ? `Select ${label} model` : `No ${label} models available`}</option>
                     {value && missing && <option value={value} disabled>{value} · unavailable</option>}
-                    {choices.map(alias => <option key={alias} value={alias}>{alias}</option>)}
+                    {choices.map(alias => <option key={alias} value={alias}>{speechModels.labels?.[alias] ?? alias}</option>)}
                   </select></Field>
-                  {(!choices.length || (value && missing)) && <small className="muted" id={`${speechHintId}-${kind}`}>
-                    {choices.length ? 'The saved model is no longer available. Select another model.'
-                      : `Register an ${label} model in LiteLLM or choose Direct service.`}
+                  {(!choices.length || (value && missing) || speechModels.unavailable?.[kind]) && <small className="muted" id={`${speechHintId}-${kind}`}>
+                    {value && missing ? 'The saved model is no longer available. Select another model.'
+                      : speechModels.unavailable?.[kind] ?? `Register an ${label} model in LiteLLM or choose Direct service.`}
                   </small>}
                 </> : <>
                   <Field label={`${label} service`}><input required value={draft.speech[service]} placeholder="service:port"
@@ -179,7 +179,12 @@ const CreateInstanceDialog = ({open, initialType, editing, applications, models,
                     {languageProblem ?? 'Use a language code supported by the selected STT model or service.'}
                   </small>
                 </> : <Field label="Voice"><input required value={draft.speech.voice}
-                  onChange={event => edit({speech: {...draft.speech, voice: event.target.value}})} /></Field>}
+                  list={draft.speech.ttsSource === 'litellm' && speechModels.voices?.[draft.speech.ttsModel]?.length ? `${speechHintId}-voices` : undefined}
+                  onChange={event => edit({speech: {...draft.speech, voice: event.target.value}})} />
+                  <datalist id={`${speechHintId}-voices`}>
+                    {speechModels.voices?.[draft.speech.ttsModel]?.map(voice => <option key={voice} value={voice} />)}
+                  </datalist>
+                </Field>}
               </div>;
             })}
           </div>

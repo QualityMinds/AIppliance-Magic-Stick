@@ -167,8 +167,8 @@ describe('terminal dashboard actions shared with the browser', () => {
     modules.modules.pipecat = {enabled: true, activationMode: 'moduleactivation', status: {phase: 'Ready'}};
     const models = await runtime.api.models();
     models.models!.push(
-      {id: 'catalog/stt.v1', type: 'audio_transcription', provider: 'litellm'},
-      {id: 'catalog/tts.v2', type: 'audio_speech', provider: 'litellm'},
+      {id: 'catalog/stt.v1', type: 'audio_transcription', provider: 'litellm', speechFor: 'demo-chat'},
+      {id: 'catalog/tts.v2', type: 'audio_speech', provider: 'litellm', speechFor: 'demo-chat'},
     );
     const io = await started(runtime);
     try {
@@ -180,10 +180,10 @@ describe('terminal dashboard actions shared with the browser', () => {
       await io.click('STT model: < Select STT model >');
       await io.key(' ');
       expect(io.screen()).not.toContain('catalog/tts.v2');
-      await io.click('● catalog/stt.v1');
+      await io.click('● demo-chat');
       await io.click('TTS model: < Select TTS model >');
       await io.key(' ');
-      await io.click('● catalog/tts.v2');
+      await io.click('● demo-chat');
       await io.click('Language *: de');
       await io.key('\x15');
       await io.key('pl');
