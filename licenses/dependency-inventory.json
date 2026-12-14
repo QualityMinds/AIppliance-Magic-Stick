@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "32fa3f9d02b2418ad9d00c6f09c6e5f38ebcf3eb8f5fc217d43ba0ed54cdaa17",
+  "deploymentReferencesSha256": "83d0807b4d672b03734a4cdc8b5a9d518928019cbcd7a0b59a929d7943da5eeb",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2593,7 +2593,7 @@
     {
       "file": "magic-cluster/apps/dashboard/api-deployment.yaml",
       "line": 35,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-87a22af737afad5d0c76e988ad306f5eb37f47c1@sha256:1b825ddfd52b3f420a476d33a962ea73b949cf38dc5b004a80e42a1043b0b720"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-4ef88f3a21055e2ca83a52f404d8ecbecfb01a5e@sha256:1817d0f47439b17e18fb2a1539a263a84121242b8d904339d26b99f484258e56"
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
@@ -2602,18 +2602,18 @@
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
-      "line": 7109,
+      "line": 7120,
       "reference": "raise ValueError(\"Realtime requires a Hugging Face repository: hf://organization/model\")"
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
-      "line": 7146,
+      "line": 7157,
       "reference": "if image:"
     },
     {
       "file": "magic-cluster/apps/dashboard/deployment.yaml",
       "line": 32,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-87a22af737afad5d0c76e988ad306f5eb37f47c1@sha256:ef1499a6c957af5350cca970703aa830cdef851088923bf8bfde66fa1aeb0a90"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-4ef88f3a21055e2ca83a52f404d8ecbecfb01a5e@sha256:b69d7a25039b4213615de0a80591a907caa9549bf467b08e4054d9fac7e756cc"
     },
     {
       "file": "magic-cluster/apps/dashboard/test_regression_api.py",
