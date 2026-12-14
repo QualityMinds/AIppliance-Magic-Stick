@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "ec0dab9785a1f31659a6ab00ac5aca3b9648137a50a5eacfa555449fbad10911",
+  "deploymentReferencesSha256": "bfcc432d7566e5572480d47674b9d2c72f6cb871e83b2d5fcdc6487ea5bc7d75",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2112,7 +2112,7 @@
     },
     {
       "file": ".github/workflows/build-pipecat-image.yml",
-      "line": 50,
+      "line": 51,
       "reference": "with: {node-version: \"24\"}"
     },
     {
@@ -2598,7 +2598,7 @@
     {
       "file": "magic-cluster/apps/dashboard/api-deployment.yaml",
       "line": 35,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-4f7f3b9346469bc4fa17f887b4d7d7cb9bf798f4@sha256:e69b17c1fb515b674065b5adf01e757e95476bc83d5ea089150b43fa3c4e67ff"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-eb07b8d32d53a1f8bcdbd4cb3a97e2ad33742b21@sha256:7053e828e2875ec5c27fca9e30ebe677dc9bcea68750d32e04115f4e00e61a20"
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
@@ -2607,18 +2607,18 @@
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
-      "line": 7172,
+      "line": 7150,
       "reference": "raise ValueError(\"Realtime requires a Hugging Face repository: hf://organization/model\")"
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
-      "line": 7209,
+      "line": 7187,
       "reference": "if image:"
     },
     {
       "file": "magic-cluster/apps/dashboard/deployment.yaml",
       "line": 32,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-4f7f3b9346469bc4fa17f887b4d7d7cb9bf798f4@sha256:6c4423f0cc1bd78e27a5c3dc65cc678427985243c6a1f5fdce5eb3aca7f40d02"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-eb07b8d32d53a1f8bcdbd4cb3a97e2ad33742b21@sha256:faa8af2b5cf019d0c493d721209cda283231055a6ab67422cad97c2839800db1"
     },
     {
       "file": "magic-cluster/apps/dashboard/test_regression_api.py",
@@ -2848,7 +2848,7 @@
     {
       "file": "magic-cluster/apps/instances/pipecat/values.yaml",
       "line": 2,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:pipecat-sha-4f7f3b9346469bc4fa17f887b4d7d7cb9bf798f4@sha256:0db49670ddedf00e98db08010a10609df045553567415a335def010e4f68ce42"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:pipecat-sha-eb07b8d32d53a1f8bcdbd4cb3a97e2ad33742b21@sha256:7b2072d4e58dec6c72359d2dc3ecaf59417e1ce2a26cd1782c50990bc9c60bdf"
     },
     {
       "file": "magic-cluster/apps/regression/reports.yaml",

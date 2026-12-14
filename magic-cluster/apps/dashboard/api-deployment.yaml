@@ -32,7 +32,7 @@ spec:
         runAsGroup: 65532
       containers:
         - name: api
-          image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-4f7f3b9346469bc4fa17f887b4d7d7cb9bf798f4@sha256:e69b17c1fb515b674065b5adf01e757e95476bc83d5ea089150b43fa3c4e67ff
+          image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-eb07b8d32d53a1f8bcdbd4cb3a97e2ad33742b21@sha256:7053e828e2875ec5c27fca9e30ebe677dc9bcea68750d32e04115f4e00e61a20
           imagePullPolicy: IfNotPresent
           command:
             - python
