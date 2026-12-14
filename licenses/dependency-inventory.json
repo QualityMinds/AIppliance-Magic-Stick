@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "e32ec4455a475c96e3fd9afdd52b3bbf5b2664907977c675539190da06fb19f5",
+  "deploymentReferencesSha256": "32fa3f9d02b2418ad9d00c6f09c6e5f38ebcf3eb8f5fc217d43ba0ed54cdaa17",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2593,7 +2593,7 @@
     {
       "file": "magic-cluster/apps/dashboard/api-deployment.yaml",
       "line": 35,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-e04ab88e6df90776b322912bc3f7702bdfa39057@sha256:a7b2bf738ef0136c77dcac92c361c07ff9c8d2b4a7af25df9bec3fde42124302"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-87a22af737afad5d0c76e988ad306f5eb37f47c1@sha256:1b825ddfd52b3f420a476d33a962ea73b949cf38dc5b004a80e42a1043b0b720"
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
@@ -2613,7 +2613,7 @@
     {
       "file": "magic-cluster/apps/dashboard/deployment.yaml",
       "line": 32,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-e04ab88e6df90776b322912bc3f7702bdfa39057@sha256:f43d6eaee2a1e3e558afe8cd7eeb794990e81f57e63264684e7330d0135821c8"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-87a22af737afad5d0c76e988ad306f5eb37f47c1@sha256:ef1499a6c957af5350cca970703aa830cdef851088923bf8bfde66fa1aeb0a90"
     },
     {
       "file": "magic-cluster/apps/dashboard/test_regression_api.py",
@@ -2929,6 +2929,21 @@
       "file": "magic-cluster/platform/ai/kubeai/base/helmrelease.yaml",
       "line": 33,
       "reference": "version: \"0.23.2\""
+    },
+    {
+      "file": "magic-cluster/platform/ai/kubeai/base/helmrelease.yaml",
+      "line": 42,
+      "reference": "image:"
+    },
+    {
+      "file": "magic-cluster/platform/ai/kubeai/base/helmrelease.yaml",
+      "line": 43,
+      "reference": "repository: ghcr.io/qualityminds/magicstick-dashboard"
+    },
+    {
+      "file": "magic-cluster/platform/ai/kubeai/base/helmrelease.yaml",
+      "line": 44,
+      "reference": "tag: \"kubeai-speech-sha-87a22af737afad5d0c76e988ad306f5eb37f47c1@sha256:6fc9791803ac0071b188536e096d3432048d9059e0c8afa3a6b605fe25cf9a3d\""
     },
     {
       "file": "magic-cluster/platform/ai/kubeai/base/test_vllm_wrapper.py",

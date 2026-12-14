@@ -38,6 +38,10 @@ spec:
   install:
     createNamespace: false
   values:
+    # Native audio routing candidate. Keep the upstream chart, CRDs and model servers.
+    image:
+      repository: ghcr.io/qualityminds/magicstick-dashboard
+      tag: "kubeai-speech-sha-87a22af737afad5d0c76e988ad306f5eb37f47c1@sha256:6fc9791803ac0071b188536e096d3432048d9059e0c8afa3a6b605fe25cf9a3d"
     crds:
       enabled: true
     open-webui:
