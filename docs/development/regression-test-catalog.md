@@ -1629,6 +1629,12 @@ by the installer workflow; no registered appliance-regression case is added.
 Local shell/identity checks are not a published image, USB/VM boot, installed
 upgrade or physical-hardware acceptance.
 
+14 December 2026 release-CodeQL follow-up: SEC-03 now requires the native Go
+job and its exact-commit analysis alongside Actions, JavaScript/TypeScript,
+Python and Rust. `tests.test_release_codeql` reproduces the five-job response
+after adding KubeAI speech tests, rejects missing or duplicate Go execution
+and blocks stale Go results. This is a release U/C check, not a device test.
+
 9 November 2026 release-CodeQL follow-up: the existing SEC-03 owning suite
 `tests.test_release_codeql` reproduces a successful standalone Companion check
 appearing in GitHub's workflow Jobs response. Native project/source/run/job URLs

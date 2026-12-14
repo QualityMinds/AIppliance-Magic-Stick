@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "version": "v1.0.1",
-  "firstPublicDistribution": "2026-11-19",
-  "changeDate": "2029-11-19",
+  "version": "v1.1.0",
+  "firstPublicDistribution": "2026-12-14",
+  "changeDate": "2029-12-14",
   "changeLicense": "MIT"
 }

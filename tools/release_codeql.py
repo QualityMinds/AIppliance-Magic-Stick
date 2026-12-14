@@ -5,7 +5,7 @@ import time
 import urllib.parse
 from tools import product_release as product
 
-LANGUAGES = {"actions", "python", "rust", "javascript-typescript"}
+LANGUAGES = {"actions", "go", "javascript-typescript", "python", "rust"}
 
 
 class Pending(product.ReleaseFailure):
@@ -88,7 +88,8 @@ def main():
     while True:
         try:
             value = verify(args.commit)
-            print("Exact main CodeQL accepted: four complete language analyses, latest native attempt successful, zero open findings. Commit " + value["commit"])
+            print(f"Exact main CodeQL accepted: {len(value['analyses'])} complete language analyses, "
+                  "latest native attempt successful, zero open findings. Commit " + value["commit"])
             return
         except Pending as error:
             if time.monotonic() >= deadline:
