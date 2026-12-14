@@ -114,12 +114,13 @@ from main with the exact final revision and prepared version. Its default
 `publish: false` retains the manifest, curated notes and mandatory license assets
 only. It requires current successful exact-main public, browser, dependency,
 license and runner checks and the independent **Release CodeQL acceptance** job.
-The latter checks the latest managed native CodeQL attempt, all four exact-commit
-language analyses and zero open CodeQL findings on the unchanged main head.
+The latter checks the latest managed native CodeQL attempt, all five exact-commit
+analyses (Actions, Go, JavaScript/TypeScript, Python and Rust) and zero open
+CodeQL findings on the unchanged main head.
 GitHub's job response can also contain standalone integration checks. Only exact
 project/source/run-bound native job URLs count as language executions; successful
-standalone check URLs with no execution steps do not become a fifth language.
-The complete response and four unique expected native jobs are still required.
+standalone check URLs with no execution steps do not count as language jobs.
+The complete response and five unique expected native jobs are required.
 Failed, skipped, pending, duplicated or unattributable rows block acceptance.
 Native PR CodeQL alone is not a post-merge acceptance result; uploads alone do
 not prove that findings passed. Newer failed/pending attempts cannot inherit old

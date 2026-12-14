@@ -6,6 +6,7 @@ from tools import release_codeql as gate
 SHA = "a" * 40
 RUN_ID = 12
 PROJECT_URL = "https://github.com/" + gate.product.catalog.REPOSITORY
+EXPECTED_LANGUAGES = ("actions", "go", "javascript-typescript", "python", "rust")
 
 
 def native_job(language, job_id):
@@ -27,9 +28,10 @@ class ReleaseCodeQLTests(unittest.TestCase):
         self.runs = [{"id": RUN_ID, "run_attempt": 1, "head_sha": SHA, "head_branch": "main", "event": "dynamic",
             "head_repository": {"full_name": gate.product.catalog.REPOSITORY}, "path": "dynamic/github-code-scanning/codeql",
             "status": "completed", "conclusion": "success"}]
-        self.jobs = {"total_count": 4, "jobs": [native_job(name, index) for index, name in enumerate(sorted(gate.LANGUAGES), 1)]}
+        self.jobs = {"total_count": len(EXPECTED_LANGUAGES), "jobs": [
+            native_job(name, index) for index, name in enumerate(EXPECTED_LANGUAGES, 1)]}
         self.analyses = [{"id": i, "commit_sha": SHA, "ref": "refs/heads/main", "tool": {"name": "CodeQL"},
-            "category": "/language:" + name, "error": "", "rules_count": 30} for i, name in enumerate(gate.LANGUAGES, 1)]
+            "category": "/language:" + name, "error": "", "rules_count": 30} for i, name in enumerate(EXPECTED_LANGUAGES, 1)]
         self.alerts = []
         self.calls = []
 
@@ -45,15 +47,28 @@ class ReleaseCodeQLTests(unittest.TestCase):
     def test_exact_current_native_analyses_and_no_open_findings(self):
         proof = gate.verify(SHA, self.api)
         self.assertEqual(proof["openAlerts"], 0)
-        self.assertEqual(set(proof["analyses"]), gate.LANGUAGES)
+        self.assertEqual(set(proof["analyses"]), set(EXPECTED_LANGUAGES))
         self.assertEqual(sum(path.endswith("/git/ref/heads/main") for path in self.calls), 2)
         self.assertTrue(any("state=open" in path for path in self.calls))
 
-    def test_successful_attached_check_is_not_a_fifth_native_language_job(self):
+    def test_go_requires_both_native_execution_and_exact_source_analysis(self):
+        go = next(job for job in self.jobs["jobs"] if job["name"] == "Analyze (go)")
+        self.jobs["jobs"].remove(go)
+        self.jobs["total_count"] -= 1
+        with self.assertRaises(gate.product.ReleaseFailure):
+            gate.verify(SHA, self.api)
+        self.jobs["jobs"].append(go)
+        self.jobs["total_count"] += 1
+        analysis = next(a for a in self.analyses if a["category"] == "/language:go")
+        analysis["commit_sha"] = "b" * 40
+        with self.assertRaises(gate.Pending):
+            gate.verify(SHA, self.api)
+
+    def test_successful_attached_check_is_not_an_extra_native_language_job(self):
         # GitHub includes successful standalone check runs in the workflow Jobs
         # response, but gives them /runs/<check-id>, not a native /job/<job-id> URL.
         self.jobs["jobs"].append(attached_check())
-        self.jobs["total_count"] = 5
+        self.jobs["total_count"] += 1
         proof = gate.verify(SHA, self.api)
         self.assertEqual(set(proof["analyses"]), gate.LANGUAGES)
         self.assertEqual(proof["openAlerts"], 0)
@@ -67,13 +82,13 @@ class ReleaseCodeQLTests(unittest.TestCase):
             gate.verify(SHA, self.api)
 
     def test_duplicate_and_unexpected_native_languages_are_not_accepted(self):
-        for extra in (native_job("go", 98), native_job("python", 98)):
+        for extra in (native_job("java", 98), native_job("go", 98), native_job("python", 98)):
             with self.subTest(name=extra["name"]):
                 self.jobs["jobs"].append(extra)
-                self.jobs["total_count"] = 5
+                self.jobs["total_count"] += 1
                 with self.assertRaises(gate.product.ReleaseFailure): gate.verify(SHA, self.api)
                 self.jobs["jobs"].pop()
-                self.jobs["total_count"] = 4
+                self.jobs["total_count"] -= 1
 
     def test_native_and_attached_check_states_must_all_be_successful(self):
         before = copy.deepcopy(self.jobs)
@@ -111,15 +126,16 @@ class ReleaseCodeQLTests(unittest.TestCase):
             with self.subTest(changes=changes):
                 self.jobs = copy.deepcopy(before)
                 self.jobs["jobs"].append({**attached_check(), **changes})
-                self.jobs["total_count"] = 5
+                self.jobs["total_count"] += 1
                 with self.assertRaises(gate.product.ReleaseFailure): gate.verify(SHA, self.api)
 
     def test_duplicate_row_ids_partial_pagination_and_malformed_lists_fail_closed(self):
         before = copy.deepcopy(self.jobs)
-        for value in (None, {}, {"total_count": 4, "jobs": None},
-                      {**before, "total_count": 5}, {**before, "total_count": True},
-                      {"total_count": 4, "jobs": before["jobs"][:-1] + [None]},
-                      {"total_count": 5, "jobs": before["jobs"] + [before["jobs"][0]]}):
+        count = before["total_count"]
+        for value in (None, {}, {"total_count": count, "jobs": None},
+                      {**before, "total_count": count + 1}, {**before, "total_count": True},
+                      {"total_count": count, "jobs": before["jobs"][:-1] + [None]},
+                      {"total_count": count + 1, "jobs": before["jobs"] + [before["jobs"][0]]}):
             with self.subTest(value=value):
                 self.jobs = value
                 with self.assertRaises(gate.product.ReleaseFailure): gate.verify(SHA, self.api)

@@ -975,6 +975,61 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 - Preserve KubeOpenCode instance model choices during catalog synchronization,
   remove withdrawn provider routes and roll updated configuration automatically.
 
+## v1.1.0 - 2026-12-14
+
+Magic Stick 1.1.0 adds local voice assistants, standalone coding workspaces
+and more controls at the attached console. This release includes the changes
+on main since v1.0.1.
+
+### Before upgrading
+
+- **KubeOpenCode has been retired.** On the old version, export what you
+  need, back up your workspace, remove legacy instances and disable the
+  module. Wait for removal before upgrading. Existing jobs, workspaces,
+  sessions and `.oc` links are not migrated to OpenCode.
+  [Upgrade instructions](https://github.com/QualityMinds/AIppliance-Magic-Stick/blob/v1.1.0/docs/administration/updates-rollback.md#retire-kubeopencode-before-upgrading)
+- The protected upgrade to LiteLLM 1.112.2 is a separate, per-appliance
+  maintenance operation. It requires a verified database recovery path.
+  Installing this release does not automatically migrate existing databases.
+  [LiteLLM migration procedure](https://github.com/QualityMinds/AIppliance-Magic-Stick/blob/v1.1.0/docs/development/model-integration.md#litellm-gateway-upgrades)
+
+### Voice and coding services
+
+- Enable Pipecat to create an SSO-protected voice assistant. Choose separate
+  chat, transcription and speech models or use one compatible LiteLLM alias
+  for all three. Speech requires matching runtime and model capabilities.
+- Open the saved conversation in Flows Editor. Check and save the graph,
+  restricted Python handlers and initial variables together. Eight examples
+  use simulated data. Saving can interrupt active calls.
+  [Voice assistant guide](https://github.com/QualityMinds/AIppliance-Magic-Stick/blob/v1.1.0/docs/user-guide/dashboard.md#local-voice-assistants)
+- The optional standalone OpenCode pilot uses a local SSO address, a selected
+  model and persistent workspace storage. Share access by user, group or
+  minimum role. Manage file-tool approvals separately in the UI or terminal.
+
+### Models, console and networking
+
+- Update Ollama to 0.40.21 on CPU, NVIDIA and AMD. Standard vLLM on CPU and
+  NVIDIA moves to 0.34.0. Unsupported explicit NVIDIA FP8 KV cache settings
+  are rejected before startup. The AMD, Intel and Omni pins are unchanged.
+- Manage models, instances, access and system settings from the terminal
+  dashboard. The attached console can import and save files on supported
+  USB drives.
+- New installations prepare unconfigured Ethernet ports for DHCP, even
+  without a cable connected. Network rollback is more reliable. The managed
+  LAN/Wi-Fi discovery profile does not silently migrate existing installations.
+- Flux reuses a ready artifact for an unchanged commit. The fallback Git
+  check is hourly; approved new commits still trigger immediate reconciliation.
+
+### Install or update
+
+Use **System → Settings → Updates → Released version** to choose `v1.1.0`.
+Devices pinned to older releases stay on their selected version. For a fresh
+installation use the verified fixed-version installer linked from the release
+page after download verification. [Installation guide](https://github.com/QualityMinds/AIppliance-Magic-Stick/blob/v1.1.0/docs/installation/README.md)
+
+Release checks and download verification do not establish physical USB boot,
+GPU inference or upgrade acceptance on every hardware configuration.
+
 ## v1.0.1 - 2026-11-19
 
 Magic Stick 1.0.1 improves application sign-in, local application setup, and the
