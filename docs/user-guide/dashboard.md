@@ -201,7 +201,7 @@ also select different models or use **Direct service (advanced)** per task.
 
 Ready for chat does not mean ready for speech. The dialog explains whether
 the local model lacks a capability, discovery or registration is pending,
-or the runtime or gateway is incompatible. Stock KubeAI v0.23.2 lacks the
+or the runtime or gateway is incompatible. Stock KubeAI v0.23.5 lacks the
 required audio routes. Magic Stick includes a patched gateway. Wait for
 the gateway and model discovery before reopening the form. There is no need
 to reinstall an already running model. If the selected model disappears, no substitute is chosen.

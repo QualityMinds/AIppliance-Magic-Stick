@@ -300,7 +300,7 @@ old Model Pod is gone, including terminal or terminating Pods. Only then is the
 new runtime applied. A foreign identity blocks replacement; claims, downloaded
 weights and the saved activation are not deleted. Unchanged runtime intent is
 not retired for server-defaulted or autoscaler-only fields. This serializes
-KubeAI v0.23.2's otherwise overlapping Pod exchange without forcing cleanup or
+the KubeAI Pod exchange without forcing cleanup or
 silently upgrading Kubernetes.
 
 If an instance requires a module that is disabled, the MVP contract
@@ -353,15 +353,15 @@ scale calculation for FP8); Ollama receives `OLLAMA_KV_CACHE_TYPE` and forced
 Flash Attention. Unsupported engine/target/cache combinations fail before a
 KubeAI Model is created. Ollama
 receives an additional runtime check: the operator reads `/api/tags` from every
-Ready model pod, waits until the registry source tag is present, and
-idempotently creates the KubeAI model-name alias through `/api/copy` when the
-upstream bootstrap did not do so. The activation remains `Starting` with reason
-`WaitingForOllamaAlias` until that alias is visible on every Ready pod. It
-changes to `Ready` only after these engine-specific checks pass and the model
-catalog has published the model. If a replica or Ollama alias later becomes
-unavailable, the activation returns to `Starting` and the model catalog
-withdraws the LiteLLM route until the runtime is healthy again. External model
-readiness remains catalog-based.
+Ready model pod and creates the KubeAI model-name alias through `/api/copy`
+when only the registry source is installed. While the API or alias is pending,
+the activation remains `Starting` with reason `WaitingForOllamaAlias`. A valid
+inventory missing both names after the startup probe is instead
+`Degraded` / `OllamaSourceMissing`. The operator keeps checking; it does not
+launch competing pulls. The catalog publishes managed single/split Ollama
+models at the `Reconciling` handoff or in `Ready`, withdrawing them if the
+alias check fails. Replicated models keep routing to healthy copies only.
+External model readiness remains catalog-based.
 
 Optional `local.vllm.visionAttention` is resolved through the compute-target
 catalog before creating a KubeAI Model. On supported targets, an explicit

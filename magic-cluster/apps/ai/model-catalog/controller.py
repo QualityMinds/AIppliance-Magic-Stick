@@ -698,6 +698,12 @@ def desired_deployments():
             continue  # Never leak internal replica names as public models.
         if parents.get(name, {}).get("spec", {}).get("local", {}).get("gpuDeployment") == "replicated":
             continue  # Retiring legacy single/split runtime.
+        # A ready Pod alone does not prove that the public Ollama alias
+        # exists. Reconciling is the operator's handoff to this catalog;
+        # waiting for Ready here would deadlock initial publication.
+        if (local_engine(parent) == "ollama"
+                and (parent.get("status") or {}).get("phase") not in ("Reconciling", "Ready")):
+            continue
         if name and kubeai_ready_replicas(model) > 0:
             chat = kubeai_deployment(model)
             deployments.append(chat)

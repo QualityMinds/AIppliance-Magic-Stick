@@ -28,6 +28,17 @@ healthy initialization example shows where to inspect output, not an error or a
 performance benchmark. Pod/host details, internal addresses and input content
 are outside the crop.*
 
+## Ollama source missing
+
+During startup, a download or warm-up may still be running. A Ready Pod
+with a valid model list containing neither the selected registry tag nor the
+local alias is different: the card reports `Degraded` / `OllamaSourceMissing`.
+This is not a download progress estimate. Check the exact tag, registry access
+and Pod startup-probe events. Older KubeAI probes could succeed without
+running the pull. After upgrading, **Stop** and **Start** the affected model
+to recreate its Pod with the corrected probe. Keep the saved settings and
+cache; do not remove the model or add a manual LiteLLM route.
+
 ## Unsupported model architecture or quantization
 
 An error such as `Transformers does not recognize model type` occurs before

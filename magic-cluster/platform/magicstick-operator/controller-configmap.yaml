@@ -4600,27 +4600,38 @@ data:
         return bool(candidates.intersection(names))
 
 
+    def ollama_tag_names(endpoint):
+        payload = ollama_request_json(endpoint, "GET", "/api/tags")
+        models = payload.get("models") if isinstance(payload, dict) else None
+        if not isinstance(models, list) or not all(
+            isinstance(row, dict) and any(isinstance(row.get(key), str) and row[key].strip()
+                                          for key in ("name", "model")) for row in models
+        ):
+            raise ValueError("Invalid Ollama model inventory")
+        return ollama_model_names(payload)
+
+
     def ensure_ollama_model_alias(namespace, model_name, model_url):
         source_name = str(model_url or "").removeprefix("ollama://").strip("/")
         if not source_name:
-            return False, "Waiting for a valid Ollama source model reference."
+            return "Starting", "WaitingForOllamaAlias", "Waiting for a valid Ollama source model reference."
         endpoints = model_pod_endpoints(namespace, model_name)
         if not endpoints:
-            return False, "Waiting for a ready Ollama model pod."
+            return "Starting", "WaitingForOllamaAlias", "Waiting for a ready Ollama model pod."
 
-        waiting_for_source = False
+        missing_source = False
         unavailable_api = False
         alias_failures = []
         for endpoint in endpoints:
             try:
-                names = ollama_model_names(ollama_request_json(endpoint, "GET", "/api/tags"))
+                names = ollama_tag_names(endpoint)
             except (OSError, ValueError, urllib.error.URLError, urllib.error.HTTPError):
                 unavailable_api = True
                 continue
             if ollama_name_is_available(names, model_name):
                 continue
             if not ollama_name_is_available(names, source_name):
-                waiting_for_source = True
+                missing_source = True
                 continue
             try:
                 ollama_request_json(
@@ -4629,7 +4640,7 @@ data:
                     "/api/copy",
                     {"source": source_name, "destination": model_name},
                 )
-                names = ollama_model_names(ollama_request_json(endpoint, "GET", "/api/tags"))
+                names = ollama_tag_names(endpoint)
             except urllib.error.HTTPError as error:
                 alias_failures.append("HTTP " + str(error.code))
                 continue
@@ -4639,16 +4650,21 @@ data:
             if not ollama_name_is_available(names, model_name):
                 alias_failures.append("alias is still absent")
 
+        # A Ready Pod has passed KubeAI's pull probe. A valid inventory
+        # missing both names is not evidence that a download is in progress.
+        if missing_source:
+            return "Degraded", "OllamaSourceMissing", (
+                f"A ready Ollama pod has neither source {source_name} nor alias {model_name}. "
+                "Check startup probe events and registry access, then stop and start the model."
+            )
         if alias_failures:
-            return False, (
-                "Ollama downloaded the source model, but could not publish alias "
+            return "Starting", "WaitingForOllamaAlias", (
+                "Ollama has the source model, but could not publish alias "
                 + model_name + ": " + ", ".join(sorted(set(alias_failures))) + "."
             )
-        if waiting_for_source:
-            return False, "Waiting for Ollama to finish downloading source model " + source_name + "."
         if unavailable_api:
-            return False, "Waiting for the Ollama model API to become reachable."
-        return True, "Ollama alias " + model_name + " is available on every ready model pod."
+            return "Starting", "WaitingForOllamaAlias", "Waiting for a valid model list from the Ollama API."
+        return "Ready", "ReplicaReady", "Ollama alias " + model_name + " is available on every ready model pod."
 
 
     def ollama_memory_usage(namespace, model_name):
@@ -5420,12 +5436,12 @@ data:
                         for o in p.get("metadata", {}).get("ownerReferences", []))
                 for p in list_items(f"/api/v1/namespaces/{namespace}/pods?{query}"))
             if ready:
-                alias, message = (ensure_ollama_model_alias(namespace, child_name, resource["spec"]["url"])
-                                  if replica_runtime["engine"] == "OLlama" else (True, "Model copy is ready."))
-                entry.update(phase="Ready" if alias else "Starting", reason="ReplicaReady" if alias else "WaitingForOllamaAlias", message=message)
-                if alias and replica_runtime["engine"] == "OLlama":
+                result = (ensure_ollama_model_alias(namespace, child_name, resource["spec"]["url"])
+                          if replica_runtime["engine"] == "OLlama" else ("Ready", "ReplicaReady", "Model copy is ready."))
+                entry.update(zip(("phase", "reason", "message"), result))
+                if entry["phase"] == "Ready" and replica_runtime["engine"] == "OLlama":
                     entry["speech"] = observed_ollama_speech(activation, current, namespace)
-                replication["ready"] += int(alias)
+                replication["ready"] += int(entry["phase"] == "Ready")
             else:
                 tracker, wait = recover_terminal_model_pod(tracker_activation, current, namespace, child_name, replica_name=child_name)
                 if tracker:
@@ -5777,22 +5793,24 @@ data:
                     patch_status(phase, reason, message, name)
                     return phase, status_payload(phase, message, name)
                 message = f"Waiting for KubeAI/{runtime['engine']} on {runtime['computeTarget']} to become ready: {ready_replicas}/{expected_replicas} replicas ready."
+                if runtime["engine"] == "OLlama":
+                    message += " Preparing the model (download or warm-up). See Logs for details."
                 patch_status("Starting", "WaitingForReadyReplica", message, name)
                 return "Starting", status_payload("Starting", message, name)
-            runtime["runtimeReady"] = True
             runtime["podRecovery"] = None
             if runtime["engine"] == "OLlama":
-                alias_ready, message = ensure_ollama_model_alias(
+                phase, reason, message = ensure_ollama_model_alias(
                     namespace,
                     name,
                     (resource.get("spec") or {}).get("url"),
                 )
-                if not alias_ready:
-                    patch_status("Starting", "WaitingForOllamaAlias", message, name)
-                    return "Starting", status_payload("Starting", message, name)
+                if phase != "Ready":
+                    patch_status(phase, reason, message, name)
+                    return phase, status_payload(phase, message, name)
                 runtime["speech"] = observed_ollama_speech(activation, kubeai_model, namespace)
                 if runtime.get("offloading") is not None:
                     runtime["memoryUsage"] = ollama_memory_usage(namespace, name)
+            runtime["runtimeReady"] = True
 
         if catalog_contains_model(namespace, name):
             message = "Model is available in the generated model catalog."

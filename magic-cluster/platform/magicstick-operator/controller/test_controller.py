@@ -1958,7 +1958,7 @@ class HelmAppInstanceTests(unittest.TestCase):
 
         self.controller["ollama_request_json"] = request
         try:
-            ready, message = self.controller["ensure_ollama_model_alias"](
+            phase, reason, message = self.controller["ensure_ollama_model_alias"](
                 "ai",
                 "qwen3827b",
                 "ollama://qwen3.8:27b-q4_K_M",
@@ -1966,7 +1966,7 @@ class HelmAppInstanceTests(unittest.TestCase):
         finally:
             self.controller.update(originals)
 
-        self.assertTrue(ready)
+        self.assertEqual((phase, reason), ("Ready", "ReplicaReady"))
         self.assertIn("every ready model pod", message)
         self.assertEqual(
             calls,
@@ -1982,7 +1982,7 @@ class HelmAppInstanceTests(unittest.TestCase):
             ],
         )
 
-    def test_ollama_alias_waits_without_copying_while_source_is_downloading(self):
+    def test_ollama_ready_pod_missing_source_is_not_a_download(self):
         names = ("list_items", "ollama_request_json")
         originals = {name: self.controller[name] for name in names}
         calls = []
@@ -2000,7 +2000,7 @@ class HelmAppInstanceTests(unittest.TestCase):
 
         self.controller["ollama_request_json"] = request
         try:
-            ready, message = self.controller["ensure_ollama_model_alias"](
+            phase, reason, message = self.controller["ensure_ollama_model_alias"](
                 "ai",
                 "qwen3827b",
                 "ollama://qwen3.8:27b-q4_K_M",
@@ -2008,11 +2008,29 @@ class HelmAppInstanceTests(unittest.TestCase):
         finally:
             self.controller.update(originals)
 
-        self.assertFalse(ready)
-        self.assertIn("finish downloading", message)
+        self.assertEqual((phase, reason), ("Degraded", "OllamaSourceMissing"))
+        self.assertIn("qwen3.8:27b-q4_K_M", message)
+        self.assertIn("stop and start", message)
+        self.assertNotIn("downloading", message)
         self.assertEqual(calls, [("http://[fd00::10]:8000", "GET", "/api/tags", None)])
 
-    def test_ollama_model_stays_starting_until_runtime_alias_is_available(self):
+    def test_ollama_unavailable_inventory_is_not_proof_of_a_missing_source(self):
+        check = self.controller["ensure_ollama_model_alias"]
+        def request(*_args):
+            raise OSError("not ready")
+
+        with patch.dict(self.controller, model_pod_endpoints=lambda *_: ["http://fixture"],
+                        ollama_request_json=request):
+            for response in (None, {}, {"models": None}, {"models": [{}]}, {"models": "invalid"}):
+                with self.subTest(response=response):
+                    if response is not None:
+                        self.controller["ollama_request_json"] = lambda *_: response
+                    self.assertEqual(check("ai", "alias", "ollama://source")[:2],
+                                     ("Starting", "WaitingForOllamaAlias"))
+            self.controller["ollama_request_json"] = lambda *_: {"models": [{"model": "alias:latest"}]}
+            self.assertEqual(check("ai", "alias", "ollama://source")[0], "Ready")
+
+    def test_ollama_model_requires_a_confirmed_alias_before_catalog_and_active_kv(self):
         names = (
             "ensure_model_finalizer",
             "ensure_module_activation",
@@ -2052,10 +2070,7 @@ class HelmAppInstanceTests(unittest.TestCase):
         self.controller["crd_exists"] = lambda _name: True
         self.controller["apply_resource"] = lambda _resource: resource
         self.controller["get_resource"] = lambda *_args: resource
-        self.controller["ensure_ollama_model_alias"] = lambda *_args: (
-            False,
-            "Waiting for Ollama to finish downloading source model qwen3.8:27b-q4_K_M.",
-        )
+        runtime["kvCacheType"] = "q8_0"
         self.controller["catalog_contains_model"] = lambda *_args: self.fail(
             "an Ollama model without its runtime alias must not enter the catalog"
         )
@@ -2069,17 +2084,16 @@ class HelmAppInstanceTests(unittest.TestCase):
             },
         }
         try:
-            phase, status = self.controller["reconcile_model_activation"](
-                activation,
-                {"modules": {}},
-                {},
-            )
+            for expected, reason in (("Starting", "WaitingForOllamaAlias"), ("Degraded", "OllamaSourceMissing")):
+                with self.subTest(reason=reason):
+                    self.controller["ensure_ollama_model_alias"] = lambda *_: (expected, reason, "Alias not ready.")
+                    phase, status = self.controller["reconcile_model_activation"](activation, {"modules": {}}, {})
+                    self.assertEqual(phase, expected)
+                    self.assertEqual(status["message"], "Alias not ready.")
+                    self.assertEqual(statuses[-1][0][2], reason)
+                    self.assertEqual(statuses[-1][1]["effective_kv_cache_type"], "")
         finally:
             self.controller.update(originals)
-
-        self.assertEqual(phase, "Starting")
-        self.assertIn("finish downloading", status["message"])
-        self.assertEqual(statuses[-1][0][2], "WaitingForOllamaAlias")
 
     def test_local_model_is_ready_only_after_kubeai_and_catalog_are_ready(self):
         names = (
