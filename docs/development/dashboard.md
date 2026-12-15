@@ -325,6 +325,15 @@ Flux verification and durable recovery. Tests cover role enforcement, ref syntax
 stale previews, moved branches, failure pause and matching image verification.
 Keep Ubuntu package policy separate. See [API contract](../reference/dashboard-api.md#software-channel-operations).
 
+Both clients render the same host-generated upgrade summary. The operation
+is a bounded option on the existing apply request; it never changes the
+channel. The normal host lock, durable operation identity and registered-lab
+reservation apply. `upgrade_manager.py` owns plan binding, model generation
+checks and checkpoints; `upgrade_host.py` and `upgrade_database.py` own
+component checks and actions. Never fetch executable migration instructions
+from an uninstalled candidate. Check the installed revision again after
+the initial software bootstrap. See the [operator guide](../administration/updates-rollback.md#upgrade-plan).
+
 The browser and terminal apps may import only `packages/api-client`,
 `packages/contracts`, and `packages/core` for control-plane behavior. Keep DOM,
 React, ANSI, filesystem, and process dependencies out of those packages. New

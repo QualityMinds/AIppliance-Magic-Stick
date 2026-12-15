@@ -33,6 +33,11 @@ the explicit CLI commands:
   shared GPU memory, engine validation), System Status (overview, GPU operators,
   Flux, routes, model cache and regression tests) and Computer power.
 
+Under **System → Settings → Updates**, check the installed channel for
+[upgrade steps](../administration/updates-rollback.md#upgrade-plan). Review a
+step and type the computer name before confirming. Recheck after each change.
+An Ubuntu LTS upgrade needs a separate local administrator console.
+
 The TUI confirms destructive actions, asks for the exact computer name, alias or
 user name wherever the browser does, masks passwords and shows secrets only on
 request or once. Pages that show host operations, the mesh or regression runs

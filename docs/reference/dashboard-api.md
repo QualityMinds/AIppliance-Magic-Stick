@@ -565,6 +565,19 @@ Other roles, arbitrary repository URLs, shell expressions, shortened commits,
 extra fields and stale plans/previews are rejected before any write. A moved
 branch is rechecked on the host and cannot silently replace the approved commit.
 
+An upgrade-aware host advertises `upgradeAvailable` and `upgradePending`.
+After **Check channel**, `software.preview.upgrade` contains `active`, the
+running local model count and bounded steps (ID, title, source, target,
+description, state, backup and restart flags). Only a fresh preview of the
+installed channel and commit accepts `upgradeStep` with
+`apply-software-channel`. It selects one maintenance step *instead of* a
+channel change. Versioned IDs: `packages-v1`, `hardware-v1`, `k3s-v1`,
+`network-v1`, `litellm-v1`, `ubuntu-lts-v1`. Recovery uses the same approval
+contract with `confirm-network`, `restore-network` or `verify-recovery`.
+The server accepts no command, backup location, credentials or override.
+During recovery an installed-channel check uses the local pinned state, not
+a newer branch head. The private journal is never served through this API.
+
 The API writes a bounded `HostOperation`; the root-owned worker serializes it with
 other maintenance and starts `magicstick-software-channel.service`. The browser
 does not patch Flux or execute Ansible. The operation remains observable across

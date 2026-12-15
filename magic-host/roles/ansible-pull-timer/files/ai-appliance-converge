@@ -16,6 +16,10 @@ if ! flock -n "$lock_fd"; then
   echo "Host maintenance is active; convergence will retry on the next timer run."
   exit 0
 fi
+if [[ -e /var/lib/magicstick/host-management/upgrade-active.json && "${MAGICSTICK_CONTROL_PLANE_TRANSITION:-}" != 1 ]]; then
+  echo "Upgrade pending. Finish verification or recovery in System / Updates."
+  exit 1
+fi
 if [[ -e /var/lib/magicstick/host-management/control-plane-network-migration.json && "${MAGICSTICK_CONTROL_PLANE_TRANSITION:-}" != 1 ]]; then
   echo "Control-plane network maintenance needs local verification or recovery." >&2
   exit 1

@@ -7,6 +7,24 @@ import time
 
 SOFTWARE_ACTIONS = {"check-software-channel", "apply-software-channel"}
 PREVIEW_TTL = 900
+UPGRADE_STEPS = ("packages-v1", "hardware-v1", "k3s-v1", "network-v1", "litellm-v1",
+                 "ubuntu-lts-v1", "confirm-network", "restore-network", "verify-recovery")
+
+
+def public_upgrade(value):
+    """Only summary data crosses the host boundary, never the recovery journal."""
+    if not isinstance(value, dict) or not isinstance(value.get("steps"), list):
+        return {}
+    steps = []
+    for entry in value["steps"][:len(UPGRADE_STEPS)]:
+        if (not isinstance(entry, dict) or entry.get("id") not in UPGRADE_STEPS
+                or entry.get("state") not in ("ready", "current", "blocked", "guided")):
+            continue
+        item = {key: entry[key][:240] for key in ("id", "state", "title", "detail", "before", "after")
+                if isinstance(entry.get(key), str)}
+        steps.append({**item, **{key: entry.get(key) is True for key in ("backup", "reboot")}})
+    return {"steps": steps, "active": value.get("active") is True,
+            "models": value.get("models") if type(value.get("models")) is int else 0}
 
 
 def digest(value):
@@ -41,8 +59,10 @@ def validate_request(action, payload, capability, now=None):
     if payload.get("allowExperimental") or payload.get("experimentMode"):
         raise ValueError("Software channel changes do not accept hardware overrides.")
     selected = selection(payload.get("softwareChannel"))
+    if capability.get("upgradePending") and action != "check-software-channel" and "upgradeStep" not in payload:
+        raise ValueError("Finish the pending upgrade or recovery first.")
     if action == "check-software-channel":
-        if payload.get("softwarePreviewId"):
+        if payload.get("softwarePreviewId") or "upgradeStep" in payload:
             raise ValueError("A check cannot carry an earlier preview.")
     else:
         preview = capability.get("preview") or {}
@@ -50,6 +70,13 @@ def validate_request(action, payload, capability, now=None):
                 or preview.get("configurationId") != capability["id"] or preview.get("ready") is not True
                 or not 0 <= (time.time() if now is None else now) - preview.get("checkedAtEpoch", 0) <= PREVIEW_TTL):
             raise ValueError("Check this exact channel again before applying it; the preview is missing, changed or expired.")
-        if selected == capability.get("channel") and preview.get("commit") == capability.get("hostCommit") and not capability.get("blocked"):
+        if "upgradeStep" in payload:
+            step = payload["upgradeStep"]
+            plan = public_upgrade(preview.get("upgrade"))
+            if (step not in UPGRADE_STEPS or not plan.get("active") or capability.get("blocked")
+                    or selected != capability.get("channel") or preview.get("commit") != capability.get("hostCommit")
+                    or not any(item["id"] == step and item["state"] == "ready" for item in plan["steps"])):
+                raise ValueError("This upgrade step is not available for the reviewed, installed revision.")
+        elif selected == capability.get("channel") and preview.get("commit") == capability.get("hostCommit") and not capability.get("blocked"):
             raise ValueError("This software configuration is already active.")
     return selected

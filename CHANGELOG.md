@@ -8,6 +8,10 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 
 ## Unreleased
 
+- Review versioned appliance migrations after a channel change in the dashboard
+  and terminal. Check model ownership, backups, network confirmation, boot and
+  recovery separately. See [upgrade plans](docs/administration/updates-rollback.md#upgrade-plan).
+
 - Load the eight Pipecat demos with their handlers and initial values, check the draft and save all three parts to the selected instance.
 
 - Discover local Ollama speech capabilities and explain missing Pipecat options.

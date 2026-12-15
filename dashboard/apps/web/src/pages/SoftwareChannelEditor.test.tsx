@@ -26,6 +26,28 @@ describe('Software channels', () => {
     }));
   });
 
+  it('confirms one migration on the installed channel, never a replacement preview', async () => {
+    host.software!.preview = {id: 'c'.repeat(64), configurationId: 'a'.repeat(64), channel: host.software!.channel!,
+      commit: 'b'.repeat(40), ready: true, checkedAtEpoch: Date.now() / 1000, images: [], upgrade: {active: true, models: 2,
+        steps: [{id: 'litellm-v1', title: 'LiteLLM database', state: 'ready', before: 'old', after: 'new', backup: true, reboot: false, detail: 'Restore first.'},
+          {id: 'k3s-v1', title: 'K3s', state: 'blocked', before: 'unknown', after: 'target', backup: true, reboot: false, detail: 'Check the node.'}]}};
+    const view = render(renderEditor());
+    expect(screen.getByRole('button', {name: 'Apply channel'})).toBeDisabled();
+    expect(screen.queryByRole('button', {name: 'Review K3s'})).toBeNull();
+    const open = () => userEvent.click(screen.getByRole('button', {name: 'Review LiteLLM database'}));
+    await open();
+    host.software!.preview.id = 'd'.repeat(64);
+    view.rerender(renderEditor());
+    expect(screen.getByText(/plan changed or expired/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+    await open();
+    expect(writes).toEqual([]);
+    await userEvent.type(screen.getByLabelText('Type example-node to confirm'), 'example-node');
+    await userEvent.click(screen.getByRole('button', {name: 'Confirm step'}));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toMatchObject({action: 'apply-software-channel', upgradeStep: 'litellm-v1', softwarePreviewId: 'd'.repeat(64)});
+  });
+
   it('does not mutate on opening and only applies reviewed changes', async () => {
     host.software!.observed = {sourceRevision: 'sha1:' + 'b'.repeat(40), appliedRevision: 'sha1:' + 'b'.repeat(40),
       ready: true, checkedAtEpoch: Date.now() / 1000, images: []};

@@ -230,6 +230,12 @@ follow different branch tips within a convergence run. The same metadata file is
 retained. See [software channels](../docs/administration/updates-rollback.md) for
 the workflow, supported installations and local recovery.
 
+The [upgrade plan](../docs/administration/updates-rollback.md#upgrade-plan)
+is explicit maintenance on an installed revision, not another converge role.
+Do not enroll databases or execute migrations from timers or bootstrap.
+Keep the host-only recovery journal and the original component backups
+private. Review supported K3s hops together with the installer pin.
+
 K3s configuration has one steady-state writer: the `k3s` role creates the
 initial file only when it is missing; after Flux and identity discovery,
 `kubernetes-oidc` renders the complete configuration with the effective domain,

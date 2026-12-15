@@ -241,7 +241,7 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if args.action == "automatic" else 0))
         except BlockingIOError:
             return
-        if SHUTDOWN_SCHEDULED.exists():
+        if SHUTDOWN_SCHEDULED.exists() or (STATE / "upgrade-active.json").exists():
             return
         current = read_json(STATE / "state.json", {}).get("current") or {}
         value = policy()

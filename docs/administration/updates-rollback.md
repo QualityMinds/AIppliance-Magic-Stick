@@ -73,6 +73,64 @@ for the same commit, Ansible reuses it and only reconciles the Kubernetes
 configuration. The host's 15-minute check and the Kubernetes reconciliation
 intervals stay the same. External GitOps deployments keep their own timing.
 
+## Upgrade plan
+
+The v1.1.1 upgrade manager separates installing the new software from
+authorizing changes to persistent state. On an older release, **before**
+switching, [retire KubeOpenCode](#retire-kubeopencode-before-upgrading) and
+[save old AnythingLLM settings](#anythingllm-persistent-settings-migration)
+if present. Take a verified, external [backup](backup-recovery.md). Keep
+local console access and schedule downtime. No new UI can retroactively
+intercept a change already applied by an older worker.
+
+1. Use the normal verified channel switch above. Wait for the host, Flux
+   and dashboard to agree. Reconnect and use **Check channel** on the
+   *installed* selection, even if **Apply channel** is disabled. Branch users
+   must review a new head separately. Checking does not install anything.
+2. Read **Upgrade plan**. Each versioned entry checks live state, not the
+   previous release number. Thus a skipped release does not skip an outstanding
+   check. A current entry needs no action. Resolve blocked conditions and check
+   again; manual review is not success. Do not start workloads during maintenance.
+3. Use **Review** for one available step. Confirm the exact computer name.
+   The host rechecks the plan and records the local models that were running,
+   stops them and waits for acknowledgement. It restarts only unchanged models
+   after verification. Do not change their configuration meanwhile. Each
+   interruption needs its own approval. Refresh the check after every step.
+
+| Area | Scope and verification |
+|---|---|
+| Ubuntu packages | Refresh the estimate under Ubuntu packages below. The step uses the existing all-eligible Ubuntu policy, retains hardware exclusions and holds, saves inventory and APT settings and schedules one reboot only if requested. It does not replace the scheduled policy. |
+| Kernel and drivers | Reviewed generic Ubuntu stack, same existing NVIDIA series. Keep the previous boot entry. Unsupported or experimental hardware stays in [Hardware](gpu-setup.md). A driver check is not an inference test. |
+| K3s | Single-node SQLite only. The installer target is v1.36.4+k3s1. Check asset hashes, stop the server, save the binary, database and token together and verify each intermediate minor version. A custom datastore or unsupported version needs independent review. |
+| Network | Move a qualified stock host to link-independent routing. Verify the dashboard and SSO by its local name on each available link before confirming. Otherwise select **Restore previous network**. Check again: for unconfigured Ethernet ports, review the suggested DHCP route metric in **System → Settings → Network**. Test each port and confirm within three minutes or it reverts. Existing custom profiles are not overwritten. |
+| LiteLLM | Drain clients and keep them paused. For an initialized 1.101.0 database, protect the old gateway, park it, check the fence, take a local dump, restore and rehearse in isolation, then run one approved 2 GiB migration Job. Check schema, ledger and gateway before resuming normal use. Chat and streaming require a previously running local KubeAI chat model. Verify client keys and Mesh separately. |
+| Ubuntu LTS | Never implicit. Finish other updates, check free space, confirm a full external backup and recovery media. Only on Ubuntu 24.04, separately prepare the change, then run `sudo magicstick-upgrade-ubuntu` at the console within 30 minutes. Review the stable 26.04 LTS offer and Ubuntu prompts. After reboot, or to cancel before starting, check the installed channel and verify recovery. |
+
+### Recovery and later appliance acceptance
+
+If interrupted, automatic host maintenance pauses. Use **Check channel** on
+the installed selection even offline. **Verify recovery** checks the recorded
+state without retrying a migration. Check the local service journal if blocked.
+Never delete the journal or clear a reservation by hand. If the network is
+unreachable use the [local maintenance path](network.md). For a bad kernel,
+boot the retained kernel from the console. For K3s restore the matching
+binary, database directory and token with the service stopped and the original
+permissions; follow [K3s backup and restore](https://docs.k3s.io/datastore/backup-restore).
+Do not roll back a database by changing the software channel. Follow the
+[protected LiteLLM restore procedure](../development/model-integration.md#litellm-gateway-upgrades)
+for a failed or uncertain Job; reconcile newer writes first. Retain the matched
+backup until recovery is proven. Host-local evidence and archives are private
+under `/var/lib/magicstick/host-management/upgrade-recovery/<request-id>/`.
+These are not a full OS backup. Keep a separate copy off the appliance.
+
+For a disposable pilot, record the starting release, model identities and
+stopped state, database and storage inventory, network paths and login. Test
+a direct old-to-new switch, repeat check with no changes, one real reboot,
+both network paths and the negative restore path on a separate copy. Verify
+Flux, storage, account access, inference, protected gateway and client keys
+after each change. Confirm the previously stopped models remain stopped.
+Neither CI fixtures nor a successful software switch qualify this live path.
+
 ## Three separate update paths
 
 | Layer | Managed through | Important boundary |

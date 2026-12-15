@@ -62,6 +62,11 @@ Refreshing the list never updates the computer. Unverified legacy versions and
 offline catalogs cannot silently select main. Existing branch selections remain
 unchanged until explicitly applied. See [updates and rollback](../administration/updates-rollback.md).
 
+After an older host reconnects, select its current version and use **Check
+channel** again. Under **Upgrade plan**, review one available change and
+confirm the host name. Check again after it completes. Never confirm the
+network until you have tested access from another computer.
+
 ## System Status
 
 Open **System → System Status** for a second tab bar, like the one in Settings:
