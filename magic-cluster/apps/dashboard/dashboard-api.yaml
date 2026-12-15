@@ -9235,8 +9235,14 @@ data:
         if isinstance(value.get("channel"), dict):
             result["channel"] = {key: value["channel"].get(key, "") for key in ("kind", "value")}
         preview = value.get("preview")
+        for field in ("upgradePending", "upgradeAvailable"):
+            if type(value.get(field)) is bool:
+                result[field] = value[field]
         if isinstance(preview, dict) and preview:
             result["preview"] = {key: preview[key] for key in ("id", "configurationId", "commit", "ready", "checkedAtEpoch") if key in preview}
+            if preview.get("upgrade"):
+                from software_contract import public_upgrade
+                result["preview"]["upgrade"] = public_upgrade(preview["upgrade"])
             result["preview"]["channel"] = {key: (preview.get("channel") or {}).get(key, "") for key in ("kind", "value")}
             result["preview"]["images"] = [{key: item[key] for key in ("name", "image", "available") if key in item}
                 for item in preview.get("images", [])[:8] if isinstance(item, dict)]
@@ -9345,7 +9351,7 @@ data:
         SOFTWARE_ACTIONS = {"check-software-channel", "apply-software-channel"}
         if not ROLE_ACCESS["admin"].intersection(principal.get("roles", [])):
             raise AuthError(403, "Administrator access is required for host operations.")
-        _reject_unknown_fields(payload, {"action", "nodeName", "nodeUid", "bootId", "requestId", "planId", "allowExperimental", "experimentMode", "acknowledgeDisruption", "confirmation", "gpuMemory", "network", "updatePolicy", "updateScope", "softwareChannel", "softwarePreviewId"})
+        _reject_unknown_fields(payload, {"action", "nodeName", "nodeUid", "bootId", "requestId", "planId", "allowExperimental", "experimentMode", "acknowledgeDisruption", "confirmation", "gpuMemory", "network", "updatePolicy", "updateScope", "softwareChannel", "softwarePreviewId", "upgradeStep"})
         action = payload.get("action")
         if action not in {"prepare-gpu", "configure-gpu-memory", "configure-network", "scan-wifi", "reboot", "poweroff", "clear-model-cache"} | UPDATE_ACTIONS | SOFTWARE_ACTIONS:
             raise RequestError(400, "Unknown host operation.")
@@ -9377,7 +9383,9 @@ data:
             raise RequestError(400, "Update settings require a dedicated update operation.")
         if action not in {"configure-network", "scan-wifi"} and "network" in payload:
             raise RequestError(400, "Network settings require a dedicated network operation.")
-        if action not in SOFTWARE_ACTIONS and {"softwareChannel", "softwarePreviewId"} & set(payload):
+        if (host.get("software") or {}).get("upgradePending") and action not in SOFTWARE_ACTIONS:
+            raise RequestError(409, "Finish the pending upgrade or recovery first.")
+        if action not in SOFTWARE_ACTIONS and {"softwareChannel", "softwarePreviewId", "upgradeStep"} & set(payload):
             raise RequestError(400, "Software channels require a dedicated software operation.")
         if action in SOFTWARE_ACTIONS:
             from software_contract import validate_request as validate_software_request
@@ -9435,6 +9443,8 @@ data:
             spec["softwareChannel"] = software_settings
             if action == "apply-software-channel":
                 spec["softwarePreviewId"] = payload["softwarePreviewId"]
+                if "upgradeStep" in payload:
+                    spec["upgradeStep"] = payload["upgradeStep"]
         if action == "install-updates":
             spec["updateScope"] = payload["updateScope"]
         name = "host-" + hashlib.sha256(json.dumps(host["nodeUid"], sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:24]

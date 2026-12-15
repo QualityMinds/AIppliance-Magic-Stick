@@ -207,7 +207,7 @@ def verify_gateway(kube, enabled, legacy_ip):
         return False
 
 
-def maintenance(action, node_uid, lock):
+def maintenance(action, node_uid, lock, operation_uid=None):
     sys.path.insert(0, str(HOST_WORKER))
     import regression_guard as guard
     import software_channel as software
@@ -239,14 +239,21 @@ def maintenance(action, node_uid, lock):
         if os.path.lexists(JOURNAL):
             raise migration.MigrationError("A pending migration requires local recovery.")
         status = software.status()
-        if status.get("blocked") or status.get("busy"):
+        if status.get("blocked") or (status.get("busy") and not operation_uid):
             raise migration.MigrationError("Another software operation is unfinished.")
         node = cluster.node(node_uid)
         verify_stock(node)
         previous_ip = migration.ipv4_node_address(node)
         from host_plan import TERMINAL as host_terminal
         operations = kube(["get", "hostoperations.appliance.magicstick.dev", "-n", "ai-system", "-o", "json"])["items"]
-        if any(item.get("status", {}).get("phase") not in host_terminal for item in operations):
+        if operation_uid and not any(
+                item["metadata"]["uid"] == operation_uid and item["spec"].get("nodeUid") == node_uid
+                and item["spec"].get("upgradeStep") == "network-v1"
+                and item["spec"].get("requestId") == status["operation"]["requestId"]
+                and item.get("status", {}).get("phase") == "Applying" for item in operations):
+            raise migration.MigrationError("The reviewed network upgrade no longer owns this operation.")
+        if any(item.get("status", {}).get("phase") not in host_terminal
+               and (not operation_uid or item["metadata"]["uid"] != operation_uid) for item in operations):
             raise migration.MigrationError("Another host operation is unfinished.")
         assert_models_idle(kube)
         guard.assert_idle(kube)

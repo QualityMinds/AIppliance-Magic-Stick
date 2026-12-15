@@ -29,6 +29,29 @@ class SoftwareChannelApiTests(HostManagementApiTests):
         self.assertNotIn("repository", spec)
         self.assertEqual(self.requests[-1][2]["kind"], "HostOperation")
 
+    def test_upgrade_step_is_a_bounded_installed_revision_intent(self):
+        state = self.host["software"]
+        preview = state["preview"]
+        preview["upgrade"] = {"active": True, "models": 1, "secret": "hidden", "steps": [
+            {"id": "litellm-v1", "state": "ready", "evidence": "hidden"},
+            {"id": "k3s-v1", "state": "blocked"}]}
+        public = self.api["public_host_software"](state)
+        self.assertNotIn("hidden", str(public))
+        payload = self.software_payload(upgradeStep="litellm-v1")
+        with self.assertRaises(self.api["RequestError"]):
+            self.api["create_host_operation"](self.admin, payload)
+        state.update(channel=self.selected, hostCommit=preview["commit"])
+        for invalid in [dict(upgradeStep="k3s-v1"), dict(upgradeStep="arbitrary"),
+                        dict(softwarePreviewId="a"*64), dict(action="check-software-channel"),
+                        dict(allowExperimental=True), dict(backupPath="/tmp")]:
+            with self.assertRaises(self.api["RequestError"]):
+                self.api["create_host_operation"](self.admin, {**payload, **invalid})
+        with self.assertRaises(self.api["AuthError"]):
+            self.api["create_host_operation"]({"roles": ["magicstick-operator"]}, payload)
+        self.assertFalse(self.requests)
+        self.api["create_host_operation"](self.admin, payload)
+        self.assertEqual(self.requests[-1][2]["spec"]["upgradeStep"], "litellm-v1")
+
     def test_non_admin_cannot_check_or_apply(self):
         for action in ("check-software-channel", "apply-software-channel"):
             for role in ("magicstick-viewer", "magicstick-operator", "magicstick-user"):

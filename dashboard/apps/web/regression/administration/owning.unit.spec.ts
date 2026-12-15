@@ -53,7 +53,7 @@ const proofs:Record<string,Proof>={
     [host,['test_updates.ContractTests','test_updates.ExecutionTests','test_updates.PackageTests','test_updates.WorkerTests']]],components:[['src/pages/UpdatesPage.test.tsx',[]]]},
   channel:{python:[[api,['test_software_channel_api.SoftwareChannelApiTests']],
     ['../../../tests',['test_release_catalog','test_release_bootstrap','test_product_release','test_release_codeql','test_trunk_promotion','test_trunk_policy']],
-    [host,['test_software_channel.ContractTests','test_software_channel.HostTests','test_regression_guard.RegressionGuardTests']]],components:[['src/pages/SoftwareChannelEditor.test.tsx',[]]]},
+    [host,['test_software_channel.ContractTests','test_software_channel.HostTests','test_upgrade_manager.UpgradeTests','test_regression_guard.RegressionGuardTests']]],components:[['src/pages/SoftwareChannelEditor.test.tsx',[]]]},
   cache:{python:[[api,['test_model_cache_api.ModelCacheApiTests']],
     [host,['test_model_cache.ModelCacheTests']], [operator,['test_model_cache.ModelCacheGateTests']]],components:[['src/pages/ModelCachePage.test.tsx',[]]]},
   boot:{python:[[host,['test_host_management.WorkerTests','test_gpu_memory.MemoryWorkerTests']],

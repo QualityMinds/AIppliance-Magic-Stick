@@ -601,6 +601,14 @@ branch is not permission to execute arbitrary unreviewed code on the runner/host
 | CHANNEL-07 | Interrupt/fail a controlled apply. Persist recovery evidence, pause ordinary host convergence, do not replay completed requests or claim an offline rollout. | U+C+O | P0 · maintenance |
 | CHANNEL-08 | Select/recover a compatible previous revision using the documented saved runner. Leave it commit-pinned, restore source/config consistently and verify login/inference; do not promise database/OS rollback. | U+C+A+O | P0 · maintenance |
 
+CHANNEL-02 also selects `test_upgrade_manager.UpgradeTests`, the administrator
+API contract and desktop/mobile confirmation fixtures. Cover the installed
+revision preview, expired/foreign steps, separately confirmed maintenance,
+model UID/generation conflicts, K3s hop order and SQLite backup, database
+restore failure, network restore and restart without replay. CHANNEL-06/07/08
+still need separate device evidence for the [upgrade pilot](../administration/updates-rollback.md#recovery-and-later-appliance-acceptance);
+no automatic regression profile changes a live database or OS.
+
 CHANNEL-06's owning `flux-bootstrap/tests/test_public_source_ref.py` renders the
 actual role for resolved commits and legacy branch/tag/commit/semver bootstrap,
 including the hourly pinned source and unchanged Kustomization intervals.

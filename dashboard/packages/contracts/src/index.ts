@@ -1148,6 +1148,7 @@ export interface HostOperationRequest {
   updateScope?: 'security' | 'all';
   softwareChannel?: SoftwareChannel;
   softwarePreviewId?: string;
+  upgradeStep?: UpgradeStep['id'];
 }
 
 export interface SoftwareChannel {kind: 'branch' | 'tag' | 'commit'; value: string}
@@ -1173,7 +1174,15 @@ export interface SoftwareReleaseCatalog {
   stale: boolean;
   message?: string;
 }
+export interface UpgradeStep {
+  id: 'packages-v1' | 'hardware-v1' | 'k3s-v1' | 'network-v1' | 'litellm-v1' | 'ubuntu-lts-v1'
+    | 'confirm-network' | 'restore-network' | 'verify-recovery';
+  title: string; detail: string; before: string; after: string;
+  state: 'current' | 'ready' | 'blocked' | 'guided';
+  reboot: boolean; backup: boolean;
+}
 export interface SoftwarePreview {
+  upgrade?: {active: boolean; models: number; steps: UpgradeStep[]};
   id: string;
   configurationId: string;
   channel: SoftwareChannel;
@@ -1185,6 +1194,8 @@ export interface SoftwarePreview {
     prerelease: boolean; license: SoftwareLicenseRecord};
 }
 export interface HostSoftware {
+  upgradePending?: boolean;
+  upgradeAvailable?: boolean;
   supported: boolean;
   releaseCatalogVersion?: number;
   id?: string;

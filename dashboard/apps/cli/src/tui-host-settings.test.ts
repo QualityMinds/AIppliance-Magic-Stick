@@ -242,6 +242,21 @@ describe('Settings → Updates', () => {
     expect(requestHostOperation.mock.calls[1]![0]).toMatchObject({action: 'check-updates', planId: 'updates-plan-1'});
   });
 
+  it('reviews a pending network confirmation on the installed version even when the release catalog is unavailable', async () => {
+    const device = host();
+    device.software!.upgradePending = true;
+    device.software!.preview = {id: 'checked', channel: device.software!.channel!, configurationId: 'software-plan-1',
+      commit: 'a'.repeat(40), ready: true, checkedAtEpoch: Date.now() / 1000, images: [], upgrade: {active: true, models: 0,
+        steps: [{id:'confirm-network', title:'Confirm LAN', state:'ready', before:'Pending', after:'Verified', detail:'Check both links.', backup:false, reboot:false}]}};
+    const snapshot = snapshotWith([device]);
+    const {act, record, requestHostOperation, ctx} = fakeContext(snapshot);
+    expect(plain(updatesSection(snapshot, ctx.view, 91).rows)).toContain('Review Confirm LAN');
+    act('updates:upgrade:uid-1/confirm-network');
+    expect(requestHostOperation).not.toHaveBeenCalled();
+    await record.confirms[0]!.onConfirm();
+    expect(requestHostOperation.mock.calls[0]![0]).toMatchObject({upgradeStep:'confirm-network', softwarePreviewId:'checked'});
+  });
+
   it('selects, checks and applies a released version with the reviewed preview', async () => {
     const snapshot = snapshotWith([host()]);
     const {act, record, requestHostOperation, ctx} = fakeContext(snapshot);

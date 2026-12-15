@@ -17,6 +17,10 @@
   never fall back to main. Development branches remain explicit advanced options.
   See [software versions](../administration/updates-rollback.md).
 
+- Check the installed version for a [device-specific upgrade plan](../administration/updates-rollback.md#upgrade-plan).
+  Review database, network, K3s and host maintenance individually. A channel
+  switch does not imply a database migration or a major Ubuntu upgrade.
+
 - Install new Ubuntu 26.04 appliances through the normal host bootstrap with a
   reviewed, enforcing containerd AppArmor compatibility profile loaded before
   K3s. No global AppArmor disablement or kernel downgrade is used; existing

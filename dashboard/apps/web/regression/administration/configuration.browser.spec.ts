@@ -16,7 +16,10 @@ const host=()=>({name:'fixture-node',nodeUid:'fixture-node-uid',bootId:'fixture-
     options:[{index:9,label:'512M',sizeMi:512},{index:4,label:'64G',sizeMi:65536}],systemReserveMi:16384,stepMi:1024,minDynamicLimitMi:1024},
   modelCache:{id:'a'.repeat(64),supported:true,blocked:true,message:'Active models protect the cache.',reclaimableBytes:30e9,totalBytes:250e9,freeBytes:50e9,
     caches:[{id:'huggingface',name:'Hugging Face / vLLM',usedBytes:20e9,clearable:true},{id:'ollama',name:'Ollama',usedBytes:10e9,clearable:true}]},
-  software:{supported:true,releaseCatalogVersion:1,id:'a'.repeat(64),channel:{kind:'branch',value:'main'},hostCommit:'b'.repeat(40)},
+  software:{supported:true,releaseCatalogVersion:1,id:'a'.repeat(64),channel:{kind:'branch',value:'main'},hostCommit:'b'.repeat(40),
+    preview:{id:'c'.repeat(64),configurationId:'a'.repeat(64),channel:{kind:'branch',value:'main'},commit:'b'.repeat(40),
+      ready:true,checkedAtEpoch:Date.now()/1000,images:[],upgrade:{active:true,models:1,steps:[
+        {id:'litellm-v1',title:'LiteLLM database',before:'1.101.0',after:'1.112.2',state:'ready',backup:true,reboot:false,detail:'Verify the restore.'}]}}},
   updates:{id:'a'.repeat(64),supported:true,busy:false,rebootRequired:false,
     policy:{mode:'security',windowStart:'03:00',windowMinutes:120,automaticReboot:false},pendingCount:0,securityCount:0,blockedCount:0,packages:[]},
 });
@@ -79,6 +82,12 @@ async function browserProof(page:Page,group:string,id:string) {
     const writes=await mount(page,'system/settings/updates');
     for(const width of [1440,390]) {
       await page.setViewportSize({width,height:900});
+      await page.getByRole('combobox',{name:'Software channel',exact:true}).selectOption('main');
+      await page.getByRole('button',{name:'Review LiteLLM database'}).click();
+      const step=page.getByRole('dialog',{name:'LiteLLM database'});
+      await expect(step.getByRole('button',{name:'Confirm step'})).toBeDisabled();
+      await step.getByRole('button',{name:'Cancel',exact:true}).click();
+      expect(writes).toEqual([]);
       await page.getByRole('combobox',{name:'Software channel',exact:true}).selectOption('release');
       await expect(page.getByRole('combobox',{name:'Version',exact:true})).toHaveValue('');
       await expect(page.getByRole('option',{name:'v2.0.0-rc.1 · prerelease',exact:true})).toHaveCount(0);

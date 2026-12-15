@@ -151,6 +151,10 @@ def git_commit(checkout):
 
 def operation_status():
     result = read_json(STATE / "software-operation.json")
+    if result.get("phase") == "RebootScheduled":
+        if time.time() - result.get("scheduled", 0) > 1800:
+            result.update(phase="Interrupted", message="Restart was not verified. Check the installed channel for recovery.")
+        return result
     if result and result.get("phase") not in TERMINAL:
         try:
             same = Path(f"/proc/{result['pid']}/stat").read_text().split(")", 1)[1].split()[19] == result.get("processStart")
@@ -167,12 +171,14 @@ def status():
         if current["mode"] != "readonly-public":
             return {"supported": False, "message": "This installation is managed by an external GitOps repository."}
         operation = operation_status()
+        pending = (STATE / "upgrade-active.json").exists()
         return {"supported": True, "releaseCatalogVersion": 1, "id": current["id"], "channel": current["channel"],
                 "approvedCommit": current.get("approvedCommit", ""),
                 "hostCommit": git_commit(current["checkout"]),
+                "upgradeAvailable": True, "upgradePending": pending,
                 "busy": bool(operation and operation.get("phase") not in TERMINAL),
                 "blocked": ((STATE / "software-blocked.json").exists() or
-                            (STATE / "control-plane-network-migration.json").exists()),
+                            (not pending and (STATE / "control-plane-network-migration.json").exists())),
                 "preview": read_json(STATE / "software-preview.json"),
                 "operation": operation,
                 "previousCommit": read_json(STATE / "software-previous.json").get("commit", ""),
@@ -276,6 +282,13 @@ def registry_image(image, architecture):
 
 
 def inspect(git_dir, commit, architecture=None):
+    if (STATE / "upgrade-receipts/litellm-v1.json").exists():
+        path = "magic-cluster/apps/ai/litellm/maintenance/serve-protected-v1.112.2/kustomization.yaml"
+        try:
+            source(git_dir, commit, path)
+            source(git_dir, commit, "magic-host/roles/host-management/files/upgrade_database.py")
+        except ValueError:
+            raise ValueError("This revision cannot protect the upgraded LiteLLM database. Review the matching database recovery first.") from None
     architecture = architecture or {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine(), platform.machine())
     images = image_inventory(git_dir, commit)
     verify_image_sources(git_dir, commit, images)
@@ -419,13 +432,25 @@ def execute(request, lock, kube):
     selected = validate_request(request["action"], request, capability)
     if request["action"] == "check-software-channel":
         (STATE / "software-preview.json").unlink(missing_ok=True)
-        preview(selected)
+        import upgrade_manager
+        if capability.get("upgradePending"):
+            if selected != current["channel"]:
+                raise ValueError("Check the installed channel to recover the active upgrade.")
+            # Recovery must also work offline and after a moving branch advances.
+            checked = {"channel": selected, "configurationId": current["id"], "commit": capability["hostCommit"],
+                       "images": [], "ready": True, "checkedAtEpoch": int(time.time())}
+        else:
+            checked = preview(selected)
+        upgrade_manager.enrich(checked, current, kube)
         return "Channel and published dashboard images checked. Review and apply the preview."
     # Reject before saving selection or backup/maintenance markers. The
     # converge runner subsequently reserves the shared Lease through rollout.
     import regression_guard
     regression_guard.assert_idle(kube)
     reviewed = read_json(STATE / "software-preview.json")
+    if "upgradeStep" in request:
+        import upgrade_manager
+        return upgrade_manager.run(request, lock, kube, current, reviewed)
     checked = preview(selected)
     if checked["commit"] != reviewed["commit"] or checked.get("release") != reviewed.get("release"):
         raise ValueError("The branch or tag changed after review. Review the new preview before applying it.")
@@ -470,6 +495,8 @@ def main():
     with (STATE / "maintenance.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if args.action == "rollback":
+            if (STATE / "upgrade-active.json").exists():
+                raise ValueError("Finish the upgrade recovery before reverting software.")
             previous = read_json(STATE / "software-previous.json")
             selected = selection({"kind": "commit", "value": previous.get("commit", "")})
             saved_metadata = STATE / "software-recovery/metadata.env"
@@ -483,6 +510,10 @@ def main():
             print("Previous revision restored and pinned. Select a branch again when ready.")
             return
         request = read_json(STATE / "approved-software.json")
+        previous_result = read_json(STATE / "software-operation.json")
+        if (request and previous_result.get("phase") == "RebootScheduled" and previous_result.get("requestId") == request.get("requestId")):
+            import upgrade_manager
+            return upgrade_manager.resume(request, lock, kube, previous_result)
         if not request or not 0 <= time.time() - request.get("approvedAt", 0) <= 300:
             raise ValueError("Software request is missing or expired.")
         old = read_json(STATE / "software-operation.json")
@@ -496,8 +527,17 @@ def main():
         write_json(STATE / "software-operation.json", result)
         try:
             # The shared maintenance lock has independently serialized the request.
-            result.update(phase="Succeeded", message=execute(request, lock, kube))
-        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            message = execute(request, lock, kube)
+            if message is None and request.get("upgradeStep"):
+                result.update(phase="RebootScheduled", message="Waiting for a new boot to verify the upgrade.", scheduled=time.time())
+            else:
+                result.update(phase="Succeeded", message=message)
+        except Exception as error:
+            if not request.get("upgradeStep") and not isinstance(error, (OSError, ValueError, RuntimeError, subprocess.SubprocessError)):
+                raise
+            if request.get("upgradeStep"):
+                print("Upgrade step failed:", request["upgradeStep"], type(error).__name__, file=sys.stderr)
+                error = ValueError("Upgrade paused. Check the installed channel for recovery; do not retry writes.")
             result.update(phase="Failed", message=str(error) if isinstance(error, ValueError) else "Software operation failed. Inspect the local service journal; recovery is available on the host.")
         write_json(STATE / "software-operation.json", result)
 

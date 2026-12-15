@@ -56,6 +56,8 @@ spec:
                   message: Software operations require a bounded channel and current host evidence.
                 - rule: "self.action == 'apply-software-channel' ? has(self.softwarePreviewId) : !has(self.softwarePreviewId)"
                   message: Applying a software channel requires its reviewed preview.
+                - rule: "!has(self.upgradeStep) || self.action == 'apply-software-channel'"
+                  message: Upgrades require a reviewed software operation.
               required: [action, nodeName, nodeUid, bootId, requestId, acknowledgeDisruption, allowExperimental, experimentMode, actorHash]
               properties:
                 action: {type: string, enum: [prepare-gpu, configure-gpu-memory, configure-network, scan-wifi, configure-updates, check-updates, install-updates, clear-model-cache, check-software-channel, apply-software-channel, reboot, poweroff]}
@@ -70,6 +72,7 @@ spec:
                 actorHash: {type: string, pattern: '^[a-f0-9]{64}$', maxLength: 64}
                 updateScope: {type: string, enum: [security, all]}
                 softwarePreviewId: {type: string, pattern: '^[a-f0-9]{64}$', maxLength: 64}
+                upgradeStep: {type: string, enum: [packages-v1, hardware-v1, k3s-v1, network-v1, litellm-v1, ubuntu-lts-v1, confirm-network, restore-network, verify-recovery]}
                 softwareChannel:
                   type: object
                   required: [kind, value]

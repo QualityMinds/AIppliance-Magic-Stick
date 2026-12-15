@@ -189,6 +189,10 @@ class Worker:
     def reconcile_software(self, operation):
         self.software = software_channel.status()
         result = self.software.get("operation") or {}
+        if (result.get("phase") == "RebootScheduled" and result.get("requestId") == operation["spec"]["requestId"]
+                and operation["spec"]["bootId"] != self.report["bootId"]):
+            run(["/usr/bin/systemctl", "start", "--no-block", "magicstick-software-channel.service"])
+            return
         if result.get("requestId") == operation["spec"]["requestId"] and result.get("phase") in {"Succeeded", "Failed", "Interrupted"}:
             self.update(operation, result["phase"], result["message"])
         elif result.get("requestId") != operation["spec"]["requestId"] and time.time() - self.state["current"].get("softwareStartedAt", 0) > 300:
@@ -606,7 +610,7 @@ def main():
         worker = Worker(node, report, plan, memory=gpu_memory.collect(report, inventory), network=network_config.collect(node), updates=host_updates.status(), cache=model_cache.collect(node, kube), software=software)
         # Publishing a plan must not depend on the CRD already having reconciled.
         worker.publish()
-        if not locked or (STATE / "control-plane-network-migration.json").exists():
+        if not locked or ((STATE / "control-plane-network-migration.json").exists() and not software.get("upgradePending")):
             return 0  # Publish status, but never overlap a network transition needing recovery.
         operation = kube(["get", RESOURCE, operation_name(node["metadata"]["uid"]), "-n", NAMESPACE, "--ignore-not-found", "-o", "json"])
         worker.reconcile(operation)

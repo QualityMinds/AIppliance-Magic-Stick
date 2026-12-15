@@ -319,14 +319,14 @@ const softwareModel = (snapshot: DashboardSnapshot, host: ManagedHost, draft: Ch
   const preview = software.preview;
   const age = preview ? now / 1000 - preview.checkedAtEpoch : -1;
   const reviewed = Boolean(preview?.ready && same(preview.channel, draft.channel) && preview.configurationId === software.id && age >= 0 && age <= 900);
-  const applicable = reviewed && (changed || preview?.commit !== software.hostCommit || Boolean(software.blocked));
+  const applicable = reviewed && !software.upgradePending && (changed || preview?.commit !== software.hostCommit || Boolean(software.blocked));
   const disabled = softwareDisabled(snapshot, host, software);
   const invalidReason = !valid ? draft.mode === 'release' ? 'Choose a released version first.' : 'Enter a valid branch, tag or 40-character commit first.'
     : !releaseValid ? !releaseSupported ? 'Version selection requires the current release-aware host worker.'
       : catalogUnavailable ? 'The release catalog is loading, stale or unavailable. Refresh versions first.' : 'Choose a verified released version.' : undefined;
   return {
     software, draft, disabled, releaseSupported, catalogUnavailable, visibleVersions, selectedRelease, valid, releaseValid, reviewed, applicable,
-    checkBlocked: disabled ?? invalidReason,
+    checkBlocked: disabled ?? (software.upgradePending ? changed ? 'Check the installed channel for recovery.' : undefined : invalidReason),
     applyBlocked: disabled ?? invalidReason ?? (!reviewed ? 'Check this channel first. A check result can be applied for 15 minutes.' : !applicable ? 'This revision is already active.' : undefined),
   };
 };
@@ -370,7 +370,7 @@ const softwareRows = (snapshot: DashboardSnapshot, state: PageState, host: Manag
   const runningOpen = state.expanded[`sw-running:${host.nodeUid}`] ?? false;
   return [
     fit(inner, [span('Magic Stick software', undefined, true)], [
-      statusBadge(software.busy ? 'Updating' : software.blocked ? 'Needs attention' : converged ? 'Ready' : 'Checking'), gap(2),
+      statusBadge(software.busy ? 'Updating' : software.blocked || software.upgradePending ? 'Needs attention' : converged ? 'Ready' : 'Checking'), gap(2),
       button('updates:info-software', 'Info'),
     ]),
     ...facts(inner, [
@@ -380,6 +380,8 @@ const softwareRows = (snapshot: DashboardSnapshot, state: PageState, host: Manag
       ['Selected channel', channelText(draft)],
     ]),
     ...(software.blocked ? lines(inner, 'Automatic software updates are paused after an incomplete change. Review the result and check a channel again, or use local software recovery.', 'warn') : []),
+    ...(software.upgradePending ? lines(inner, 'Automatic maintenance paused. Check the installed channel for recovery.', 'warn')
+      : software.upgradeAvailable ? lines(inner, 'Check the installed channel after upgrading to review pending migrations.', 'dim') : []),
     ...(draft.mode === 'release' ? [...catalogRows(snapshot, model, inner), ...releaseRows(model.selectedRelease, inner)] : []),
     ...(draft.channel.kind === 'branch' ? lines(inner, 'This is a development branch, not a stable release. Future commits also update host automation.', 'warn') : []),
     fit(inner, [], joinSpans([
@@ -392,6 +394,17 @@ const softwareRows = (snapshot: DashboardSnapshot, state: PageState, host: Manag
     ...(model.reviewed && preview ? [
       blank,
       fit(inner, [span(`Checked revision: ${shortRevision(preview.commit)}`, undefined, true)]),
+      ...(preview.upgrade ? [
+        ...lines(inner, `Upgrade plan · ${preview.upgrade.models} running local models. Check again after each step.`),
+        ...preview.upgrade.steps.flatMap(step => [
+          ...lines(inner, `${step.title}: ${step.before} → ${step.after} · ${step.state}${step.reboot ? ' · May restart' : ''}${step.backup && step.state === 'ready' ? ' · Backup required' : ''}`),
+          ...lines(inner, step.detail, 'dim'),
+          ...(step.state === 'ready' && preview.upgrade?.active && !software.blocked && preview.commit === software.hostCommit
+              && same(software.channel, draft.channel) ? [
+            fit(inner, [button(`updates:upgrade:${host.nodeUid}/${step.id}`, `Review ${step.title}`, 'ghost', model.checkBlocked)]),
+          ] : []),
+        ]),
+      ] : []),
       ...(preview.release ? [
         ...lines(inner, `Verified release: ${preview.release.version}`),
         ...lines(inner, `Magic Stick source: BUSL-1.1 · first public distribution ${preview.release.license.firstPublicDistribution} · Change License MIT from ${preview.release.license.changeDate}.`, 'dim'),
@@ -523,6 +536,39 @@ const applyChannel = (ctx: TuiContext, nodeUid: string) => {
       await ctx.perform(`Apply software channel on ${current.name}`, async () => {
         await ctx.api.requestHostOperation(softwareRequest(current, live.software, 'apply-software-channel', channel, ctx.requestId(), live.software.preview?.id));
         return {lines: [`${current.name} is changing to ${channel.kind} ${channel.value}. Services and the dashboard may restart; follow the result under Updates.`]};
+      });
+    },
+  });
+};
+
+const upgrade = (ctx: TuiContext, target: string) => {
+  const [nodeUid, stepId] = splitTarget(target);
+  const candidate = () => {
+    const snapshot = ctx.snapshot();
+    const host = findHost(snapshot, nodeUid);
+    if (!host) return;
+    const model = softwareModel(snapshot, host, channelDraft(ctx.view.ui, host));
+    const preview = model?.software.preview;
+    const step = preview?.upgrade?.steps.find(item => item.id === stepId && item.state === 'ready');
+    if (!model?.reviewed || model.checkBlocked || model.software.blocked || !preview?.upgrade?.active || !step
+        || !same(model.software.channel, preview.channel) || preview.commit !== model.software.hostCommit) return;
+    return {host, model, step, preview};
+  };
+  const reviewed = candidate();
+  if (!reviewed) return ctx.message('Not available', 'Check the installed channel again.');
+  const {step, host} = reviewed;
+  ctx.confirm({
+    title: step.title, expected: host.name, danger: true, confirmLabel: 'Confirm step',
+    description: `${step.before} → ${step.after}. ${step.detail} Local models and services may stop. ${step.reboot ? 'The device may restart.' : ''}`,
+    onConfirm: async () => {
+      const live = candidate();
+      if (!live || live.host.bootId !== host.bootId || live.preview.id !== reviewed.preview.id) {
+        throw new Error('Review expired or changed. Check the installed channel again.');
+      }
+      await ctx.perform(`Upgrade ${step.title}`, async () => {
+        await ctx.api.requestHostOperation({...softwareRequest(live.host, live.model.software, 'apply-software-channel',
+          live.preview.channel, ctx.requestId(), live.preview.id), upgradeStep: step.id});
+        return {lines: ['Follow progress in Updates. Check the installed channel again after this step.']};
       });
     },
   });
@@ -718,6 +764,7 @@ export const hostSettingsModule: AreaModule = {
     if (verb === 'channel') return editChannel(ctx, target);
     if (verb === 'check-channel') return checkChannel(ctx, target);
     if (verb === 'apply-channel') return applyChannel(ctx, target);
+    if (verb === 'upgrade') return upgrade(ctx, target);
     if (verb === 'previous') return selectPrevious(ctx, target);
     if (verb === 'check-updates') return checkUpdates(ctx, target);
     if (verb === 'policy') return editPolicy(ctx, target);

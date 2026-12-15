@@ -69,7 +69,7 @@ def build_plan(report, display_gpus, installed, catalog, architecture):
 
 
 TERMINAL = {"Succeeded", "PreparedUnverified", "Failed", "Rejected", "Interrupted", "RolledBack"}
-SPEC_FIELDS = {"action", "nodeName", "nodeUid", "bootId", "requestId", "planId", "allowExperimental", "experimentMode", "acknowledgeDisruption", "actorHash", "gpuMemory", "networkRef", "updatePolicy", "updateScope", "softwareChannel", "softwarePreviewId"}
+SPEC_FIELDS = {"action", "nodeName", "nodeUid", "bootId", "requestId", "planId", "allowExperimental", "experimentMode", "acknowledgeDisruption", "actorHash", "gpuMemory", "networkRef", "updatePolicy", "updateScope", "softwareChannel", "softwarePreviewId", "upgradeStep"}
 
 
 def requested_plan(plan, spec):
@@ -110,7 +110,9 @@ def validate_request(operation, node, report, plan, now, gpu_memory=None, networ
         raise ValueError("Network settings require a dedicated network operation.")
     if spec["action"] not in UPDATE_ACTIONS and ({"updatePolicy", "updateScope"} & set(spec)):
         raise ValueError("Update settings require a dedicated update operation.")
-    if spec["action"] not in SOFTWARE_ACTIONS and ({"softwareChannel", "softwarePreviewId"} & set(spec)):
+    if (software or {}).get("upgradePending") and spec["action"] not in SOFTWARE_ACTIONS:
+        raise ValueError("Finish the pending upgrade or recovery first.")
+    if spec["action"] not in SOFTWARE_ACTIONS and ({"softwareChannel", "softwarePreviewId", "upgradeStep"} & set(spec)):
         raise ValueError("Software channels require a dedicated software operation.")
     if spec["action"] in SOFTWARE_ACTIONS:
         validate_software_request(spec["action"], spec, software, now)
