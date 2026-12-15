@@ -979,6 +979,34 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 - Preserve KubeOpenCode instance model choices during catalog synchronization,
   remove withdrawn provider routes and roll updated configuration automatically.
 
+## v1.1.1 - 2026-12-15
+
+Magic Stick 1.1.1 adds an **Upgrade plan** to the dashboard and terminal.
+Installing the release and approving maintenance are separate steps.
+
+### Before switching from an older release
+
+- Take a verified external backup and make sure you can reach the local console.
+  If present, [retire KubeOpenCode](https://github.com/QualityMinds/AIppliance-Magic-Stick/blob/v1.1.1/docs/administration/updates-rollback.md#retire-kubeopencode-before-upgrading)
+  and [save existing AnythingLLM settings](https://github.com/QualityMinds/AIppliance-Magic-Stick/blob/v1.1.1/docs/administration/updates-rollback.md#anythingllm-persistent-settings-migration)
+  **before** switching. An older installation cannot run the new checks in advance.
+
+### After installing v1.1.1
+
+- Open **System → Settings → Updates**. On the installed channel, choose
+  **Check channel** to see outstanding steps, even if you skipped a release.
+  Checking the plan makes no changes.
+- Review Ubuntu packages, supported kernel and driver updates, single-node
+  K3s with SQLite, network changes and eligible LiteLLM database migrations.
+  Confirm each available step separately with the computer name. Plan downtime:
+  running models may stop and a restart may be needed. Major Ubuntu upgrades
+  require separate work at the console.
+- If interrupted, use **Verify recovery** before continuing. Switching the
+  software channel back does not restore a database or operating system.
+
+[Upgrade and recovery guide](https://github.com/QualityMinds/AIppliance-Magic-Stick/blob/v1.1.1/docs/administration/updates-rollback.md#upgrade-plan)
+· [USB installation](https://github.com/QualityMinds/AIppliance-Magic-Stick/blob/v1.1.1/docs/installation/bare-metal.md)
+
 ## v1.1.0 - 2026-12-14
 
 Magic Stick 1.1.0 adds local voice assistants, standalone coding workspaces
