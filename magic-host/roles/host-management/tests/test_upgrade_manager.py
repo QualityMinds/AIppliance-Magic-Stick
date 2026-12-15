@@ -272,3 +272,18 @@ class UpgradeTests(unittest.TestCase):
                 self.assertEqual([x.args[2] for x in change.call_args_list], ["park-old"])
                 self.assertFalse((backup / "after.json").exists())
         self.assertEqual(authorize.call_count, 5)
+
+    def test_kubernetes_may_omit_empty_ingress_but_may_not_change_migrator_access(self):
+        _, job, network = self.bundle()
+        actual = deepcopy(network)
+        del actual["spec"]["ingress"]
+        database.check_migration_policy(actual, network)
+        for field, value in (("ingress", [{}]), ("egress", [{}]), ("policyTypes", ["Ingress"]),
+                             ("podSelector", {})):
+            with self.assertRaisesRegex(RuntimeError, "policy differs"):
+                database.check_migration_policy({**actual, "spec": {**actual["spec"], field: value}}, network)
+        checker = database.private_pod(job, "example")["spec"]["containers"][2]
+        self.assertEqual(checker["name"], "check-source")
+        self.assertEqual(checker["resources"]["limits"]["memory"], "128Mi")
+        self.assertEqual(checker["env"], [])
+        self.assertNotIn("/copy", str(checker["volumeMounts"]))

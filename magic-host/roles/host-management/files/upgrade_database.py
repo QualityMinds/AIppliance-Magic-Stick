@@ -176,11 +176,15 @@ def private_pod(job, name):
     """Ephemeral rehearsal, no live secrets or service endpoints. PostgreSQL listens on loopback only."""
     spec = job["spec"]["template"]["spec"]
     migrate = deepcopy(spec["containers"][0])
-    checker = spec["initContainers"][0]
+    checker = deepcopy(spec["initContainers"][0])
     # The credential is generated inside the isolated pod; it never enters the API.
     mount = dict(name="auth", mountPath="/auth")
     migrate.update(command=["python3", "-c", "import time; time.sleep(2100)"], args=[],
                    env=[], volumeMounts=[mount])
+    # Keep the source checker in its own reviewed 128 MiB cgroup. Only the restore DB
+    # itself gets the larger PostgreSQL budget and the data directory.
+    checker.update(command=["/bin/sh", "-ec", "exec sleep 2100"], args=[], env=[],
+                   volumeMounts=[dict(mount, readOnly=True), dict(name="proof", mountPath="/proof")])
     db = dict(name="postgresql", image=checker["image"], securityContext={**checker["securityContext"],
               "runAsUser": 999, "runAsGroup": 999, "runAsNonRoot": True},
               command=["/bin/sh", "-ec"], args=[
@@ -189,12 +193,13 @@ def private_pod(job, name):
               env=[dict(name="POSTGRES_PASSWORD_FILE", value="/auth/pw"), dict(name="POSTGRES_DB", value="copy"),
                    dict(name="POSTGRES_USER", value="copy"), dict(name="PGDATA", value="/copy/db")],
               resources=dict(requests=dict(cpu="100m", memory="128Mi"), limits=dict(cpu="1", memory="1Gi")),
-              volumeMounts=[mount, dict(name="copy", mountPath="/copy"), dict(name="proof", mountPath="/proof")])
+              volumeMounts=[mount, dict(name="copy", mountPath="/copy")])
     return dict(apiVersion="v1", kind="Pod", metadata=dict(namespace="ai", name=name, labels={"rehearsal": name}),
                 spec=dict(automountServiceAccountToken=False, enableServiceLinks=False, restartPolicy="Never",
                           activeDeadlineSeconds=2100, securityContext={"fsGroup": 999, **spec["securityContext"]},
-                          containers=[db, migrate], volumes=[dict(name="copy", emptyDir={}),
-                          dict(name="auth", emptyDir={"medium": "Memory"}), dict(name="proof", emptyDir={"medium": "Memory"})]))
+                          containers=[db, migrate, checker], volumes=[dict(name="copy", emptyDir={}),
+                          dict(name="auth", emptyDir={"medium": "Memory"}),
+                          dict(name="proof", emptyDir={"medium": "Memory", "sizeLimit": "32Mi"})]))
 
 
 def remove(kube, kind, name, identity):
@@ -294,7 +299,11 @@ def rehearse(kube, policy, job, archive, source, data):
         env = [entry["name"] + "=" + template["metadata"]["annotations"][
                entry["valueFrom"]["fieldRef"]["fieldPath"].split("'")[1]]
                for entry in checker["env"] if "fieldRef" in entry.get("valueFrom", {})]
-        pg(name, "env", *env, *checker["command"], *checker["args"])
+        execute(name, "check-source", ["/bin/sh", "-ec",
+                'limit=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes); '
+                '[ "$limit" = 134217728 ]; export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=copy PGDATABASE=copy '
+                'PGPASSWORD="$(cat /auth/pw)" PGCONNECT_TIMEOUT=5; exec "$@"', "check",
+                "env", *env, *checker["command"], *checker["args"]])
         script = template["spec"]["containers"][0]["args"][0]
         execute(name, "migrate", ["python3", "-c",
                 "import os,pathlib\n"
@@ -308,13 +317,20 @@ def rehearse(kube, policy, job, archive, source, data):
         return result
 
 
+def check_migration_policy(admitted, network):
+    # The API omits empty ingress lists. Never normalize away a nonempty rule or
+    # an absent policy type: defaulting to ingress-only would leave egress open.
+    spec = admitted["spec"]
+    if {"ingress": [], **spec} != network["spec"] or admitted["metadata"].get("deletionTimestamp"):
+        raise RuntimeError("Migration policy differs.")
+
+
 def authorize(kube, job, network, policy, data, backup):
     bind(job, data)
     if obj(kube, "networkpolicy", JOB, optional=True):
         raise RuntimeError("Unexpected migration policy.")
     created_policy = create(network)
-    if created_policy["spec"] != network["spec"]:
-        raise RuntimeError("Migration policy differs.")
+    check_migration_policy(created_policy, network)
     suspended = create(job)
     template = suspended["spec"]["template"]
     spec = template["spec"]
@@ -330,6 +346,10 @@ def authorize(kube, job, network, policy, data, backup):
     software.write_json(backup / "approved-job.json", data)
     guard.assert_idle(kube)
     check_fence(kube, policy)
+    enforced = obj(kube, "networkpolicy", JOB)
+    check_migration_policy(enforced, network)
+    if uid(enforced) != uid(created_policy):
+        raise RuntimeError("The reviewed migration policy was replaced.")
     if (any(data[k] != v for k, v in live(kube).items()) or sha(backup / "postgres.dump") != data["backupSHA256"]):
         raise RuntimeError("Live migration identity changed.")
     fresh = obj(kube, "job", JOB)

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "7c561779e924c2651ceb134fbf475e1e1af0a71331c1dd0649c3d2eaba708267",
+  "deploymentReferencesSha256": "2b038d4e252035fe34798f838e067a99790cafc36fa0c6a16b2f74a15b7b166c",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -3402,13 +3402,23 @@
     },
     {
       "file": "magic-host/roles/host-management/files/software_channel.py",
-      "line": 248,
+      "line": 254,
       "reference": "fields[\"scope\"] = \"repository:\" + repository + \":pull\""
     },
     {
       "file": "magic-host/roles/host-management/files/software_channel.py",
-      "line": 341,
+      "line": 354,
       "reference": "runner_images = re.findall(r'^\\s*image:\\s*[\"\\']?([^\\s\"\\']+)', runtime, re.M)"
+    },
+    {
+      "file": "magic-host/roles/host-management/files/upgrade_host.py",
+      "line": 139,
+      "reference": "url = f\"https://github.com/k3s-io/k3s/releases/download/{version.replace('+', '%2B')}/{name}\""
+    },
+    {
+      "file": "magic-host/roles/host-management/files/upgrade_host.py",
+      "line": 319,
+      "reference": "if output(K3S, \"--version\").split()[2] == version:"
     },
     {
       "file": "magic-host/roles/host-management/tests/test_network.py",
