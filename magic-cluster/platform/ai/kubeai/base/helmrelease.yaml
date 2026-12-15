@@ -58,7 +58,7 @@ spec:
     # Native audio routing on the matching upstream chart, CRDs and model servers.
     image:
       repository: ghcr.io/qualityminds/magicstick-dashboard
-      tag: "kubeai-speech-sha-abdcca654dcf9e6d56fb6f05fd5a4c3a8801ff79@sha256:75336afeb16e33d59f2cd716176427213cff72272ec0e09e7b14e643a9e642b9"
+      tag: "kubeai-speech-sha-0144606d7a690b18a3de07bd542c108007e60039@sha256:35ce4d99664931ce6618b917f50e5bceb571a6b8983fa60e181ad18f82b4f898"
     crds:
       enabled: true
     open-webui:

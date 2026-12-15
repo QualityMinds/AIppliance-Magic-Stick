@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "4a932df8bc054017e181ce0d5388f515e36ec5f813618e65d6c3c3fa0eede88f",
+  "deploymentReferencesSha256": "fd0b3f4b3455ecd01bf5415cc2715ea9fd04b2a3c87b85503f8944ec43292e1f",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2613,7 +2613,7 @@
     {
       "file": "magic-cluster/apps/dashboard/api-deployment.yaml",
       "line": 35,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-abdcca654dcf9e6d56fb6f05fd5a4c3a8801ff79@sha256:85fefb7cf3a7b543030d58446c2bf1609ddc675bb5ec4295bd51b770e2103bb0"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:api-sha-0144606d7a690b18a3de07bd542c108007e60039@sha256:d4ecf722c23a419a186867db5590e4319d151fe594d242b014d28e359fb9ce34"
     },
     {
       "file": "magic-cluster/apps/dashboard/dashboard-api.yaml",
@@ -2633,7 +2633,7 @@
     {
       "file": "magic-cluster/apps/dashboard/deployment.yaml",
       "line": 32,
-      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-abdcca654dcf9e6d56fb6f05fd5a4c3a8801ff79@sha256:5a3b961b189c349f7e98f3fe7f26b62bcb81539c5cfca362fa3416860bc5873b"
+      "reference": "image: ghcr.io/qualityminds/magicstick-dashboard:sha-0144606d7a690b18a3de07bd542c108007e60039@sha256:2664f5375f45acafe77e57bf4b96cb8cca7b05682243bc788448f53d31e5eca1"
     },
     {
       "file": "magic-cluster/apps/dashboard/test_regression_api.py",
@@ -2963,7 +2963,7 @@
     {
       "file": "magic-cluster/platform/ai/kubeai/base/helmrelease.yaml",
       "line": 61,
-      "reference": "tag: \"kubeai-speech-sha-abdcca654dcf9e6d56fb6f05fd5a4c3a8801ff79@sha256:75336afeb16e33d59f2cd716176427213cff72272ec0e09e7b14e643a9e642b9\""
+      "reference": "tag: \"kubeai-speech-sha-0144606d7a690b18a3de07bd542c108007e60039@sha256:35ce4d99664931ce6618b917f50e5bceb571a6b8983fa60e181ad18f82b4f898\""
     },
     {
       "file": "magic-cluster/platform/ai/kubeai/base/test_vllm_wrapper.py",
