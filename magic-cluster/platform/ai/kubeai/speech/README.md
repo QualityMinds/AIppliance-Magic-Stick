@@ -1,18 +1,25 @@
 # Native KubeAI speech candidate
 
-The patch targets kubeai-project/kubeai v0.23.5, commit
+The patches target kubeai-project/kubeai v0.23.5, commit
 `1bf6fa55e88d19c8a3de62d39ae9b694c0c29d84`. In a clean, disposable checkout
 of that exact revision set `SPEECH_DIR` to this directory and run:
 
 ```sh
-git apply --check "$SPEECH_DIR/kubeai-v0.23.5-audio.patch"
-git apply "$SPEECH_DIR/kubeai-v0.23.5-audio.patch"
+git apply --check "$SPEECH_DIR"/kubeai-v0.23.5-{audio,internal}.patch
+git apply "$SPEECH_DIR"/kubeai-v0.23.5-{audio,internal}.patch
 go test -mod=readonly ./internal/apiutils ./internal/openaiserver ./internal/modelproxy ./internal/modelcontroller
+python3 "$SPEECH_DIR/verify_role.py"
 ```
 
 Upstream `TestOllamaStartupProbeExec` executes the generated startup command
 with a recording CLI, including pull, alias, preload and failure propagation.
 The speech patch leaves that command untouched.
+
+The internal proxy uses Pod IPs. The separate internal-mode patch skips
+watching and deleting Services in that mode. The HelmRelease removes the
+upstream Service rule after checking its identity. The build verifies the
+post-rendered Role against the published chart using Helm, kubectl and PyYAML.
+Do not enable external proxy mode with this restricted Role.
 
 The HTTP tests exercise the real request parser and proxy with a controlled
 backend. They check the multipart model field for Ollama vs FasterWhisper,
@@ -26,7 +33,7 @@ contract, requalify the endpoints before updating discovery.
 
 Dispatch **Build MagicStick dashboard clients** on a feature branch with
 `kubeai_speech=true` and tests enabled. The job checks out that exact
-upstream commit, applies only the patch and builds the regular manager for
+upstream commit, applies both patches and builds the regular manager for
 Linux AMD64 and ARM64. It publishes a source-specific
 `kubeai-speech-sha-<commit>` tag, not a moving alias. Pin the verified index
 digest in the KubeAI HelmRelease alongside the three dashboard image pins.
@@ -34,8 +41,9 @@ The chart and installed CRDs remain upstream v0.23.5. Managed Ollama models
 retain their original features; speech availability comes from the operator
 observations and gateway contract, not a new Kubernetes enum.
 
-For a full rollback select the previous software revision. To test gateway
-withdrawal alone in a development branch, remove the manager image override.
+For a full rollback select the previous software revision. Do not remove
+only the manager image override: the stock manager needs additional Service
+permissions. For a gateway withdrawal test use an isolated stock deployment.
 After reconciliation the stock gateway lacks the contract, so the catalog
 must withdraw both audio endpoints without removing the chat alias.
 

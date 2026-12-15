@@ -3,6 +3,7 @@ magic-cluster/platform/gpu/amd-gpu-operator/patches/*.patch -whitespace
 # Unified-diff context whitespace is data; its checksum must stay LF-bound.
 dashboard/patches/*.patch text eol=lf -whitespace
 magic-cluster/platform/ai/kubeai/speech/kubeai-v0.23.5-audio.patch text eol=lf whitespace=-space-before-tab
+magic-cluster/platform/ai/kubeai/speech/kubeai-v0.23.5-internal.patch text eol=lf whitespace=-space-before-tab
 *.pdf binary
 *.pptx binary
 # The dependency inventory hashes this file byte-for-byte on every platform.

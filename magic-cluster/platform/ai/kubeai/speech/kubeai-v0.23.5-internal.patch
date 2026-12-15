@@ -1,0 +1,69 @@
+diff --git a/internal/modelcontroller/model_controller.go b/internal/modelcontroller/model_controller.go
+index 11de873..712cddc 100644
+--- a/internal/modelcontroller/model_controller.go
++++ b/internal/modelcontroller/model_controller.go
+@@ -213,16 +213,23 @@ func (r *ModelReconciler) Reconcile(ctx context.Context, req ctrl.Request) (res
+ // SetupWithManager sets up the controller with the Manager.
+ func (r *ModelReconciler) SetupWithManager(mgr ctrl.Manager) error {
+ 	// TODO: Set Model concurrency. Pod rollouts can be slow.
+-	return ctrl.NewControllerManagedBy(mgr).
++	builder := ctrl.NewControllerManagedBy(mgr).
+ 		For(&kubeaiv1.Model{}).
+ 		Owns(&corev1.Pod{}).
+-		Owns(&corev1.Service{}).
+ 		Owns(&corev1.PersistentVolumeClaim{}).
+-		Owns(&batchv1.Job{}).
+-		Complete(r)
++		Owns(&batchv1.Job{})
++	if r.ProxyMode == config.ProxyModeExternal {
++		builder = builder.Owns(&corev1.Service{})
++	}
++	return builder.Complete(r)
+ }
+
+ func (r *ModelReconciler) reconcileHeadlessService(ctx context.Context, model *kubeaiv1.Model, modelConfig ModelConfig) error {
++	// Magic Stick uses the internal proxy with no Kubernetes Service permissions.
++	if r.ProxyMode != config.ProxyModeExternal {
++		return nil
++	}
++
+ 	svcName := fmt.Sprintf("%s-%s", model.Name, string(model.UID)[:6])
+ 	svc := &corev1.Service{
+ 		ObjectMeta: metav1.ObjectMeta{
+@@ -231,14 +238,6 @@ func (r *ModelReconciler) reconcileHeadlessService(ctx context.Context, model *k
+ 		},
+ 	}
+
+-	if r.ProxyMode != config.ProxyModeExternal {
+-		// Ensure it does not exist in internal mode.
+-		if err := r.Client.Delete(ctx, svc); client.IgnoreNotFound(err) != nil {
+-			return fmt.Errorf("deleting headless service in internal mode: %w", err)
+-		}
+-		return nil
+-	}
+-
+ 	enginePort := int32(8000)
+
+ 	op, err := ctrl.CreateOrUpdate(ctx, r.Client, svc, func() error {
+diff --git a/internal/modelcontroller/model_controller_test.go b/internal/modelcontroller/model_controller_test.go
+index 4574d74..faea041 100644
+--- a/internal/modelcontroller/model_controller_test.go
++++ b/internal/modelcontroller/model_controller_test.go
+@@ -196,7 +196,7 @@ func TestReconcileHeadlessService(t *testing.T) {
+ 		require.Equal(t, "test-model", svc.OwnerReferences[0].Name)
+ 	})
+
+-	t.Run("internal_deletes_service", func(t *testing.T) {
++	t.Run("internal_preserves_existing_service", func(t *testing.T) {
+ 		existingSvc := &corev1.Service{
+ 			ObjectMeta: metav1.ObjectMeta{
+ 				Name:      svcName,
+@@ -218,6 +218,7 @@ func TestReconcileHeadlessService(t *testing.T) {
+
+ 		var svc corev1.Service
+ 		err = cl.Get(context.Background(), types.NamespacedName{Name: svcName, Namespace: "default"}, &svc)
+-		require.Error(t, err) // Should be not found
++		require.NoError(t, err)
++		require.Equal(t, existingSvc.Spec, svc.Spec)
+ 	})
+ }

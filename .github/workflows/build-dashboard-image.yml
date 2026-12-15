@@ -292,10 +292,20 @@ jobs:
         working-directory: .build/kubeai
         run: |
           test "$(git rev-parse HEAD)" = "$KUBEAI_REF"
-          patch="$GITHUB_WORKSPACE/$SPEECH_DIR/kubeai-v0.23.5-audio.patch"
-          git apply --check "$patch"
-          git apply "$patch"
+          patches=("$GITHUB_WORKSPACE/$SPEECH_DIR"/kubeai-v0.23.5-{audio,internal}.patch)
+          git apply --check "${patches[@]}"
+          git apply "${patches[@]}"
           go test -mod=readonly ./internal/apiutils ./internal/openaiserver ./internal/modelproxy ./internal/modelcontroller
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.19.0
+      - uses: azure/setup-kubectl@v4
+        with:
+          version: v1.36.0
+      - name: Verify the internal proxy's rendered permissions
+        run: |
+          python3 -m pip install pyyaml==6.0.3
+          python3 "$SPEECH_DIR/verify_role.py"
       - name: Cross-compile the manager without the trial allocator
         working-directory: .build/kubeai
         run: |

@@ -37,7 +37,24 @@ spec:
         namespace: flux-system
   install:
     createNamespace: false
+  # With the internal-only manager patch no Service access is required.
+  # Fail on a different rule layout instead of deleting an unrelated rule.
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              group: rbac.authorization.k8s.io
+              kind: Role
+              labelSelector: app.kubernetes.io/name=kubeai
+            patch: |-
+              - op: test
+                path: /rules/3/resources
+                value: ["services"]
+              - op: remove
+                path: /rules/3
   values:
+    proxy:
+      mode: internal
     # Native audio routing on the matching upstream chart, CRDs and model servers.
     image:
       repository: ghcr.io/qualityminds/magicstick-dashboard

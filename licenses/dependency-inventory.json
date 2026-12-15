@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "e5db709ecbe2c42e1478bd0e307f8603d70506de12bb1d6a6ba2fe71b002aa6d",
+  "deploymentReferencesSha256": "4a932df8bc054017e181ce0d5388f515e36ec5f813618e65d6c3c3fa0eede88f",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -1977,7 +1977,22 @@
     },
     {
       "file": ".github/workflows/build-dashboard-image.yml",
-      "line": 330,
+      "line": 301,
+      "reference": "version: v3.19.0"
+    },
+    {
+      "file": ".github/workflows/build-dashboard-image.yml",
+      "line": 304,
+      "reference": "version: v1.36.0"
+    },
+    {
+      "file": ".github/workflows/build-dashboard-image.yml",
+      "line": 307,
+      "reference": "python3 -m pip install pyyaml==6.0.3"
+    },
+    {
+      "file": ".github/workflows/build-dashboard-image.yml",
+      "line": 340,
       "reference": "org.opencontainers.image.source=https://github.com/QualityMinds/AIppliance-Magic-Stick"
     },
     {
@@ -2937,17 +2952,17 @@
     },
     {
       "file": "magic-cluster/platform/ai/kubeai/base/helmrelease.yaml",
-      "line": 42,
+      "line": 59,
       "reference": "image:"
     },
     {
       "file": "magic-cluster/platform/ai/kubeai/base/helmrelease.yaml",
-      "line": 43,
+      "line": 60,
       "reference": "repository: ghcr.io/qualityminds/magicstick-dashboard"
     },
     {
       "file": "magic-cluster/platform/ai/kubeai/base/helmrelease.yaml",
-      "line": 44,
+      "line": 61,
       "reference": "tag: \"kubeai-speech-sha-abdcca654dcf9e6d56fb6f05fd5a4c3a8801ff79@sha256:75336afeb16e33d59f2cd716176427213cff72272ec0e09e7b14e643a9e642b9\""
     },
     {
@@ -2969,6 +2984,11 @@
       "file": "magic-cluster/platform/ai/kubeai/speech/Dockerfile",
       "line": 3,
       "reference": "FROM gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
+    },
+    {
+      "file": "magic-cluster/platform/ai/kubeai/speech/verify_role.py",
+      "line": 27,
+      "reference": "if role[\"metadata\"][\"labels\"][\"helm.sh/chart\"] != \"kubeai-\" + version:"
     },
     {
       "file": "magic-cluster/platform/ai/openclaw-operator/helmrelease.yaml",

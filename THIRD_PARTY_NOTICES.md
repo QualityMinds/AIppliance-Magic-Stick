@@ -22,7 +22,7 @@ files, upstream exclusions and proprietary terms before distribution.
 
 - [Browser and CLI production npm dependency notices](licenses/third-party/npm.txt)
 - [Dashboard/Mesh Python package notices](licenses/third-party/python.txt)
-- [KubeAI v0.23.5 speech patch: upstream source, modification notice and Apache-2.0 license](licenses/third-party/kubeai-speech.txt). The patch applies to the KubeAI manager. The chart and installed CRDs remain upstream v0.23.5.
+- [KubeAI v0.23.5 manager patches: upstream source, modification notice and Apache-2.0 license](licenses/third-party/kubeai-speech.txt). The patches cover speech routing and internal proxy operation without Kubernetes Service permissions. The upstream chart is rendered with a restricted Role; the installed CRDs remain upstream v0.23.5.
 
 The collectors under `tools/` preserve original upstream copyright/license texts.
 Image builds retain installed Python metadata and OS package notices, including
