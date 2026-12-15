@@ -1,14 +1,18 @@
 # Native KubeAI speech candidate
 
-The patch targets kubeai-project/kubeai v0.23.2, commit
-`1fe298de72c1c8b840c5e903f66aa1f2213fb29a`. In a clean, disposable checkout
+The patch targets kubeai-project/kubeai v0.23.5, commit
+`1bf6fa55e88d19c8a3de62d39ae9b694c0c29d84`. In a clean, disposable checkout
 of that exact revision set `SPEECH_DIR` to this directory and run:
 
 ```sh
-git apply --check "$SPEECH_DIR/kubeai-v0.23.2-audio.patch"
-git apply "$SPEECH_DIR/kubeai-v0.23.2-audio.patch"
-go test -mod=readonly ./internal/apiutils ./internal/openaiserver ./internal/modelproxy
+git apply --check "$SPEECH_DIR/kubeai-v0.23.5-audio.patch"
+git apply "$SPEECH_DIR/kubeai-v0.23.5-audio.patch"
+go test -mod=readonly ./internal/apiutils ./internal/openaiserver ./internal/modelproxy ./internal/modelcontroller
 ```
+
+Upstream `TestOllamaStartupProbeExec` executes the generated startup command
+with a recording CLI, including pull, alias, preload and failure propagation.
+The speech patch leaves that command untouched.
 
 The HTTP tests exercise the real request parser and proxy with a controlled
 backend. They check the multipart model field for Ollama vs FasterWhisper,
@@ -26,7 +30,7 @@ upstream commit, applies only the patch and builds the regular manager for
 Linux AMD64 and ARM64. It publishes a source-specific
 `kubeai-speech-sha-<commit>` tag, not a moving alias. Pin the verified index
 digest in the KubeAI HelmRelease alongside the three dashboard image pins.
-The chart and installed CRDs remain upstream v0.23.2. Managed Ollama models
+The chart and installed CRDs remain upstream v0.23.5. Managed Ollama models
 retain their original features; speech availability comes from the operator
 observations and gateway contract, not a new Kubernetes enum.
 

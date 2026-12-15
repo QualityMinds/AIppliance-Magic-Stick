@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "b0d1b88bf4dd9a03b445ec27a2cec12789b27c8308b07f371f50d72a1fdfaf96",
+  "deploymentReferencesSha256": "c3498bf1380d198c6b8a5479f6a03c88bb11ee9d7691974520db8c9b44c038c9",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2933,7 +2933,7 @@
     {
       "file": "magic-cluster/platform/ai/kubeai/base/helmrelease.yaml",
       "line": 33,
-      "reference": "version: \"0.23.2\""
+      "reference": "version: \"0.23.5\""
     },
     {
       "file": "magic-cluster/platform/ai/kubeai/base/helmrelease.yaml",

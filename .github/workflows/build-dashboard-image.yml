@@ -269,7 +269,7 @@ jobs:
       contents: read
       packages: write
     env:
-      KUBEAI_REF: 1fe298de72c1c8b840c5e903f66aa1f2213fb29a
+      KUBEAI_REF: 1bf6fa55e88d19c8a3de62d39ae9b694c0c29d84
       SPEECH_DIR: magic-cluster/platform/ai/kubeai/speech
     steps:
       - uses: actions/checkout@v4
@@ -292,10 +292,10 @@ jobs:
         working-directory: .build/kubeai
         run: |
           test "$(git rev-parse HEAD)" = "$KUBEAI_REF"
-          patch="$GITHUB_WORKSPACE/$SPEECH_DIR/kubeai-v0.23.2-audio.patch"
+          patch="$GITHUB_WORKSPACE/$SPEECH_DIR/kubeai-v0.23.5-audio.patch"
           git apply --check "$patch"
           git apply "$patch"
-          go test -mod=readonly ./internal/apiutils ./internal/openaiserver ./internal/modelproxy
+          go test -mod=readonly ./internal/apiutils ./internal/openaiserver ./internal/modelproxy ./internal/modelcontroller
       - name: Cross-compile the manager without the trial allocator
         working-directory: .build/kubeai
         run: |
@@ -329,7 +329,7 @@ jobs:
             org.opencontainers.image.title=MagicStick KubeAI speech candidate
             org.opencontainers.image.source=https://github.com/QualityMinds/AIppliance-Magic-Stick
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=0.23.2-speech
+            org.opencontainers.image.version=0.23.5-speech
             org.opencontainers.image.licenses=Apache-2.0 AND BUSL-1.1
             org.kubeai.upstream.revision=${{ env.KUBEAI_REF }}
       - name: Verify the two published manager entrypoints without network access
