@@ -983,6 +983,33 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 - Preserve KubeOpenCode instance model choices during catalog synchronization,
   remove withdrawn provider routes and roll updated configuration automatically.
 
+## v1.1.2 - 2026-12-15
+
+Magic Stick 1.1.2 fixes local Ollama models that could stay in **Starting**
+even though the model server was already running.
+
+### What changes
+
+- KubeAI 0.23.5 now runs the requested model pull during startup. The
+  Magic Stick audio extension for transcription and speech remains enabled.
+- If a ready server lists neither the selected registry tag nor the local
+  alias, the dashboard reports the missing model and a recovery step.
+  LiteLLM waits for a verified alias. Healthy replicas can still serve requests.
+
+### Upgrading
+
+- Before switching, take a verified backup and follow the
+  [upgrade and recovery guide](https://github.com/QualityMinds/AIppliance-Magic-Stick/blob/v1.1.2/docs/administration/updates-rollback.md).
+- For a model stuck on the old probe, use **Stop** and **Start** after the
+  upgrade. Keep the saved model and cache. Check the registry tag and
+  [startup events](https://github.com/QualityMinds/AIppliance-Magic-Stick/blob/v1.1.2/docs/administration/troubleshooting/models.md#ollama-source-missing)
+  if the model still fails to start.
+- A completed download does not guarantee that the model fits in GPU memory.
+  If warm-up fails to allocate the KV cache, reduce **Max Num Seqs** or
+  the context size. This update does not change saved model settings.
+
+[USB installation](https://github.com/QualityMinds/AIppliance-Magic-Stick/blob/v1.1.2/docs/installation/bare-metal.md)
+
 ## v1.1.1 - 2026-12-15
 
 Magic Stick 1.1.1 adds an **Upgrade plan** to the dashboard and terminal.
