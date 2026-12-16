@@ -110,6 +110,25 @@ class RecognitionTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn(b'name="language"\r\n\r\n' + code.encode("ascii") + b"\r\n", body)
 
 
+@contextmanager
+def voice_session():
+    finished = threading.Event()
+
+    async def observed_app(scope, receive, send):
+        await server.app(scope, receive, send)
+        if scope["type"] == "websocket":
+            finished.set()
+
+    with TestClient(observed_app) as client:
+        with client.websocket_connect("/voice", headers={"origin": "https://testserver"}) as socket:
+            yield socket
+            # TestClient cancels the ASGI task on context exit. Give the real
+            # disconnect handler a chance to stop the pipeline before that.
+            socket.close()
+            if not finished.wait(timeout=5):
+                raise AssertionError("Voice pipeline did not finish after client disconnect")
+
+
 class SessionTests(unittest.TestCase):
     @patch.dict(os.environ, LITELLM_API_KEY="fixture-instance-key")
     def test_handler_result_reaches_next_prompt_and_audio(self):
@@ -126,8 +145,8 @@ def quote(state, count: int):
     return {"total": state["total"]}
 """))
         with stub_endpoints() as (gateway, requests), patch.multiple(
-                server, conversation=program, llm_url=gateway, tts_url=gateway), TestClient(server.app) as client:
-            with client.websocket_connect("/voice", headers={"origin": "https://testserver"}) as socket:
+                server, conversation=program, llm_url=gateway, tts_url=gateway):
+            with voice_session() as socket:
                 frame = Frame()
                 frame.message.data = json.dumps(dict(label="rtvi-ai", type="client-ready", id="1",
                                                      data={"version": "2.3.0"}))
@@ -163,9 +182,8 @@ def quote(state, count: int):
                     patch.multiple(server, llm_url=gateway, tts_url=direct),
                     patch.dict(server.settings, ttsService="litellm" if use_litellm else "tts:8001",
                                ttsModel="catalog/tts.v2" if use_litellm else ""),
-                    TestClient(server.app) as client,
                 ):
-                    with client.websocket_connect("/voice", headers={"origin": "https://testserver"}) as socket:
+                    with voice_session() as socket:
                         frame = Frame()
                         frame.message.data = json.dumps(dict(label="rtvi-ai", type="client-ready", id="1",
                                                              data={"version": "2.3.0"}))
