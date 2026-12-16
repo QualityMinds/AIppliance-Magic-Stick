@@ -8,6 +8,10 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 
 ## Unreleased
 
+- Update KubeAI to 0.23.5 with the existing audio routes. Ollama startup
+  now runs the requested pull. A ready server missing both the source and
+  alias reports a startup error instead of suggesting a continuing download.
+
 - Review versioned appliance migrations after a channel change in the dashboard
   and terminal. Check model ownership, backups, network confirmation, boot and
   recovery separately. See [upgrade plans](docs/administration/updates-rollback.md#upgrade-plan).
@@ -17,8 +21,8 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 - Discover local Ollama speech capabilities and explain missing Pipecat options.
 - Open the current Pipecat conversation in Flows Editor and save directly to that instance, with conflict protection and separate YAML export.
   One LiteLLM entry can serve chat, transcription and speech with
-  independent permissions for each operation. The feature branch tests a patched KubeAI manager with
-  the stock v0.23.2 chart and CRDs.
+  independent permissions for each operation. The patched KubeAI manager uses
+  the matching upstream chart and CRDs.
 
 - Add optional Pipecat voice instances with SSO, a chat alias, separate LiteLLM transcription and speech model pickers or direct local services, free-text STT language codes, and a local Flows Editor.
 

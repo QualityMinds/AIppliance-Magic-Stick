@@ -2,7 +2,11 @@
 
 ## KubeAI Models
 
-KubeAI v0.23.2 can count a terminal Pod as a replica after reboot/admission
+KubeAI 0.23.5 runs the Ollama pull in the startup probe. The matching patched
+manager retains transcription and speech routing. A successful Pod start is
+not enough: the operator checks the configured alias before publication.
+
+KubeAI can count a terminal Pod as a replica after reboot/admission
 failure. The Magic Stick controller replaces only `Failed`/`Succeeded` Pods
 whose controller owner exactly matches the current KubeAI Model name and UID.
 Deletion includes Pod UID/resourceVersion preconditions; it never deletes

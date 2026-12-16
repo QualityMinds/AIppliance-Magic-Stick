@@ -1,16 +1,19 @@
-KubeAI v0.23.2 speech candidate
+KubeAI v0.23.5 speech candidate
 
 SPDX-License-Identifier: Apache-2.0
-Source: https://github.com/kubeai-project/kubeai/tree/1fe298de72c1c8b840c5e903f66aa1f2213fb29a
-Upstream license: https://github.com/kubeai-project/kubeai/blob/1fe298de72c1c8b840c5e903f66aa1f2213fb29a/LICENSE
+Source: https://github.com/kubeai-project/kubeai/tree/1bf6fa55e88d19c8a3de62d39ae9b694c0c29d84
+Upstream license: https://github.com/kubeai-project/kubeai/blob/1bf6fa55e88d19c8a3de62d39ae9b694c0c29d84/LICENSE
 Upstream notice in api/k8s/v1/model_types.go: Copyright 2024.
 
 Modification notice: The Magic Stick patch in
-magic-cluster/platform/ai/kubeai/speech/kubeai-v0.23.2-audio.patch
+magic-cluster/platform/ai/kubeai/speech/kubeai-v0.23.5-audio.patch
 changes multipart transcription routing, adds the speech endpoint, extends
-the feature schema and includes proxy tests. The patch incorporates upstream
-source context. The candidate manager is patched at build time. The chart
-and installed CRDs remain upstream. This notice covers upstream-derived
+the feature schema and includes proxy tests. The companion modification
+magic-cluster/platform/ai/kubeai/speech/kubeai-v0.23.5-internal.patch
+avoids Service watches and deletion in internal proxy mode. Both patches
+incorporate upstream source context and are applied at build time. The
+chart and installed CRDs remain upstream; Magic Stick removes the new
+Service permission from the rendered Role. This notice covers upstream-derived
 portions, not the Magic Stick application as a whole.
 
                                  Apache License

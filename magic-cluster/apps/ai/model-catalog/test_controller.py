@@ -60,6 +60,21 @@ class KubeAIReadinessTests(unittest.TestCase):
         self.assertIn("local-chat", deployments)
         self.assertEqual(deployments["local-chat"]["litellm_params"]["model"], "openai/local-chat")
 
+    def test_ollama_alias_must_be_confirmed_before_catalog_handoff(self):
+        model = self.kubeai_model(1)
+        model["spec"]["engine"] = "OLlama"
+        activation = {"metadata": {"name": "local-chat"},
+                      "spec": {"type": "local", "local": {"engine": "OLlama"}}}
+        self.controller["list_kubeai_models"] = lambda: [model]
+        self.controller["read_model_activations"] = lambda: [activation]
+        for phase in ("", "Starting", "Degraded", "Reconciling", "Ready", "Degraded"):
+            with self.subTest(phase=phase):
+                activation["status"] = {"phase": phase}
+                self.assertEqual("local-chat" in self.controller["desired_deployments"](),
+                                 phase in ("Reconciling", "Ready"))
+        self.controller["read_model_activations"] = lambda: []
+        self.assertIn("local-chat", self.controller["desired_deployments"]())
+
     def test_stop_withdraws_ready_local_routes_before_kubeai_garbage_collection(self):
         for engine in ("OLlama", "VLLM"):
             for state in ("disabled", "activation-deleting", "runtime-deleting"):

@@ -147,24 +147,24 @@ index 500be4d..9841822 100644
 
  	if infReq, ok := r.modelRequest.(inferenceRequest); ok {
 diff --git a/internal/openaiserver/handler.go b/internal/openaiserver/handler.go
-index c505109..58d9b7b 100644
+index 8a0256b..488f878 100644
 --- a/internal/openaiserver/handler.go
 +++ b/internal/openaiserver/handler.go
-@@ -39,7 +39,14 @@ func NewHandler(k8sClient client.Client, modelProxy *modelproxy.Handler) *Handle
- 	handle("/openai/v1/completions", http.StripPrefix("/openai", modelProxy))
- 	handle("/openai/v1/embeddings", http.StripPrefix("/openai", modelProxy))
- 	handle("/openai/v1/rerank", http.StripPrefix("/openai", modelProxy))
--	handle("/openai/v1/audio/transcriptions", http.StripPrefix("/openai", modelProxy))
+@@ -33,7 +33,14 @@ func NewHandler(k8sClient client.Client, modelProxy *modelproxy.Handler) *Handle
+ 	mux.Handle("/openai/v1/completions", http.StripPrefix("/openai", modelProxy))
+ 	mux.Handle("/openai/v1/embeddings", http.StripPrefix("/openai", modelProxy))
+ 	mux.Handle("/openai/v1/rerank", http.StripPrefix("/openai", modelProxy))
+-	mux.Handle("/openai/v1/audio/transcriptions", http.StripPrefix("/openai", modelProxy))
 +	for _, path := range []string{"/openai/v1/audio/transcriptions", "/openai/v1/audio/speech"} {
-+		handle("POST "+path, http.StripPrefix("/openai", modelProxy))
-+		handle("OPTIONS "+path, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
++		mux.Handle("POST "+path, http.StripPrefix("/openai", modelProxy))
++		mux.Handle("OPTIONS "+path, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 +			w.Header().Set("Allow", "POST, OPTIONS")
 +			w.Header().Set("KubeAI-Audio-Contract", "model-preserved-v1")
 +			w.WriteHeader(http.StatusNoContent)
 +		}))
 +	}
- 	handle("/openai/v1/responses", http.StripPrefix("/openai", modelProxy))
- 	handle("/openai/v1/models", http.HandlerFunc(h.getModels))
+ 	mux.Handle("/openai/v1/responses", http.StripPrefix("/openai", modelProxy))
+ 	mux.Handle("/openai/v1/models", http.HandlerFunc(h.getModels))
 
 diff --git a/manifests/crds/kubeai.org_models.yaml b/manifests/crds/kubeai.org_models.yaml
 index d897bca..417ae34 100644

@@ -175,7 +175,8 @@ vLLM-Omni retains its separate version and acceptance boundaries.
 
 Ollama uses digest-pinned 0.40.21 standard and AMD ROCm images. Saved registry
 references and model controls are retained; upgrading an image does not certify
-every model or GPU. See [runtime upgrade checks](../development/model-integration.md#ollama-runtime-upgrades).
+every model or GPU. KubeAI 0.23.5 starts the pull and the operator verifies
+the alias before publishing the local model. See [runtime upgrade checks](../development/model-integration.md#ollama-runtime-upgrades).
 
 GPU sharing permits more workloads to use a device; it does not multiply its
 physical memory or provide isolated VRAM limits. Memory estimates do not prove

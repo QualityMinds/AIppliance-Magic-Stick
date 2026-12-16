@@ -89,7 +89,7 @@ server added defaults or an autoscaler updated `replicas`.
 KubeAI's typed updates omit an empty `args` list. Treat absent and empty arguments
 as the same unchanged runtime, while nonempty arguments still require retirement.
 Otherwise repeated reconciliation can replace Ollama before startup completes.
-This matches the pinned [KubeAI ModelSpec serialization](https://github.com/kubeai-project/kubeai/blob/v0.23.2/api/k8s/v1/model_types.go).
+This matches the pinned [KubeAI ModelSpec serialization](https://github.com/kubeai-project/kubeai/blob/v0.23.5/api/k8s/v1/model_types.go).
 
 The generated catalog withdraws a local route as soon as its saved activation is
 disabled or deleting, or its KubeAI Model is deleting. Stale ready-replica counts
@@ -665,7 +665,7 @@ does not establish that the gateway can forward the operation.
 Each task also requires a positive KubeAI endpoint contract. See the
 [native gateway candidate and verification procedure](../../magic-cluster/platform/ai/kubeai/speech/README.md).
 The feature branch overrides only the chart's manager image. Its native
-Ollama routes provide this contract; stock KubeAI v0.23.2 does not. No new
+Ollama routes provide this contract; stock KubeAI v0.23.5 does not. No new
 CRD features are submitted. Keep one LiteLLM chat deployment per backend.
 Only advertise `supported_endpoints` shared by all live replicas of the same
 activation and model digest. Read back the target and endpoint metadata

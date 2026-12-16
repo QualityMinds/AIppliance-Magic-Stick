@@ -22,7 +22,7 @@ files, upstream exclusions and proprietary terms before distribution.
 
 - [Browser and CLI production npm dependency notices](licenses/third-party/npm.txt)
 - [Dashboard/Mesh Python package notices](licenses/third-party/python.txt)
-- [KubeAI v0.23.2 speech patch: upstream source, modification notice and Apache-2.0 license](licenses/third-party/kubeai-speech.txt). The feature-branch build applies the patch to the KubeAI manager. The chart and installed CRDs remain upstream v0.23.2.
+- [KubeAI v0.23.5 manager patches: upstream source, modification notice and Apache-2.0 license](licenses/third-party/kubeai-speech.txt). The patches cover speech routing and internal proxy operation without Kubernetes Service permissions. The upstream chart is rendered with a restricted Role; the installed CRDs remain upstream v0.23.5.
 
 The collectors under `tools/` preserve original upstream copyright/license texts.
 Image builds retain installed Python metadata and OS package notices, including
@@ -130,7 +130,7 @@ Review that image inventory when advancing the runtime tag.
 | NVIDIA `dra-driver-nvidia-gpu` | `oci://registry.k8s.io/dra-driver-nvidia/charts` · https://github.com/kubernetes-sigs/dra-driver-nvidia-gpu | Chart `0.5.0`, runtime `v0.5.0` | Referenced upstream Apache-2.0 chart/runtime for opt-in whole-card DRA selection. Installed inactive by default; explicit claim sharing uses default time slicing, not alpha memory/consumable-share controls. No GPUCluster migration or upstream source redistribution in this adapter. |
 | AMD `gpu-operator-charts` | https://rocm.github.io/gpu-operator | `v1.5.1` | Hardware-triggered AMD device configuration and device plugin with host/inbox driver baseline; bundled NFD disabled |
 | Intel `intel-device-plugins-operator` and `intel-device-plugins-gpu` | https://intel.github.io/helm-charts/ | `0.36.0` | Hardware-triggered Intel GPU device-plugin lifecycle with shared NFD |
-| `kubeai` | https://www.kubeai.org | `0.23.2` | Optional CPU- or accelerator-backed local AI model serving platform |
+| `kubeai` | https://www.kubeai.org | `0.23.5` | Optional CPU- or accelerator-backed local AI model serving platform |
 | `hermes-operator` | `oci://ghcr.io/paperclipinc/charts` | `0.2.0` | Hermes runtime orchestration and long-lived gateway runtime |
 | `openclaw-operator` | `oci://ghcr.io/paperclipinc/charts` | `0.40.0` | OpenClaw runtime orchestration |
 | `paperclip-operator` | `oci://ghcr.io/paperclipinc/charts` | `0.19.1` | CRDs and runtime orchestration with the unmodified upstream image and native instance loopback overrides |

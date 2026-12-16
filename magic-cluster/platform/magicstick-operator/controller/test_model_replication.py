@@ -36,7 +36,7 @@ class ModelReplicationTests(unittest.TestCase):
         self.mocks = {"get_resource": lambda group, version, plural, ns, name: self.release if plural == "helmreleases" else self.models.get(name),
             "get_core_resource": lambda *_: self.store, "list_items": self.list_items, "patch_json": self.patch_json,
             "delete_json": lambda path, options: self.deletes.append((path, options)), "apply_resource": self.apply,
-            "ensure_ollama_model_alias": lambda *_: (True, "Alias ready")}
+            "ensure_ollama_model_alias": lambda *_: ("Ready", "ReplicaReady", "Alias ready")}
 
     def list_items(self, path):
         items = list(self.models.values()) if "/models?" in path else self.pods
@@ -104,6 +104,20 @@ class ModelReplicationTests(unittest.TestCase):
                     self.ready_pods(); state, runtime = self.reconcile()
                     self.assertEqual(state[0], "Ready"); self.assertEqual(runtime["replication"]["ready"], count)
                     self.assertEqual(len(self.models), count)  # Reconciliation is idempotent.
+
+    def test_missing_ollama_source_only_withdraws_the_affected_copy(self):
+        self.parent["spec"]["local"].update(engine="OLlama", url="ollama://fixture:small")
+        self.reconcile()
+        self.ready_pods()
+        missing = next(iter(self.models))
+        self.mocks["ensure_ollama_model_alias"] = lambda ns, name, url: (
+            ("Degraded", "OllamaSourceMissing", "Missing") if name == missing
+            else ("Ready", "ReplicaReady", "Alias ready"))
+        state, runtime = self.reconcile()
+        self.assertEqual(state[:2], ("Degraded", "ModelReplicaFailed"))
+        self.assertEqual(runtime["replication"]["ready"], len(self.models) - 1)
+        entry = next(i for i in runtime["replication"]["instances"] if i["name"] == missing)
+        self.assertEqual(entry["reason"], "OllamaSourceMissing")
 
     def test_partial_failure_keeps_healthy_copies_and_does_not_trust_stale_ready_counts(self):
         self.reconcile(); self.ready_pods()

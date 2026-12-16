@@ -192,10 +192,10 @@ estimate and, when selected, the CPU-offloading estimate.
 
 An Ollama pod is not sufficient by itself for a Ready model. KubeAI addresses
 the runtime with the `ModelActivation` name, while the downloaded registry tag
-can have a different name. The Magic Stick Operator therefore waits for the
-source download and verifies or repairs that runtime alias before the model is
-published to LiteLLM. During this phase the installed-model status remains
-`Starting` instead of exposing a route that would return `404 model not found`.
+can have a different name. During startup the model may be downloading or
+warming up. The operator verifies or repairs its runtime alias before LiteLLM
+publication. A ready Pod listing neither name is `Degraded`, not evidence
+of a download. See [Ollama startup checks](../administration/troubleshooting/models.md#ollama-source-missing).
 
 The dashboard calls `POST /api/models/estimate-memory` for every supported
 vLLM/Ollama local combination: vLLM on CPU, NVIDIA, AMD, and Intel, plus Ollama

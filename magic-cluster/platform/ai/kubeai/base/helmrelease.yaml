@@ -30,18 +30,35 @@ spec:
   chart:
     spec:
       chart: kubeai
-      version: "0.23.2"
+      version: "0.23.5"
       sourceRef:
         kind: HelmRepository
         name: kubeai
         namespace: flux-system
   install:
     createNamespace: false
+  # With the internal-only manager patch no Service access is required.
+  # Fail on a different rule layout instead of deleting an unrelated rule.
+  postRenderers:
+    - kustomize:
+        patches:
+          - target:
+              group: rbac.authorization.k8s.io
+              kind: Role
+              labelSelector: app.kubernetes.io/name=kubeai
+            patch: |-
+              - op: test
+                path: /rules/3/resources
+                value: ["services"]
+              - op: remove
+                path: /rules/3
   values:
-    # Native audio routing candidate. Keep the upstream chart, CRDs and model servers.
+    proxy:
+      mode: internal
+    # Native audio routing on the matching upstream chart, CRDs and model servers.
     image:
       repository: ghcr.io/qualityminds/magicstick-dashboard
-      tag: "kubeai-speech-sha-87a22af737afad5d0c76e988ad306f5eb37f47c1@sha256:6fc9791803ac0071b188536e096d3432048d9059e0c8afa3a6b605fe25cf9a3d"
+      tag: "kubeai-speech-sha-0144606d7a690b18a3de07bd542c108007e60039@sha256:35ce4d99664931ce6618b917f50e5bceb571a6b8983fa60e181ad18f82b4f898"
     crds:
       enabled: true
     open-webui:
