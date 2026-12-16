@@ -6,6 +6,6 @@ metadata:
 data:
   # CI fills immutable image and source revision after the actual image's
   # isolated suites passed. An unpublished source change is not a usable image.
-  image: "ghcr.io/qualityminds/magicstick-regression:sha-2d11969c6ecdc5516ffeac99e8fd6d324b52a4d8@sha256:886c68deccd7f7bd36d6ae1b543c411126ed385acf28426914e46b623ba415ed"
-  sourceRevision: "2d11969c6ecdc5516ffeac99e8fd6d324b52a4d8"
+  image: "ghcr.io/qualityminds/magicstick-regression:sha-5c17ee12593f46b2ddf0a7759d5b525210610298@sha256:654a09c4fc7a9b0f047209ce1ac49740ab9de1b9723dd5a5356ff856d2ec0044"
+  sourceRevision: "5c17ee12593f46b2ddf0a7759d5b525210610298"
   diagnosticSelectionVersion: "3"
