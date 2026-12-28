@@ -31,7 +31,7 @@ Auto remains available and the form explains why FP8 cannot start. A saved FP8
 setting is not silently changed; edit it to Auto. This concerns the attention
 cache, not the format of the model weights.
 
-The 0.34.0 CPU runtime uses its native model runner. A cold first request
+The 0.36.0 CPU runtime uses its native model runner. A cold first request
 can include kernel compilation; verify a real response after Ready.
 
 Explicit CPU offloading, where offered, uses RAM on the same node. It can slow

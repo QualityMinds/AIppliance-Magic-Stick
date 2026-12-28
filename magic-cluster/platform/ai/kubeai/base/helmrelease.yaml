@@ -70,11 +70,11 @@ spec:
     modelServers:
       VLLM:
         images:
-          magicstick-vllm-nvidia: vllm/vllm-openai:v0.34.0@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1
-          magicstick-vllm-cpu: vllm/vllm-openai-cpu:v0.34.0@sha256:1640fdc27ae499572f611ffd4dc55e0b07ce97608f33566d5834c98671b115d4
+          magicstick-vllm-nvidia: vllm/vllm-openai:v0.36.0@sha256:690e6f539ad5745f0637f6eb0aff180733778e80c3a15fbed66952b131456aa2
+          magicstick-vllm-cpu: vllm/vllm-openai-cpu:v0.36.0@sha256:f68ab4301af46098e1127e47b6d8349eb677b587fc5d9a3f67838d77159f9620
           # AMD images come only from magicstick-gpu-runtime-images. Duplicate
           # inline tags can override validated digests during values merging.
-          magicstick-vllm-intel: vllm/vllm-openai-xpu:v0.31.0@sha256:95ac815038c4b3537b173798bfe3b89bdf525a52bd653cd14d4deb01f1062be7
+          magicstick-vllm-intel: vllm/vllm-openai-xpu:v0.36.0@sha256:b62f1ac6def8c13f18e3f519e581946fe69b9c1c0aece2630fd5a38d05f1c44a
       OLlama:
         images:
           # Qwen3.5/3.6/3.8 require a current Ollama model parser. Keep the

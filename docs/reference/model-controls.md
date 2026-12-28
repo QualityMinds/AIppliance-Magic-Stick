@@ -162,8 +162,8 @@ and cannot import an arbitrary Hugging Face GGUF repository automatically.
 
 vLLM accepts `hf://` model references; Ollama uses `ollama://`
 references.
-Ordinary vLLM uses digest-pinned 0.34.0 on CPU and NVIDIA; AMD ROCm and Intel
-XPU remain on 0.31.0. vLLM-Omni is versioned separately. Ollama uses immutable 0.40.21 images for CPU,
+Ordinary vLLM uses digest-pinned 0.36.0 on CPU, NVIDIA CUDA, AMD ROCm and
+Intel XPU. vLLM-Omni is versioned separately. Ollama uses immutable 0.40.21 images for CPU,
 NVIDIA and AMD ROCm, retaining the same registry tags and saved model controls.
 See [Ollama upgrades](../development/model-integration.md#ollama-runtime-upgrades)
 before changing an installed runtime. Registry search and memory estimates are not

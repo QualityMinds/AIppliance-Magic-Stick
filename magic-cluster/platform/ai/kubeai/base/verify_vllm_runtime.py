@@ -23,11 +23,11 @@ def main():
     cli = argparse.ArgumentParser()
     cli.add_argument("--controller-manifest", type=Path, required=True,
                      help="Read-only operator ConfigMap source for the native KV-cache producer/consumer contract")
-    cli.add_argument("--expected-version", choices=("0.31.0", "0.34.0"), default="0.34.0")
+    cli.add_argument("--expected-version", choices=("0.31.0", "0.34.0", "0.36.0"), default="0.36.0")
     options = cli.parse_args()
     version = importlib.metadata.version("vllm")
     assert Version(version).public == options.expected_version, f"Unexpected native runtime: {version}"
-    upgraded = options.expected_version == "0.34.0"
+    upgraded = options.expected_version in ("0.34.0", "0.36.0")
     manifest = yaml.safe_load(Path(__file__).with_name("vllm-wrapper-configmap.yaml").read_text())
     with tempfile.TemporaryDirectory(prefix="magicstick-vllm-contract-") as directory:
         root = Path(directory)
@@ -49,6 +49,21 @@ def main():
             "architectures": ["Qwen4ExpForConditionalGeneration"]}))
         flash_config = get_config(str(flash), trust_remote_code=False)
         assert flash_config.model_type == "qwen4_exp"
+        if options.expected_version == "0.36.0":
+            # Qwen/Qwen4-35B-A3B-FP8 is published as qwen4_moe, not qwen4_exp.
+            # Exercise the native adapter and registry without downloading weights.
+            arch = "Qwen4MoeForConditionalGeneration"
+            assert arch in architectures
+            moe = root / "synthetic-qwen4-config"
+            moe.mkdir()
+            (moe / "config.json").write_text(json.dumps({
+                "model_type": "qwen4_moe", "architectures": [arch],
+                "text_config": {"model_type": "qwen4_moe_text"},
+                "vision_config": {"model_type": "qwen4_moe_vision"},
+            }))
+            moe_config = get_config(str(moe), trust_remote_code=False)
+            assert moe_config.model_type == "qwen4_exp"
+            assert moe_config.architectures == [arch]
         cache = CacheConfig()
         assert cache.kv_cache_memory_bytes is None
         assert cache.num_gpu_blocks_override is None
@@ -165,7 +180,7 @@ def main():
                 except ValueError as exc:
                     assert "Model Runner V1 has been removed" in str(exc)
                 else:
-                    raise AssertionError("Native vLLM 0.34 accepted the removed Runner V1 option")
+                    raise AssertionError(f"Native vLLM {version} accepted the removed Runner V1 option")
             else:
                 assert native_config.use_v2_model_runner is False
                 os.environ["VLLM_USE_V2_MODEL_RUNNER"] = "1"
@@ -194,6 +209,7 @@ def main():
         assert "--scheduling-policy" in legacy.stdout
     print(json.dumps({"runtime": version, "modelRegistry": "passed", "modelConfigProbe": "passed",
                       "flashNextConfig": "passed",
+                      "qwen4MoeConfig": "passed" if options.expected_version == "0.36.0" else "not-applicable",
                       "nativeCliFlags": "passed", "cpuEntrypointWrapper": "passed",
                       "nativeCpuRunnerPolicy": "passed",
                       "nativePleSource": "passed" if upgraded else "not-applicable",

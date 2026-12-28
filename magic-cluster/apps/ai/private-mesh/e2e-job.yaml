@@ -16,7 +16,7 @@ spec:
       automountServiceAccountToken: false
       initContainers:
         - name: prepare-model
-          image: vllm/vllm-openai-cpu:v0.34.0@sha256:1640fdc27ae499572f611ffd4dc55e0b07ce97608f33566d5834c98671b115d4
+          image: vllm/vllm-openai-cpu:v0.36.0@sha256:f68ab4301af46098e1127e47b6d8349eb677b587fc5d9a3f67838d77159f9620
           command: [python, /input/create_test_model.py]
           resources:
             requests: {cpu: 100m, memory: 512Mi}
@@ -63,7 +63,7 @@ spec:
             - {name: input, mountPath: /input, readOnly: true}
             - {name: state, mountPath: /test}
         - name: vllm
-          image: vllm/vllm-openai-cpu:v0.34.0@sha256:1640fdc27ae499572f611ffd4dc55e0b07ce97608f33566d5834c98671b115d4
+          image: vllm/vllm-openai-cpu:v0.36.0@sha256:f68ab4301af46098e1127e47b6d8349eb677b587fc5d9a3f67838d77159f9620
           restartPolicy: Always
           args: [--host, '127.0.0.1', --port, '8000', --model, /test/vllm-model, --served-model-name, qwen, --max-model-len, '2048', --max-num-seqs, '4', --enforce-eager, --scheduling-policy, priority]
           env:

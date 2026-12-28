@@ -72,8 +72,11 @@ data:
 
 
     FIX = "b0b23a48d466712d18d390e73b62b169842f65e2"
-    # Native byte-copy implementation in upstream v0.34.0 (62d4bc3c).
-    NATIVE_034_PLE_SHA256 = "0b06fffed140b15c60ee7faf3078dc839270e807942e753a14af917978f017b8"
+    # Native byte-copy implementations, reviewed separately per upstream release.
+    NATIVE_PLE_SHA256 = {
+        "0.34.0": "0b06fffed140b15c60ee7faf3078dc839270e807942e753a14af917978f017b8",
+        "0.36.0": "0fd6841595574a2d93135bfd59160e15eb8a5f979830d6e8dc85998f8b64f994",
+    }
     ORIGINAL = {
         "models/qwen4_exp/common/ngram_embedding.py": "1392f51ccf0b610542bf05c3021271bf6754221d9616ff92831b94f79fc3a892",
         "triton_utils/importing.py": "e7f665c17fc51366e633dc88b1c6b50f5b4ed4516d1b6d8828c68ef9902fc814",
@@ -136,13 +139,14 @@ data:
         if os.environ.get("MAGICSTICK_COMPUTE_TARGET") != "nvidia-gpu":
             raise ValueError("PLE backport qualification is NVIDIA-only")
         runtime = distribution("vllm")
-        if runtime.version.split("+", 1)[0] == "0.34.0":
+        version = runtime.version.split("+", 1)[0]
+        if version in NATIVE_PLE_SHA256:
             # A saved diagnostic opt-in remains usable across the upgrade.
             # Check the now-native implementation without opening a lock or
             # patching either file. Unknown builds still fail closed.
             path = Path(runtime.locate_file("vllm/models/qwen4_exp/common/ngram_embedding.py"))
-            if path.is_symlink() or not path.is_file() or sha(path.read_bytes()) != NATIVE_034_PLE_SHA256:
-                raise ValueError("Native vLLM 0.34.0 PLE source differs from the reviewed image")
+            if path.is_symlink() or not path.is_file() or sha(path.read_bytes()) != NATIVE_PLE_SHA256[version]:
+                raise ValueError(f"Native vLLM {version} PLE source differs from the reviewed image")
             return {}
         if runtime.version != "0.31.0":
             raise ValueError("PLE backport requires the exact reviewed vLLM 0.31.0 runtime")
@@ -379,7 +383,7 @@ data:
             new.append(int(used))
         if len(new) != 1:
             raise ValueError("Cannot attribute startup memory to one new NVIDIA worker on this device")
-        # v0.34's own fixed-cache recommendation also keeps 150 MiB for
+        # The upstream fixed-cache recommendation also keeps 150 MiB for
         # profiling/allocator variance (gpu_worker.py, compile_or_warm_up_model).
         return new[0] + 150
 
@@ -389,7 +393,7 @@ data:
             version = runtime_version("vllm").split("+", 1)[0]
         except PackageNotFoundError:
             return args
-        if version != "0.34.0":
+        if version not in ("0.34.0", "0.36.0"):
             return args
         if compute_target == "nvidia-gpu":
             # A saved explicit KV size skips native profiling altogether.
@@ -409,7 +413,7 @@ data:
                     filtered.append(arg)
             os.environ["MAGICSTICK_VLLM_BOOT_BASELINE"] = baseline_nvidia(devices)
             args = filtered + ["--worker-cls=budget_worker.ManagedCudaWorker"]
-        # vLLM 0.34 enables extensible KV on CUDA and ROCm by default.
+        # These releases support extensible KV on CUDA and ROCm.
         # Keep the fixed-memory startup check for managed per-device budgets
         # until both cache modes are qualified on shared/heterogeneous GPUs.
         toggles = {"--enable-extensible-kv-cache", "--no-enable-extensible-kv-cache"}
@@ -954,7 +958,7 @@ data:
 
 
     class ManagedCudaWorker(BudgetWorker):
-        """Charge native CUDA startup to this rank's fixed-cache budget (0.34)."""
+        """Charge native CUDA startup to this rank's fixed-cache budget."""
 
         def init_device(self):
             from wrapper import startup_reserve_mib

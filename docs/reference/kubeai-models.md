@@ -58,7 +58,7 @@ For vLLM it writes `--max-model-len=<contextWindow>` into the generated KubeAI
 not change the server context size. `spec.local.maxNumSeqs` becomes
 `--max-num-seqs=<maxNumSeqs>` for vLLM and `OLLAMA_NUM_PARALLEL` for Ollama.
 
-The vLLM 0.34.0 CPU image uses the upstream runner; the wrapper does not inject
+The vLLM 0.36.0 CPU image uses the upstream runner; the wrapper does not inject
 the removed Runner V1 option. If an administrator explicitly set
 `VLLM_USE_V2_MODEL_RUNNER=0` for a test activation, remove that setting before
 switching images. A rollback to the reviewed 0.31.0 CPU image still defaults to

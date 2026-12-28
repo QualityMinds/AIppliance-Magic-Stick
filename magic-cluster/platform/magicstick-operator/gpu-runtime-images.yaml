@@ -9,10 +9,10 @@ metadata:
     app.kubernetes.io/name: magicstick-operator
     reconcile.fluxcd.io/watch: Enabled
 data:
-  runtime-config-checksum: 42454114984206c39d5f953ef2fa99a26bd0e73c63b0724051b8d9c9b316ce00
-  vllm-amd: vllm/vllm-openai-rocm:v0.31.0@sha256:749f6f3f944f12af49966ac523c1f8573e4b229594b541954bd5f879b4496b1f
+  runtime-config-checksum: f6744246d97e5409fba87a2c39d4a0bdd24f6d747ba7fc0e1395cc1196758480
+  vllm-amd: vllm/vllm-openai-rocm:v0.36.0@sha256:84d624a56f77ef63dbe36063550838b510e7e7f088a00643669f1b4b56a044f1
   ollama-amd: ollama/ollama:0.40.21-rocm@sha256:5e20dfeafab8bb7ff7990bfaf9abbcb8def9126be4f276f4fcbc48d03eb6fd18
-  vllm-amd-source: vllm/vllm-openai-rocm:v0.31.0@sha256:749f6f3f944f12af49966ac523c1f8573e4b229594b541954bd5f879b4496b1f
+  vllm-amd-source: vllm/vllm-openai-rocm:v0.36.0@sha256:84d624a56f77ef63dbe36063550838b510e7e7f088a00643669f1b4b56a044f1
   ollama-amd-source: ollama/ollama:0.40.21-rocm@sha256:5e20dfeafab8bb7ff7990bfaf9abbcb8def9126be4f276f4fcbc48d03eb6fd18
 # Flux bootstraps valid valuesKeys, then the operator owns updates. Successful
 # optional validation pins the actual image digest; catalog changes reset that
