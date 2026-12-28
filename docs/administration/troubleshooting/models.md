@@ -47,16 +47,18 @@ with the **actual image version** in its Pod. Clearing the model cache or
 adding GPUs does not install a missing architecture. HF-token warnings are
 separate unless registry access itself fails.
 
-Ordinary Magic Stick vLLM images are pinned to upstream 0.31.0. Its releases
-include Qwen3.8-Flash-Next (`qwen4_exp`), unlike the older 0.23.0 NVIDIA image.
+Ordinary Magic Stick vLLM images are pinned to upstream 0.36.0. The runtime
+recognizes Qwen3.8-Flash-Next (`qwen4_exp`) and Qwen4 MoE (`qwen4_moe`).
+For [Qwen4-35B-A3B-FP8](https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8),
+FP8 refers to the weights, not a requirement to select FP8 KV cache.
 Architecture support and quantization support are different checks:
 `local-inference-lab/Qwen3.8-Flash-Next-NVFP4` also packs the PLE n-gram tables
-as NVFP4. The standard 0.31.0 PLE implementation has unquantized and FP8 paths;
-do not treat its model registration as proof that this packed layout works.
+as NVFP4. Unlike the old 0.31.0 runtime, 0.36.0 has an NVFP4 PLE path;
+that alone does not establish compatibility with every packed checkpoint.
 The model publisher's recorded run uses a custom vLLM build on RTX PRO 6000
 Blackwell hardware, not acceptance of the standard image on RTX A6000.
 Sources: [vLLM 0.29.0 model support](https://github.com/vllm-project/vllm/releases/tag/v0.29.0),
-[0.31.0 PLE implementation](https://github.com/vllm-project/vllm/blob/v0.31.0/vllm/models/qwen4_exp/common/ngram_embedding.py),
+[0.36.0 PLE implementation](https://github.com/vllm-project/vllm/blob/v0.36.0/vllm/models/qwen4_exp/common/ngram_embedding.py),
 [checkpoint requirements](https://huggingface.co/local-inference-lab/Qwen3.8-Flash-Next-NVFP4#requirements)
 and [publisher benchmark](https://docker.local-inference-lab.ai/bench/runs/USvrexyRIajb).
 
@@ -72,9 +74,10 @@ another boundary. This is not necessarily the KV cache or an incomplete
 download. Upstream [fix #60142](https://github.com/vllm-project/vllm/commit/b0b23a48d466712d18d390e73b62b169842f65e2)
 copies those FP8 storage bytes without requiring native SM89 FP8 instructions.
 Re-pulling the unchanged 0.31.0 image, clearing the cache or adding RAM does not
-include that later fix. An administrator can qualify the
+include that later fix. The 0.36.0 image includes it natively. Only for a
+rollback to the reviewed 0.31.0 image can an administrator qualify the
 [explicit, checksum-bound backport](../../development/model-integration.md#ordinary-vllm-runtime-upgrades)
-or a separately reviewed upstream image. It is not automatically enabled and
+instead. It is not automatically enabled and
 does not establish support for other packed PLE formats or every GPU/model.
 
 A subsequent error in `_qsa_sparse_paged_gqa_splitk_kernel` can have the same

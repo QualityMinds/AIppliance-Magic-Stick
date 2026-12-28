@@ -14,7 +14,7 @@ data:
         "nvidia": {
           "engines": {
             "OLlama": {"image": "ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd", "testModel": "qwen3:0.6b"},
-            "VLLM": {"image": "vllm/vllm-openai:v0.34.0@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1", "testModel": "Qwen/Qwen3-0.6B"}
+            "VLLM": {"image": "vllm/vllm-openai:v0.36.0@sha256:690e6f539ad5745f0637f6eb0aff180733778e80c3a15fbed66952b131456aa2", "testModel": "Qwen/Qwen3-0.6B"}
           }
         }
       },
@@ -32,7 +32,7 @@ data:
           "description": "Explicit opt-in for one Strix Halo GPU per node. A fresh host preflight and registered GPU enable model use; engine validation is an optional manual diagnostic. Unified memory is one physical pool, not extra VRAM.",
           "engines": {
             "OLlama": {"image": "ollama/ollama:0.40.21-rocm@sha256:5e20dfeafab8bb7ff7990bfaf9abbcb8def9126be4f276f4fcbc48d03eb6fd18", "testModel": "qwen3:0.6b"},
-            "VLLM": {"image": "vllm/vllm-openai-rocm:v0.31.0@sha256:749f6f3f944f12af49966ac523c1f8573e4b229594b541954bd5f879b4496b1f", "testModel": "Qwen/Qwen3-0.6B"}
+            "VLLM": {"image": "vllm/vllm-openai-rocm:v0.36.0@sha256:84d624a56f77ef63dbe36063550838b510e7e7f088a00643669f1b4b56a044f1", "testModel": "Qwen/Qwen3-0.6B"}
           }
         }
       ]

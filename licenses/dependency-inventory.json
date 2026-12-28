@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "inventory-not-legal-clearance",
   "pnpmLockSha256": "38a1bd5f772dac2187070684ce761dd65c1203d585879a6f08a36c474c61f04a",
-  "deploymentReferencesSha256": "1ef1c67a8af70bb7ea0833488594f061e132922db20e3fec72d8bf8521663217",
+  "deploymentReferencesSha256": "1baa4e3aa983492e07a4a9c35a101d23c71c61bf6aa255f0346fce6aa3aa0869",
   "npm": [
     {
       "name": "@adobe/css-tools",
@@ -2563,7 +2563,7 @@
     {
       "file": "magic-cluster/apps/ai/private-mesh/e2e-job.yaml",
       "line": 19,
-      "reference": "image: vllm/vllm-openai-cpu:v0.34.0@sha256:1640fdc27ae499572f611ffd4dc55e0b07ce97608f33566d5834c98671b115d4"
+      "reference": "image: vllm/vllm-openai-cpu:v0.36.0@sha256:f68ab4301af46098e1127e47b6d8349eb677b587fc5d9a3f67838d77159f9620"
     },
     {
       "file": "magic-cluster/apps/ai/private-mesh/e2e-job.yaml",
@@ -2588,7 +2588,7 @@
     {
       "file": "magic-cluster/apps/ai/private-mesh/e2e-job.yaml",
       "line": 66,
-      "reference": "image: vllm/vllm-openai-cpu:v0.34.0@sha256:1640fdc27ae499572f611ffd4dc55e0b07ce97608f33566d5834c98671b115d4"
+      "reference": "image: vllm/vllm-openai-cpu:v0.36.0@sha256:f68ab4301af46098e1127e47b6d8349eb677b587fc5d9a3f67838d77159f9620"
     },
     {
       "file": "magic-cluster/apps/ai/private-mesh/e2e-job.yaml",
@@ -2972,12 +2972,12 @@
     },
     {
       "file": "magic-cluster/platform/ai/kubeai/base/test_vllm_wrapper.py",
-      "line": 810,
+      "line": 814,
       "reference": "self.wrapper[\"runtime_version\"] = lambda package, version=version: version"
     },
     {
       "file": "magic-cluster/platform/ai/kubeai/base/vllm-wrapper-configmap.yaml",
-      "line": 433,
+      "line": 437,
       "reference": "die(f\"Cannot interpret the installed vLLM runtime version: {version!r}\")"
     },
     {

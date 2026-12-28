@@ -8,6 +8,10 @@ limitations. Detailed pre-versioned notes are retained separately below. See the
 
 ## Unreleased
 
+- Align the ordinary CPU, NVIDIA CUDA, AMD ROCm and Intel XPU images on
+  vLLM 0.36.0. Keep the saved memory budgets and the separate vLLM-Omni runtime.
+  Model recognition does not guarantee inference on a particular GPU.
+
 - Update KubeAI to 0.23.5 with the existing audio routes. Ollama startup
   now runs the requested pull. A ready server missing both the source and
   alias reports a startup error instead of suggesting a continuing download.
